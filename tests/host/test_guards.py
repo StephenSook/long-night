@@ -1,0 +1,100 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.check_banned_api import scan
+from tools.numbers import published_values
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class GuardsTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def write(self, relative, content):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def copy_tool(self, name):
+        target = self.root / "tools" / name
+        target.parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / "tools" / name, target)
+
+    def cli(self, name, *args):
+        return subprocess.run([sys.executable, str(self.root / "tools" / name), *args],
+                              capture_output=True, text=True)
+
+    def test_numbers_detect_edited_readme_marker_and_unknown_key(self):
+        self.copy_tool("numbers.py")
+        (self.root / "host").mkdir()
+        shutil.copyfile(ROOT / "host/refmodel.py", self.root / "host/refmodel.py")
+        shutil.copytree(ROOT / "scenarios", self.root / "scenarios")
+        self.write("README.md", "Day <!-- n:table_day -->170.67<!-- /n -->.\n")
+        self.write("docs/example.md", "<!-- n:table_capacity -->4,096<!-- /n -->")
+        self.write("web/page.html", "<!-- n:wrap_day_6 -->248.551348<!-- /n -->")
+        control = self.cli("numbers.py", "--check")
+        self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
+        self.assertIn("checked 3 marker", control.stdout)
+        self.write("README.md", "Day <!-- n:table_day -->170.68<!-- /n -->.\n")
+        red = self.cli("numbers.py", "--check")
+        self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
+        self.assertIn("README.md:1: table_day expected '170.67', got '170.68'", red.stdout)
+        self.write("README.md", "<!-- n:unknown -->170.67<!-- /n -->")
+        red = self.cli("numbers.py", "--check")
+        self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
+        self.assertIn("unknown number key", red.stdout)
+        listed = self.cli("numbers.py", "--list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(dict(line.split("=", 1) for line in listed.stdout.splitlines()),
+                         published_values())
+
+    def test_log_with_private_timing_field_fails_licence_guard(self):
+        self.copy_tool("check_banned_api.py")
+        field = "per_" + "wake"
+        path = "evidence/fixture.jsonl"
+        self.write(path, json.dumps({"detail": {"used": 4, "note": f"label {field}"}}))
+        control = self.cli("check_banned_api.py")
+        self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
+        self.write(path, json.dumps({"detail": {field: 42}}))
+        red = self.cli("check_banned_api.py")
+        self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
+        self.assertIn(f"{path}:1: private timing field {field}", red.stdout)
+
+    def test_private_fields_in_nested_docs_and_escaped_json(self):
+        self.write("docs/.examples/example.md", "wake_" + "cost: 4")
+        self.write("evidence/fixture.jsonl", r'{"\u006es_per_' + 'wake":1}')
+        results = scan(self.root)
+        self.assertEqual(len(results), 2)
+        self.assertIn("docs/.examples/example.md:1", results[0])
+        self.assertIn("evidence/fixture.jsonl:1", results[1])
+
+    def test_banned_source_tokens_and_build_flag(self):
+        examples = [
+            "Sched" + "Ctl(\n SCHED_" + "APS_CREATE_PARTITION, arg, size);",
+            'open("/pp' + 's/example");',
+            "ha" + "m_attach();",
+            "io-" + "pkt",
+            "Q" + "net",
+            "sys" + "logd",
+            "Interrupt" + "Attach(1);",
+            'std :: ' + 'format("fixture");',
+            "std ::" + " jthread worker;",
+            "#include <" + "expected>",
+            "std :: " + "print();",
+        ]
+        self.write("src/fixture.cpp", "\n".join(examples))
+        self.write("Makefile", "CXXFLAGS += -std=gnu" + "++20\n")
+        self.assertEqual(len(scan(self.root)), 12)
+
+    def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
+        self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
+        self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")
+        self.assertEqual(scan(self.root), [])
