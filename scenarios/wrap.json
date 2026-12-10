@@ -1,0 +1,6 @@
+{
+  "case": "wrap",
+  "tick_ns": 10000000,
+  "counter_bits": 32,
+  "default_seed": 0
+}

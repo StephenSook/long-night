@@ -1,0 +1,6 @@
+{
+  "case": "table",
+  "base": "ward-quiet",
+  "transient_lifetime_hours": 12,
+  "transient_draw_modulus": 4
+}

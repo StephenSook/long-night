@@ -1,0 +1,6 @@
+{
+  "case": "table",
+  "capacity": 4096,
+  "permanent_alarms_per_hour": 1,
+  "default_seed": 0
+}
