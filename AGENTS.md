@@ -3,7 +3,7 @@
 Guidance for anyone (human or coding agent) building in this repo.
 
 ## What this is
-Long Night lets an engineer watch their QNX program live through months of uptime in minutes, so a bug that only shows up on day 170 or day 248 is found on the first afternoon. It replaces the program's sense of time with a virtual clock served over QNX message passing, so the real code runs unchanged. It is a prototype for development and testing, not for real-world use. The real long soak still runs for sign-off.
+Long Night lets an engineer watch their QNX program live through months of virtual uptime, so a bug that only shows up on day 170 or day 248 can be found early. It replaces the program's sense of time with a virtual clock served over QNX message passing, so the program's own binary runs without source changes, within the limits listed in `docs/coverage.json` (for example, static binaries and inline cycle-counter reads are not covered). How much faster than real time a run goes is measured per run and stated only where measured. It is a prototype for development and testing, not for real-world use. The real long soak still runs for sign-off.
 
 ## Layout
 - `libwarp/`: C, loaded with `LD_PRELOAD`; turns the program's clock reads and timed waits into messages to `/dev/warp`.
