@@ -1,0 +1,15 @@
+{
+  "dayNs": "86400000000000",
+  "windowsInThousandths": {
+    "table": [
+      170666,
+      170667
+    ],
+    "wrap": [
+      248551,
+      248552
+    ]
+  },
+  "fixedDays": 3652,
+  "runsPerCase": 5
+}
