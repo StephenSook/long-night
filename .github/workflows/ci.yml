@@ -16,6 +16,8 @@ jobs:
           fetch-depth: 0
       - name: Repository guard (no SDP files, binaries, images or secrets)
         run: python3 tools/check_repo.py
+      - name: Check unsupported APIs and private timing fields
+        run: python3 tools/check_banned_api.py
       - name: No AI co-author trailers in history
         run: |
           python3 - <<'PY'
@@ -25,3 +27,11 @@ jobs:
           print(f"commits with AI trailers: {len(bad)} {bad[:5]}")
           sys.exit(1 if bad else 0)
           PY
+  host-python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host tests
+        run: python3 -m unittest discover -s tests/host -v
+      - name: Check published numbers
+        run: python3 tools/numbers.py --check

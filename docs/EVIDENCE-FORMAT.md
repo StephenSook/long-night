@@ -1,0 +1,94 @@
+# Long Night evidence format
+
+Write UTF-8 JSON Lines. Each line contains one JSON object. The header
+comes first, followed by ordered event objects and one result footer.
+Object keys must be unique. Each record has exactly the fields listed below.
+
+## Header
+
+| Field | Value |
+| --- | --- |
+| `type` | `"header"` |
+| `format` | `"longnight-evidence/1"` |
+| `run_id` | Nonempty string, unique for each process run |
+| `case` | `"table"`, `"wrap"`, `"none"` or `"fixed"` (an alias for `"none"`) |
+| `scenario` | Nonempty scenario name |
+| `seed` | Unsigned 64-bit integer |
+| `code_sha`, `prereg_sha` | Full lowercase hex Git IDs, 40 or 64 characters |
+| `guest_uname` | Nonempty guest OS identity string |
+| `qemu_cmd` | Nonempty command string or a JSON array of argument strings |
+| `started_utc` | UTC timestamp, such as `2026-12-10T18:00:00Z` |
+
+Use the code revision for `code_sha` and the last commit that changed the
+pre-registration for `prereg_sha`. Keep credentials out of the command.
+
+## Events
+
+| Field | Value |
+| --- | --- |
+| `type` | `"event"` |
+| `seq` | Nonnegative integer that strictly increases within a log |
+| `vns` | Nonnegative virtual nanoseconds since start. It can stay equal or increase. |
+| `member`, `tid` | Nonnegative logical member and thread slots |
+| `kind` | Nonempty event name |
+| `detail` | JSON object |
+
+Event names include `park`, `release`, `read`, `alarm_add`, `alarm_free`,
+`table_used`, `fail`, `restart`, `uncovered` and `void`. A `table_used`
+detail has integer `used` and `capacity`. Capacity is positive, and used
+ranges from zero through capacity. A `fail` detail has a nonempty string
+`reason`. Use logical slots and stable details across repeated runs. Keep
+wall-clock times, host and guest process IDs, and private timing fields out
+of all events, including their details.
+
+## Footer
+
+| Field | Value |
+| --- | --- |
+| `type` | `"result"` |
+| `outcome` | `"FAIL_DETECTED"`, `"NO_FAILURE"` or `"VOID"` |
+| `failure_vns` | First `fail` event time for `FAIL_DETECTED`, null for the other outcomes |
+| `events` | Number of event records |
+| `normalized_sha256` | Lowercase 64-character hex digest |
+
+A `void` event requires a `VOID` footer. A run can also record `VOID` in the
+footer alone if it could not write an event. For the fixed run, write a final
+event at or after the required horizon to record how long the run lasted.
+
+## Determinism hash
+
+1. Read only the event objects in their original order.
+2. Sort object keys at every level. Remove spaces between JSON tokens.
+3. Encode non-ASCII characters with JSON escapes and use lowercase hex.
+   In Python, use `json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)`.
+4. Join the encoded events with a single LF between each pair. Omit a final LF.
+5. Hash those bytes with SHA-256. For zero events, hash zero bytes.
+
+Header data such as the wall-clock start and run ID stays outside the hash.
+Use integer event payloads for numeric fields shared with the guest so
+different number serializers produce the same bytes.
+
+## Verify a run or a set
+
+```sh
+python3 tools/verify_evidence.py path/to/run.jsonl
+python3 tools/verify_evidence.py --counted evidence/*.jsonl
+python3 tools/verify_evidence.py --prereg
+python3 tools/verify_evidence.py --coverage docs/coverage.json
+```
+
+A single log can pass its individual rule. A multi-log set, or any command
+with `--counted`, needs five runs for each case it includes. Each run must
+pass its window or duration check. Each case must have one shared hash.
+`VOID` counts against the case and gives a failing exit status. Verify
+ward-seeded forecast trials separately from the repeated ward-quiet runs.
+
+`--prereg` checks Git ancestry in the current branch's full history. The
+last commit that changed `docs/PREREG.md` must strictly precede every commit
+that added evidence. The check needs at least one committed addition.
+
+The coverage register is a JSON array or an object with a `wrappers` array.
+Give each row a `status` of `COVERED` or `UNCOVERED`. A covered row needs
+`green_log`, `red_mutant_log` and `static_hit`, each a path to an existing file
+inside the repository. Paths resolve from the repository root. The tool
+checks that these files exist. Reviewers read them to confirm their verdicts.

@@ -1,0 +1,193 @@
+import contextlib
+import hashlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from host.refmodel import DAY_NS, HOUR_NS
+from tools.verify_evidence import passes_window, read_run, verify_coverage, verify_prereg
+
+ROOT = Path(__file__).resolve().parents[2]
+TABLE_NS = 4096 * HOUR_NS
+
+
+def event(seq, vns, kind="read", **detail):
+    return dict(type="event", seq=seq, vns=vns, member=0, tid=0, kind=kind, detail=detail)
+
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def write_log(self, run_id, records, case="table", outcome="FAIL_DETECTED",
+                  when=TABLE_NS, **footer_edits):
+        header = dict(type="header", format="longnight-evidence/1", run_id=run_id,
+                      case=case, scenario="ward-quiet", seed=0, code_sha="0" * 40,
+                      guest_uname="fixture", qemu_cmd=["qemu-system-x86_64", "-nographic"],
+                      prereg_sha="a" * 40, started_utc="2026-12-10T18:00:00Z")
+        body = "\n".join(json.dumps(e, sort_keys=True, separators=(",", ":")) for e in records)
+        footer = dict(type="result", outcome=outcome, failure_vns=when, events=len(records),
+                      normalized_sha256=hashlib.sha256(body.encode("ascii")).hexdigest())
+        footer.update(footer_edits)
+        log = self.root / f"{run_id}.jsonl"
+        log.write_text("\n".join(json.dumps(r) for r in [header, *records, footer]) + "\n",
+                       encoding="utf-8")
+        return log
+
+    def cli(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / "tools/verify_evidence.py"), *args],
+                              capture_output=True, text=True)
+
+    def test_good_repeated_set_ignores_header_run_id_and_spacing(self):
+        records = [event(0, 0, note="\u00f1"), event(2, TABLE_NS, "fail", reason="table")]
+        logs = [self.write_log(f"run-{i}", records) for i in range(5)]
+        result = self.cli("--counted", *logs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("table 5/5 in window; hashes identical: PASS", result.stdout)
+        self.assertEqual(self.cli(logs[0]).returncode, 0)
+        self.assertEqual(self.cli("--counted", logs[0]).returncode, 1)
+        self.assertEqual(self.cli(*logs[:4]).returncode, 1)
+
+    def test_flipped_byte_fails_hash(self):
+        log = self.write_log("flip", [event(0, TABLE_NS, "fail", reason="table")])
+        before = log.read_bytes()
+        after = before.replace(b'"reason": "table"', b'"reason": "fable"')
+        self.assertEqual(len(before), len(after))
+        self.assertEqual(sum(a != b for a, b in zip(before, after)), 1)
+        log.write_bytes(after)
+        result = self.cli(log)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("normalized_sha256 mismatch", result.stdout)
+
+    def test_table_run_outside_window_fails_with_valid_hash(self):
+        late = 4097 * HOUR_NS
+        log = self.write_log("late", [event(0, late, "fail", reason="table")], when=late)
+        self.assertEqual(read_run(log).failure_vns, late)
+        result = self.cli(log)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0/1 in window", result.stdout)
+
+    def test_window_endpoints_are_inclusive_without_rounding(self):
+        for milli_day, extra, passes in [(170666, -1, False), (170666, 0, True),
+                                         (170667, 0, True), (170667, 1, False),
+                                         (248551, 0, True), (248552, 0, True)]:
+            case = "table" if milli_day < 200000 else "wrap"
+            with self.subTest(case=case, edge=milli_day, extra=extra):
+                when = milli_day * (DAY_NS // 1000) + extra
+                log = self.write_log("edge", [event(0, when, "fail", reason=case)],
+                                     case=case, when=when)
+                self.assertEqual(passes_window(read_run(log)), passes)
+
+    def test_fixed_must_reach_the_horizon_and_cannot_fail_early(self):
+        horizon = 3652 * DAY_NS
+        for last, kind, passes in [(horizon, "read", True), (horizon - 1, "read", False),
+                                    (horizon - 1, "fail", False)]:
+            with self.subTest(last=last, kind=kind):
+                record = event(0, last, kind, reason="fixture")
+                failed = kind == "fail"
+                log = self.write_log("fixed", [record], case="fixed",
+                                     outcome="FAIL_DETECTED" if failed else "NO_FAILURE",
+                                     when=last if failed else None)
+                self.assertEqual(passes_window(read_run(log)), passes)
+
+    def test_void_is_reported_and_never_passes(self):
+        log = self.write_log("void", [], when=None, outcome="VOID")
+        result = self.cli(log)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("1 VOID", result.stdout)
+
+    def test_same_windows_different_digests_fail_determinism(self):
+        logs = [self.write_log(f"run-{i}", [event(0, TABLE_NS, "fail", reason=str(i))])
+                for i in range(5)]
+        result = self.cli(*logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("table 5/5 in window; hashes differ: FAIL", result.stdout)
+
+    def test_repeated_file_cannot_count_as_five_runs(self):
+        log = self.write_log("same", [event(0, TABLE_NS, "fail", reason="table")])
+        result = self.cli(*([log] * 5))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("duplicate run_id", result.stdout)
+
+    def test_bad_sequence_time_schema_and_count(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        for records, edits, message in [
+            ([event(2, 0), fail], {}, "seq must strictly increase"),
+            ([event(0, TABLE_NS + 1), fail], {}, "vns must be non-decreasing"),
+            ([event(True, 0), fail], {}, "seq must be a nonnegative integer"),
+            ([dict(event(0, 0), started_utc="extra"), fail], {}, "invalid event fields"),
+            ([event(0, 0, "table_used", used=5, capacity=4), fail], {}, "table_used"),
+            ([fail], {"events": 2}, "event count mismatch"),
+            ([fail], {"failure_vns": TABLE_NS - 1}, "must match first fail"),
+            ([event(0, 0, "void"), fail], {}, "void event requires"),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                read_run(self.write_log("invalid", records, **edits))
+
+    def test_duplicate_keys_and_trailing_records_are_rejected(self):
+        record = event(0, TABLE_NS, "fail", reason="table")
+        log = self.write_log("extra", [record])
+        log.write_text(log.read_text().replace('"seq": 0', '"seq": 0, "seq": 0'))
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            read_run(log)
+        log = self.write_log("extra", [record])
+        with log.open("a") as stream:
+            stream.write("{}\n")
+        with self.assertRaisesRegex(ValueError, "data after result"):
+            read_run(log)
+
+    def git(self, *args):
+        cmd = ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args]
+        return subprocess.run(cmd, cwd=self.root, capture_output=True, text=True, check=True).stdout
+
+    def add_commit(self, relative, contents):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents)
+        self.git("add", "--", relative)
+        self.git("commit", "-qm", "fixture")
+
+    def test_prereg_checks_git_history(self):
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "rules")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(verify_prereg(self.root))
+            self.add_commit("evidence/fixture.jsonl", "fixture")
+            self.assertTrue(verify_prereg(self.root))
+        self.add_commit("docs/PREREG.md", "edited after evidence")
+        with self.assertRaisesRegex(ValueError, "does not precede"):
+            verify_prereg(self.root)
+
+    def test_prereg_rejects_evidence_in_the_same_commit(self):
+        self.git("init", "-q")
+        for name in ("docs/PREREG.md", "evidence/fixture.jsonl"):
+            path = self.root / name
+            path.parent.mkdir()
+            path.write_text(name)
+            self.git("add", "--", name)
+        self.git("commit", "-qm", "same commit")
+        with self.assertRaisesRegex(ValueError, "does not precede"):
+            verify_prereg(self.root)
+
+    def test_covered_requires_three_existing_files(self):
+        coverage = self.root / "coverage.json"
+        row = {"status": "COVERED", "green_log": "target.txt", "red_mutant_log": "mutant.txt",
+               "static_hit": "static.txt"}
+        coverage.write_text(json.dumps({"wrappers": [row, {"status": "UNCOVERED"}]}))
+        for file in ("target.txt", "mutant.txt", "static.txt"):
+            (self.root / file).write_text("fixture")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(verify_coverage(coverage, self.root))
+        for field in ("green_log", "red_mutant_log", "static_hit"):
+            with self.subTest(field=field), contextlib.redirect_stdout(io.StringIO()):
+                missing = self.root / row[field]
+                missing.unlink()
+                self.assertFalse(verify_coverage(coverage, self.root))
+                missing.write_text("restored")
