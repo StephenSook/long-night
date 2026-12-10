@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e1a">
+  <meta name="description" content="Replay months of virtual uptime in a ventilator test program. A Long Night development prototype.">
+  <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
+  <title>Long Night | Virtual uptime replay</title>
+  <script>
+    document.documentElement.classList.add('booting')
+    window.setTimeout(() => document.documentElement.classList.remove('booting'), 12000)
+  </script>
+</head>
+<body>
+  <section class="shutter" id="shutter" aria-label="Loading Long Night" hidden>
+    <div class="shutter-panel">
+      <img src="/art/mark.svg" alt="" width="64" height="64">
+      <p class="shutter-title">Long Night</p>
+      <div class="boot-track" aria-hidden="true"><div id="boot-fill"></div></div>
+      <p id="boot-status" class="mono" role="status">Loading fonts and evidence.</p>
+      <button id="skip-loader" class="button button-outline" type="button">Skip loading screen</button>
+    </div>
+  </section>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="32" height="32">Long Night</a>
+      <nav aria-label="Main navigation">
+        <a href="/" aria-current="page">Home</a>
+        <a href="/evidence">Evidence</a>
+        <a href="/judge">Judge guide</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="headline">
+      <div class="frame hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="indicator" aria-hidden="true"></span>Virtual uptime replay</p>
+          <h1 id="headline">A ventilator engineer sees today the day their machine would break <em>after months without a restart,</em> long before any patient is on it.</h1>
+          <p class="intro">Replay a QNX test program through months of virtual time.</p>
+          <div class="actions">
+            <a class="button button-lamp" href="#run">Watch a run <span aria-hidden="true">&#x2193;</span></a>
+            <a class="button button-outline" href="/evidence">Check the evidence <span aria-hidden="true">&#x2197;</span></a>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true"><img src="/art/night-dial.svg" alt="" width="520" height="520"></div>
+      </div>
+    </section>
+    <section class="run-section" id="run" aria-labelledby="run-heading">
+      <div class="frame" id="clock-pin">
+        <div class="section-head">
+          <h2 id="run-heading" tabindex="-1">Uptime clock</h2>
+          <p class="source mono" id="clock-source">Loading evidence</p>
+        </div>
+        <p id="run-error" role="status">Loading the replay.</p>
+        <noscript><p>Enable JavaScript to replay the logs or use the verification commands on the evidence page.</p></noscript>
+        <div class="clock-grid" id="clock" hidden>
+          <div class="clock-panel">
+            <div class="readout">
+              <div><div class="mono label">Virtual day</div><div id="day" class="day mono" aria-hidden="true"></div></div>
+              <div class="run-state">
+                <span id="clock-case" class="mono"></span>
+                <span id="state" class="mono"></span>
+                <span id="reading"></span>
+              </div>
+            </div>
+            <div class="scrub">
+              <label for="playhead" class="sr-only">Virtual day playhead</label>
+              <input id="playhead" type="range" min="0" max="1000000" value="0">
+              <div id="week-ticks" aria-hidden="true"></div>
+              <div class="range-labels mono" aria-hidden="true"><span id="start-day"></span><span id="end-day"></span></div>
+            </div>
+            <div class="clock-actions">
+              <button id="play" type="button" class="button button-lamp">Play</button>
+              <button id="prev" type="button" class="button button-outline" aria-label="Back one virtual week"><span aria-hidden="true">&#x2190;</span> Week</button>
+              <button id="next" type="button" class="button button-outline" aria-label="Forward one virtual week">Week <span aria-hidden="true">&#x2192;</span></button>
+              <button id="jump" type="button" class="button button-outline">Jump to end</button>
+            </div>
+            <p id="clock-status" class="sr-only" role="status"></p>
+          </div>
+          <div class="stack-panel">
+            <div class="stack-head"><h3>Days stack up</h3><p id="stack-state" class="mono"></p></div>
+            <div id="stack" class="stack" aria-hidden="true"></div>
+          </div>
+          <div class="timeline">
+            <h3>Milestones</h3>
+            <ol id="milestones"></ol>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="defect-section" id="defects" aria-labelledby="defect-heading">
+      <div class="frame">
+        <div class="section-head"><h2 id="defect-heading">Pick the defect</h2></div>
+        <div class="defect-grid" id="defect-grid"></div>
+        <div class="actions"><a href="#run" class="button button-lamp">Watch selected run <span aria-hidden="true">&#x2191;</span></a></div>
+        <p id="defect-status" class="sr-only" role="status"></p>
+      </div>
+    </section>
+    <section class="receipt-section" id="receipt" aria-labelledby="receipt-heading">
+      <div class="frame receipt-grid">
+        <div><h2 id="receipt-heading">Run receipt</h2><p>Match this replay to its evidence.</p></div>
+        <div id="receipt-card" class="receipt-card"><p>Loading run details.</p></div>
+      </div>
+    </section>
+    <section class="how-section" id="how" aria-labelledby="how-heading">
+      <div class="frame">
+        <h2 id="how-heading">How it works</h2>
+        <ol class="how-grid">
+          <li><strong>Give it a test clock.</strong><span>QNX message passing serves the virtual time.</span></li>
+          <li><strong>Run the same binary.</strong><span>The program reads the test clock without a source change.</span></li>
+          <li><strong>Keep the real soak.</strong><span>The long test still runs for sign-off.</span></li>
+        </ol>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="frame footer-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="28" height="28">Long Night</a>
+      <p>Development prototype. Not for real-world use.</p>
+      <a href="/judge#codelab">Codelab (TODO)</a>
+    </div>
+  </footer>
+  <script type="module" src="/src/home.ts"></script>
+  <script>
+    document.getElementById('shutter').hidden = false
+    document.getElementById('skip-loader').addEventListener('click', () => {
+      document.documentElement.classList.remove('booting')
+      document.getElementById('main').focus({preventScroll: true})
+    })
+  </script>
+</body>
+</html>

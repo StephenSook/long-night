@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e1a">
+  <meta name="description" content="Replay months of virtual uptime in a ventilator test program. A Long Night development prototype.">
+  <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
+  <title>Evidence | Long Night</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="32" height="32">Long Night</a>
+      <nav aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/evidence" aria-current="page">Evidence</a>
+        <a href="/judge">Judge guide</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="document frame" aria-labelledby="evidence-heading">
+      <p class="eyebrow">Run verification</p>
+      <h1 id="evidence-heading">Check the evidence</h1>
+      <p class="intro">Each verdict checks the file, the event hash and the pre-registered rule for that run.</p>
+      <p id="evidence-status" role="status">Loading evidence.</p>
+      <div id="evidence-list" class="evidence-list"></div>
+      <noscript>
+        <p>Use the evidence manifest to find the log files.</p>
+        <p><a href="/evidence/manifest.json">Open the evidence manifest</a></p>
+      </noscript>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="frame footer-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="28" height="28">Long Night</a>
+      <p>Development prototype. Not for real-world use.</p>
+      <a href="/judge#codelab">Codelab (TODO)</a>
+    </div>
+  </footer>
+  <script type="module" src="/src/evidence-page.ts"></script>
+
+</body>
+</html>
