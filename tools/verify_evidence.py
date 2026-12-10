@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Check Long Night logs and their preregistered verdicts."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
+
+from host.refmodel import DAY_NS, MASK64, scenario
+
+FORMAT = "longnight-evidence/1"
+HEADER = set("type format run_id case scenario seed code_sha guest_uname qemu_cmd prereg_sha started_utc".split())
+EVENT = set("type seq vns member tid kind detail".split())
+RESULT = set("type outcome failure_vns events normalized_sha256".split())
+WINDOWS = {"table": (170_666, 170_667), "wrap": (248_551, 248_552)}
+CASES = {"table", "wrap", "none", "fixed"}
+RUNS_PER_CASE = 5
+SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
+
+
+@dataclass(frozen=True)
+class Run:
+    run_id: str
+    case: str
+    outcome: str
+    failure_vns: int | None
+    last_vns: int
+    digest: str
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _uint(value) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        _require(key not in result, f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str):
+    raise ValueError(f"non-JSON constant: {value}")
+
+
+def canonical_event(event: dict) -> bytes:
+    return json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode("ascii")
+
+
+def _header(header: dict) -> None:
+    _require(header.keys() == HEADER and header["type"] == "header", "invalid header fields")
+    _require(header["format"] == FORMAT, "unsupported evidence format")
+    for key in ("run_id", "case", "scenario", "code_sha", "guest_uname", "prereg_sha", "started_utc"):
+        _require(_text(header[key]), f"header {key} must be a nonempty string")
+    _require(header["case"] in CASES, "unknown case")
+    seed = header["seed"]
+    _require(_uint(seed) and seed <= MASK64, "header seed must be an unsigned 64-bit integer")
+    for key in ("code_sha", "prereg_sha"):
+        _require(SHA.fullmatch(header[key]) is not None, f"invalid {key}")
+    cmd = header["qemu_cmd"]
+    _require(_text(cmd) or
+             (isinstance(cmd, list) and bool(cmd) and _text(cmd[0])
+              and all(isinstance(arg, str) for arg in cmd)),
+             "qemu_cmd must be a command string or an argv list")
+    _require(UTC.fullmatch(header["started_utc"]) is not None, "started_utc must be UTC ISO 8601")
+    datetime.fromisoformat(header["started_utc"])
+
+
+def _event(event: dict) -> None:
+    _require(event.keys() == EVENT and event["type"] == "event", "invalid event fields")
+    for key in ("seq", "vns", "member", "tid"):
+        _require(_uint(event[key]), f"event {key} must be a nonnegative integer")
+    detail = event["detail"]
+    _require(_text(event["kind"]) and isinstance(detail, dict), "invalid event kind or detail")
+    if event["kind"] == "table_used":
+        used, capacity = detail.get("used"), detail.get("capacity")
+        _require(_uint(used) and _uint(capacity) and 0 <= used <= capacity and capacity > 0,
+                 "invalid table_used occupancy or capacity")
+    if event["kind"] == "fail":
+        _require(_text(detail.get("reason")), "fail event needs a reason")
+
+
+def read_run(path: Path) -> Run:
+    header = result = failure_vns = None
+    digest = hashlib.sha256()
+    count = 0
+    last_seq = last_vns = -1
+    saw_void = False
+    with path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            try:
+                record = json.loads(line, object_pairs_hook=_unique_object,
+                                    parse_constant=_reject_constant)
+                _require(isinstance(record, dict), "expected a JSON object")
+                _require(result is None, "data after result footer")
+                if line_number == 1:
+                    _header(record)
+                    header = record
+                elif record.get("type") == "result":
+                    _require(record.keys() == RESULT, "invalid result fields")
+                    result = record
+                else:
+                    _event(record)
+                    _require(record["seq"] > last_seq, "seq must strictly increase")
+                    _require(record["vns"] >= last_vns, "vns must be non-decreasing")
+                    last_seq, last_vns = record["seq"], record["vns"]
+                    if record["kind"] == "fail" and failure_vns is None:
+                        failure_vns = last_vns
+                    saw_void |= record["kind"] == "void"
+                    if count:
+                        digest.update(b"\n")
+                    digest.update(canonical_event(record))
+                    count += 1
+            except ValueError as error:
+                raise ValueError(f"line {line_number}: {error}") from error
+    _require(header is not None and result is not None, "missing header or result footer")
+    outcome = result["outcome"]
+    _require(outcome in ("FAIL_DETECTED", "NO_FAILURE", "VOID"), "invalid result outcome")
+    _require(_uint(result["events"]) and result["events"] == count, "event count mismatch")
+    _require(result["normalized_sha256"] == digest.hexdigest(), "normalized_sha256 mismatch")
+    reported = result["failure_vns"]
+    if outcome == "FAIL_DETECTED":
+        _require(_uint(reported) and reported == failure_vns, "failure_vns must match first fail event")
+    else:
+        _require(reported is None, f"{outcome} requires null failure_vns")
+    _require(outcome != "NO_FAILURE" or failure_vns is None, "NO_FAILURE has a fail event")
+    _require(not saw_void or outcome == "VOID", "void event requires a VOID result")
+    case = "none" if header["case"] == "fixed" else header["case"]
+    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest())
+
+
+def passes_window(run: Run) -> bool:
+    if run.outcome == "VOID":
+        return False
+    if run.case in WINDOWS:
+        lo, hi = WINDOWS[run.case]
+        return (run.failure_vns is not None
+                and lo * DAY_NS <= run.failure_vns * 1000 <= hi * DAY_NS)
+    horizon = scenario("fixed")["duration_days"] * DAY_NS
+    observed = run.last_vns if run.failure_vns is None else run.failure_vns
+    return observed >= horizon
+
+
+def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
+    groups = defaultdict(list)
+    ids = Counter()
+    ok = True
+    for path in paths:
+        try:
+            run = read_run(path)
+        except (OSError, ValueError, RecursionError) as error:
+            print(f"{path}: FAIL ({error})")
+            ok = False
+            continue
+        ids[run.run_id] += 1
+        groups[run.case].append((path, run))
+        if run.outcome == "VOID":
+            print(f"{path}: VOID")
+        elif not passes_window(run):
+            print(f"{path}: FAIL ({run.case} pass rule)")
+    for run_id, count in ids.items():
+        if count > 1:
+            print(f"duplicate run_id {run_id!r}: FAIL")
+            ok = False
+    for case, items in sorted(groups.items()):
+        runs = [run for _, run in items]
+        passed = sum(map(passes_window, runs))
+        voids = sum(run.outcome == "VOID" for run in runs)
+        identical = len({run.digest for run in runs}) == 1
+        count_ok = len(runs) == RUNS_PER_CASE if counted or len(paths) > 1 else True
+        unique = all(ids[run.run_id] == 1 for run in runs)
+        group_ok = count_ok and passed == len(runs) and identical and unique
+        window = "in window" if case in WINDOWS else "meet duration rule"
+        hashes = ("one hash" if len(runs) == 1 else
+                  "hashes identical" if identical else "hashes differ")
+        void_text = f", {voids} VOID" if voids else ""
+        count_text = f", expected {RUNS_PER_CASE} runs" if not count_ok else ""
+        print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}: "
+              f"{'PASS' if group_ok else 'FAIL'}")
+        ok &= group_ok
+    return ok and bool(groups)
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def verify_prereg(root: Path) -> bool:
+    _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
+             "prereg verification requires full git history")
+    prereg = _git(root, "log", "-1", "--format=%H", "--", "docs/PREREG.md")
+    _require(bool(prereg), "no prereg commit in git history")
+    additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
+                         "--format=%H", "--", "evidence/").splitlines())
+    if not additions:
+        print("prereg: no evidence additions in git history")
+        return False
+    for commit in sorted(additions):
+        ancestor = _git(root, "merge-base", prereg, commit)
+        _require(prereg != commit and ancestor == prereg,
+                 f"prereg commit {prereg} does not precede evidence commit {commit}")
+    print(f"prereg: {prereg[:12]} precedes {len(additions)} evidence commit(s): PASS")
+    return True
+
+
+def verify_coverage(path: Path, root: Path) -> bool:
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+    rows = data.get("wrappers") if isinstance(data, dict) else data
+    _require(isinstance(rows, list) and bool(rows), "coverage requires a nonempty wrappers list")
+    ok = True
+    for index, row in enumerate(rows, 1):
+        _require(isinstance(row, dict) and row.get("status") in ("COVERED", "UNCOVERED"),
+                 f"invalid status in coverage row {index}")
+        if row["status"] == "UNCOVERED":
+            continue
+        for field in ("green_log", "red_mutant_log", "static_hit"):
+            value = row.get(field)
+            target = (root / value).resolve() if _text(value) else None
+            if target is None or not target.is_relative_to(root.resolve()) or not target.is_file():
+                print(f"coverage row {index}: missing {field} file: FAIL")
+                ok = False
+    if ok:
+        print(f"coverage: checked {len(rows)} wrapper row(s): PASS")
+    return ok
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("logs", nargs="*", type=Path)
+    parser.add_argument("--counted", action="store_true", help="require five runs even for one log")
+    parser.add_argument("--prereg", action="store_true")
+    parser.add_argument("--coverage", type=Path)
+    args = parser.parse_args()
+    if not (args.logs or args.prereg or args.coverage) or (args.counted and not args.logs):
+        parser.error("provide logs, --prereg or --coverage")
+    ok = True
+    if args.logs:
+        ok &= verify_logs(args.logs, counted=args.counted)
+    for label, check in (
+        ("prereg", (lambda: verify_prereg(ROOT)) if args.prereg else None),
+        ("coverage", (lambda: verify_coverage(args.coverage, ROOT)) if args.coverage else None),
+    ):
+        if check is None:
+            continue
+        try:
+            ok &= check()
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"{label}: FAIL ({error})", file=sys.stderr)
+            ok = False
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
