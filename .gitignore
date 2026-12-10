@@ -1,0 +1,69 @@
+# Private working material (build brief, local credentials, notes)
+.private/
+CLAUDE.local.md
+private/
+
+# QNX SDP, images and binaries are never committed (QNX licence 4.6(g))
+*.ifs
+ifs*.bin
+*.qcow2
+*.img
+*.iso
+*.raw
+qnx800/
+.qnx/
+build/
+build-*/
+out/
+*.o
+*.a
+*.so
+*.so.*
+*.elf
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+vm_key*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Node / web
+node_modules/
+.next/
+dist/
+.vercel/
+*.tsbuildinfo
+
+# Rust
+target/
+
+# Apple / Android build output
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.ipa
+
+# OS and editors
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
+*.log
