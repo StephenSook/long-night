@@ -1,6 +1,6 @@
 [
   {
-    "name": "Message passing: a timed wait becomes a message (MsgSend parked at the server, MsgReply in deadline order)",
+    "name": "Message passing: a timed wait becomes a message (devctl(DCMD_WARP_PARK) on /dev/warp, a send that parks at the server; MsgReply in deadline order)",
     "sentence": "Months pass for the program under test, and its events happen in the same order on every run",
     "status": "WIRED"
   },
@@ -21,7 +21,7 @@
   },
   {
     "name": "Channel flags: fixed priority, disconnect, unblock",
-    "sentence": "If the clock server stops, the program under test prints WARP LOST and the run is marked VOID. It never falls back to real time. Fixed priority is deliberate: warpd runs at 30 and its clients are the aged group at 10, so priority inheritance could only lower warpd to 10 while it serves them; with the flag the clock authority stays at 30. The watchdog is planned at 50, above both. Nothing above 30 is meant to send to warpd (the panel bridge will read warpd's log file, not /dev/warp); any other process that opens /dev/warp is served at 30, and warpd refuses its hello unless it is the admitted member",
+    "sentence": "If the clock server stops, the program under test prints WARP LOST and the run is marked VOID. It never falls back to real time. Fixed priority is deliberate: warpd runs at 30 and its clients are the aged group at 10, so priority inheritance could only lower warpd to 10 while it serves them; with the flag the clock authority stays at 30. The watchdog runs at 50, above both, and never sends to warpd; the bridge reads warpd's log file, not /dev/warp. Any other process that opens /dev/warp is served at 30. In counted runs warpd refuses a hello from anyone but the admitted pid (--admit-only); the bench starts warpd without it, so there a second process could join, and the bench is never counted",
     "status": "WIRED"
   },
   {
@@ -31,17 +31,17 @@
   },
   {
     "name": "Real-time priorities and CPU runmask",
-    "sentence": "The watchdog (50 FIFO, CPU 0), the real-time copy (45 FIFO, CPU 1) and the bridge (35 FIFO, CPU 2) each keep a CPU; warpd (30) and the aged copy (10) share CPU 3. QNX 8 takes a runmask of one CPU or of all CPUs. The priorities and runmasks match pidin",
+    "sentence": "The watchdog (50 FIFO, CPU 0), the real-time copy (45 FIFO, CPU 1) and the bridge (35 FIFO, CPU 2) each keep a CPU; warpd (30) and the aged copy (10) share CPU 3. On this guest on -R and SLM refused the masks 0x3 and 0x7 and accepted one CPU or all four (QNX 8 accepts a mask that matches a configured CPU cluster), so each real-time program has one CPU. The priorities and runmasks match pidin, and the bench checks them",
     "status": "WIRED"
   },
   {
     "name": "Watchdog with a private pulse timer",
-    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing or its process dies, UP otherwise. Its miss count stays on the guest",
+    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing for three of its periods or its process dies, UP otherwise. A beat more than one period late counts as a miss; the count stays on the guest",
     "status": "WIRED"
   },
   {
     "name": "Separate processes: two copies of the same program",
-    "sentence": "Two breath lines from one file: both copies report the same exe_sha256. The aged one stops on its failure day; the real-time one keeps going",
+    "sentence": "Two breath lines from one file: both copies report the same exe_sha256 (the first 12 hex digits of the file's SHA-256). The aged one stops on its failure day; the real-time one keeps going",
     "status": "WIRED"
   },
   {
