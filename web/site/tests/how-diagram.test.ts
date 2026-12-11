@@ -46,9 +46,14 @@ it('keeps every word of each part, whatever the wrapping', () => {
 
 it('says only what the SLM file says about restarts', () => {
   const slm = read('config/slm/longnight.xml')
-  expect(slm.match(/<SLM:repair>restart<\/SLM:repair>/g)).toHaveLength(1)
-  expect(slm).toMatch(/<SLM:component name="warpd-aged">[\s\S]*?<SLM:repair>restart<\/SLM:repair>/)
-  expect(slm).toMatch(/<SLM:component name="ventd-aged">\s*<SLM:depend>warpd-aged<\/SLM:depend>/)
+  const block = (name: string) => slm.split(`<SLM:component name="${name}">`)[1]?.split('</SLM:component>')[0] ?? ''
+  expect(slm.match(/<SLM:repair>restart<\/SLM:repair>/g)).toHaveLength(4)
+  for (const name of ['lnwatch', 'aged', 'ventd-rt', 'lnbridge']) {
+    expect(block(name), name).toContain('<SLM:repair>restart</SLM:repair>')
+  }
+  expect(slm).not.toMatch(/<SLM:repair>none<\/SLM:repair>/)
+  // The aged copy restarts after its planted failure (or WARP LOST), never after any other end.
+  expect(read('config/bench/start-aged.sh')).toMatch(/^3\|86\)$/m)
 })
 
 it('draws every edge once in each layout, from the part that sends to the part that receives', () => {
