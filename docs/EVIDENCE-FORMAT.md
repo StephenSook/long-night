@@ -58,8 +58,10 @@ other kind sits under slot 4294967295.
 | `events` | Number of event records |
 | `normalized_sha256` | Lowercase 64-character hex digest |
 
-A `void` event requires a `VOID` footer. A run can also record `VOID` in the
-footer alone if it could not write an event. For the fixed run, write a final
+A `void` event requires a `VOID` footer, and so does an `uncovered` event:
+an escaped wait ran on real time while virtual time stood still, so nothing
+after it can be trusted. A run can also record `VOID` in the footer alone if
+it could not write an event. For the fixed run, write a final
 event at or after the required horizon to record how long the run lasted.
 
 ## Determinism hash

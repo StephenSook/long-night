@@ -129,6 +129,10 @@ class EvidenceTest(unittest.TestCase):
             ([event(0, 0, "void"), fail], {}, "reserved kind and warpd member slot"),
             ([event(0, 0, "uncovered", state="SEM"), fail], {}, "reserved kind and warpd member slot"),
             ([dict(event(0, 0, "fail", reason="x"), member=0xFFFFFFFF)], {}, "reserved kind and warpd"),
+            ([dict(event(0, 0, "uncovered", state="SEM"), member=0xFFFFFFFF)],
+             {"outcome": "NO_FAILURE", "when": None}, "uncovered wait requires a VOID"),
+            ([dict(event(0, 0, "uncovered", state="SEM"), member=0xFFFFFFFF), fail], {},
+             "uncovered wait requires a VOID"),
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 read_run(self.write_log("invalid", records, **edits))

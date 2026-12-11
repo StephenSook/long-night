@@ -6,9 +6,10 @@ program waits 2 seconds in sigtimedwait(), whose kernel timeout libwarp does
 not wrap, then sleeps one virtual day through libwarp. Pass requires all of:
   - exactly one `uncovered` event, under warpd's slot, naming member 0,
     thread 0 and state SIGWAITINFO;
+  - one void event under warpd's slot that names the uncovered wait;
   - virtual time did not move across the escaped wait (steps 1 and 2 at
     virtual 0), and the libwarp sleep after it lands exactly one day later;
-  - the footer and tools/verify_evidence.py agree on NO_FAILURE.
+  - the footer and tools/verify_evidence.py agree on VOID.
 
 Usage: python3 -I tests/guest/uncovered.py [--warpd PATH] [--label TEXT]
 --warpd runs an older warpd binary in place of build-qnx/engine/warpd (the red
@@ -47,10 +48,13 @@ def main(argv: list[str]) -> int:
          and unc[0]["detail"] == {"member": 0, "tid": 0, "state": "SIGWAITINFO"}),
         ("virtual time held across the escaped wait; the libwarp sleep landed one day later",
          reads == [(1, 0), (2, 0), (3, DAY)]),
-        ("warpd footer says NO_FAILURE", footer["outcome"] == "NO_FAILURE"),
+        ("one void event under the warpd slot names the uncovered wait",
+         [e["detail"].get("reason", "") for e in events if e["kind"] == "void" and e["member"] == WARPD_MEMBER]
+         == ["a member thread waited with a real kernel timeout (uncovered)"]),
+        ("warpd footer says VOID", footer["outcome"] == "VOID"),
     ]
     try:
-        checks.append(("verifier reads NO_FAILURE", read_run(out).outcome == "NO_FAILURE"))
+        checks.append(("verifier reads VOID", read_run(out).outcome == "VOID"))
     except ValueError as error:
         checks.append((f"verifier reads the log ({error})", False))
     return finish(p, "uncovered", args.label, checks)

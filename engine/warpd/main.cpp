@@ -267,6 +267,11 @@ bool thread_quiet(const Member &m, const procfs_status &st)
             std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
             detail += who;
             elog.warpd_event(elapsed(), "uncovered", detail);
+            // The wait runs on real time while virtual time stands still, so
+            // nothing after it can be trusted: the run is VOID.
+            if (!elog.voided())
+                elog.void_run(elapsed(), "{\"reason\":\"a member thread waited with a real kernel timeout "
+                                         "(uncovered)\"}");
         }
         return false;
     default:

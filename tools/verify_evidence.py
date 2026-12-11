@@ -117,7 +117,7 @@ def read_run(path: Path) -> Run:
     digest = hashlib.sha256()
     count = 0
     last_seq = last_vns = -1
-    saw_void = False
+    saw_void = saw_uncovered = False
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
@@ -139,6 +139,7 @@ def read_run(path: Path) -> Run:
                     if record["kind"] == "fail" and failure_vns is None:
                         failure_vns = last_vns
                     saw_void |= record["kind"] == "void"
+                    saw_uncovered |= record["kind"] == "uncovered"
                     if count:
                         digest.update(b"\n")
                     digest.update(canonical_event(record))
@@ -157,6 +158,7 @@ def read_run(path: Path) -> Run:
         _require(reported is None, f"{outcome} requires null failure_vns")
     _require(outcome != "NO_FAILURE" or failure_vns is None, "NO_FAILURE has a fail event")
     _require(not saw_void or outcome == "VOID", "void event requires a VOID result")
+    _require(not saw_uncovered or outcome == "VOID", "an uncovered wait requires a VOID result")
     case = "none" if header["case"] == "fixed" else header["case"]
     return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest())
 
