@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e1a">
-  <meta name="description" content="Watch the real-time and virtual-time Long Night test daemons side by side.">
+  <meta name="description" content="Watch the real-time and virtual-time copies of a ventilator-style test program side by side. Prototype, not for real-world use. Not a medical device.">
   <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
   <title>Twin panel | Long Night</title>
 </head>
@@ -61,7 +61,7 @@
         <dl class="panel-meta mono">
           <div><dt>PID</dt><dd id="rt-pid">Unavailable</dd></div>
           <div><dt>Restarts</dt><dd id="rt-restarts">Unavailable</dd></div>
-          <div id="rt-exe-row" hidden><dt>Binary SHA-256</dt><dd id="rt-exe"></dd></div>
+          <div id="rt-exe-row" hidden><dt>Binary SHA-256 prefix</dt><dd id="rt-exe"></dd></div>
         </dl>
       </section>
       <section id="aged-twin" class="panel-twin" aria-labelledby="aged-title">
@@ -78,7 +78,7 @@
         <dl class="panel-meta mono">
           <div><dt>PID</dt><dd id="aged-pid">Unavailable</dd></div>
           <div><dt>Restarts</dt><dd id="aged-restarts">Unavailable</dd></div>
-          <div id="aged-exe-row" hidden><dt>Binary SHA-256</dt><dd id="aged-exe"></dd></div>
+          <div id="aged-exe-row" hidden><dt>Binary SHA-256 prefix</dt><dd id="aged-exe"></dd></div>
         </dl>
       </section>
     </div>
@@ -103,7 +103,7 @@
       </div>
       <p id="panel-watchdog" class="pill pill-ink">Watchdog unavailable</p>
     </footer>
-    <p class="panel-prototype">Development prototype. Not for real-world use.</p>
+    <p class="panel-prototype">Prototype, not for real-world use. The ventilator-style test program is not a medical device.</p>
     <noscript><p>This panel needs JavaScript to receive events or replay the log.</p></noscript>
   </main>
   <script type="module" src="/src/panel.ts"></script>

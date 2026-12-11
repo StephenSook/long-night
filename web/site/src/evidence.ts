@@ -154,6 +154,11 @@ export function sourceLabel(source: Source): string {
   return source === 'reference-model' ? 'REFERENCE MODEL, not a QNX run' : 'QNX GUEST LOG'
 }
 
+/** Home replays a recorded log. The label says so, then says where the log came from. */
+export function replayLabel(source: Source): string {
+  return `REPLAY · ${sourceLabel(source)}`
+}
+
 export const evidencePath = '/evidence/'
 export function evidenceAnchor(entry: Entry): string {
   return `log-${entry.file.replace(/\.jsonl$/, '')}`

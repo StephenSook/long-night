@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { fillPage, robotsTxt, type Piece, type SiteConfig } from './src/site-content'
 
 const here = import.meta.dirname
 const fonts = ['@fontsource-variable/bricolage-grotesque', '@fontsource/ibm-plex-mono', '@fontsource-variable/inter']
@@ -11,27 +12,8 @@ const gsapNotice = ['gsap-core', 'CSSPlugin', 'ScrollTrigger', 'Observer'].map((
   return notice
 }).join('\n')
 
-interface Piece {
-  name: string
-  sentence: string
-  status: 'PLANNED' | 'WIRED' | 'CUT'
-}
-const site: { repoUrl: string; codelabUrl: string } = JSON.parse(readFileSync(resolve(here, 'site.config.json'), 'utf8'))
+const site: SiteConfig = JSON.parse(readFileSync(resolve(here, 'site.config.json'), 'utf8'))
 const pieces: Piece[] = JSON.parse(readFileSync(resolve(here, 'src/qnx-map.json'), 'utf8'))
-const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
-
-// Status words always travel with an icon, never colour alone.
-const chips = { PLANNED: ['&#x25CB;', 'Planned'], WIRED: ['&#x2713;', 'Wired'], CUT: ['&#x2715;', 'Cut'] }
-const qnxList = pieces.map(({ name, sentence, status }) => {
-  if (!(status in chips)) throw new Error(`Unknown status for ${name}`)
-  const [icon, word] = chips[status]
-  return `<li><strong>${escape(name)}</strong><span class="chip" data-status="${status}"><span aria-hidden="true">${icon}</span> ${word}</span><p>${escape(sentence)}</p></li>`
-}).join('\n')
-const codelab = site.codelabUrl ? escape(site.codelabUrl) : ''
-const codelabLink = codelab ?
-  `<a class="button button-ink" href="${codelab}">Open the codelab</a>` :
-  '<p class="todo">Codelab link: not published yet</p>'
-const codelabFooter = codelab ? `<a href="${codelab}">Codelab</a>` : '<a href="/judge#codelab">Codelab (not published yet)</a>'
 
 export default defineConfig({
   appType: 'mpa',
@@ -48,16 +30,14 @@ export default defineConfig({
     },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html
-        .replaceAll('__REPO_URL__', escape(site.repoUrl))
-        .replace('<!--qnx-map-->', qnxList)
-        .replaceAll('<!--codelab-link-->', codelabLink)
-        .replaceAll('<!--codelab-footer-->', codelabFooter),
+      handler: (html) => fillPage(html, site, pieces),
     },
   }, {
     name: 'asset-notices',
     apply: 'build',
     generateBundle() {
+      // Until submission day robots.txt disallows every crawler. Flip "indexable" in site.config.json.
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsTxt(site) })
       this.emitFile({ type: 'asset', fileName: 'licenses/gsap.txt', source: gsapNotice })
       for (const font of fonts) {
         this.emitFile({

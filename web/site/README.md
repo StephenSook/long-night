@@ -58,8 +58,8 @@ other controls move the page with the playhead, so scroll and clock agree.
 On a phone, use Play, the slider or the milestone buttons. The machine
 screen stays in view while you use them. Use the arrow keys on the slider
 to step one virtual week. Home and End go to the start and end. With
-reduced motion, Play shows the final reading and the same controls step
-through the run without animation.
+reduced motion, the clock opens on the final reading and the same
+controls step back through the run without animation.
 
 Picking a defect re-aims the clock, the stack and the receipt at that run.
 The stack replays the picked run when it comes into view. The stack falls
@@ -76,13 +76,26 @@ reduced motion it fades.
 ## Content files
 
 - `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
-  empty, the pages say the codelab is not published yet. Set it to publish
-  the link on Home, Judge guide and the footers.
+  empty, no page mentions the codelab. Set it to an https link to add the
+  codelab band on Home, the codelab stop on the Judge guide and the footer
+  links. The blocks sit between `<!--codelab:start-->` and
+  `<!--codelab:end-->` in the HTML.
 - [The QNX map](../../docs/QNX-MAP.md) supplies the Home cards and their
   `PLANNED`, `WIRED` or `CUT` status. After editing the map, run
   `python3 -m web.site.scripts.qnx_map` from the repository root to update
   `src/qnx-map.json`. The host tests check that the files agree.
-- `vite.config.ts` fills both into the HTML at build time.
+- `src/site-content.ts` fills both into the HTML at build time. The QNX
+  map is drawn on the evidence page under `#qnx`.
+
+## Search engines
+
+Until submission day the site stays out of search. With `"indexable": false`
+in `site.config.json`, every page carries
+`<meta name="robots" content="noindex, nofollow">` and the build writes a
+`robots.txt` that disallows all crawlers. To open the site, set
+`"indexable": true`, update the test that pins it to false in
+`tests/site-content.test.ts`, rebuild and redeploy. The tags go and
+`robots.txt` allows all.
 
 ## Design notes
 

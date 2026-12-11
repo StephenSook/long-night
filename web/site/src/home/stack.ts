@@ -1,4 +1,4 @@
-import { formatDay, sourceLabel } from '../evidence'
+import { formatDay, replayLabel } from '../evidence'
 import { blockOffset, blockSlot, fallenPose, weekNs, weeksPerColumn } from '../replay-model'
 import { byId, node } from '../shared'
 import type { Frame, Player, RenderOptions, Replay, View } from './player'
@@ -42,7 +42,7 @@ export function stackView(player: Player, reduced: MediaQueryList): View & { dem
   function activate({ entry, run }: Replay, byUser: boolean) {
     const total = Number(player.end / weekNs)
     const source = byId('stack-source')
-    source.textContent = sourceLabel(entry.source)
+    source.textContent = replayLabel(entry.source)
     source.dataset.source = entry.source
     stack.style.setProperty('--cols', String(Math.max(1, Math.ceil(total / weeksPerColumn))))
     stack.classList.remove('fallen')

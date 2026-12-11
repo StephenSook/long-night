@@ -91,9 +91,44 @@
 .real ul { display: grid; gap: 8px; }
 .real li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; }
 .codelab { display: grid; justify-items: start; gap: 12px; scroll-margin-top: 24px; }
-.codelab .todo { padding: .6em 1em; border: var(--stroke) dashed var(--ink); border-radius: var(--radius); background: var(--paper); font-weight: 600; }
 .doc-links { display: flex; flex-wrap: wrap; gap: 10px 28px; font-weight: 700; }
 .doc-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* QNX map: which QNX 8.0 pieces a committed log shows running. */
+.qnx { display: grid; gap: 22px; padding-bottom: clamp(56px, 8vw, 112px); scroll-margin-top: 24px; }
+.qnx-head { display: grid; gap: 8px; }
+.qnx h2 { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.4rem); }
+.qnx-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.qnx-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: start;
+  /* A tall neighbour stretches the card; keep the sentence under its title, not at the bottom. */
+  align-content: start;
+  padding: 14px 16px;
+  border: var(--stroke) solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--moon);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.qnx-list strong { font: 600 .95rem/1.3 var(--mono); }
+.qnx-list p { grid-column: 1 / -1; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  padding: .15em .6em;
+  border: 2px dashed var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  font: 600 .74rem/1.4 var(--mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.chip[data-status="WIRED"] { border-style: solid; background: var(--ok); }
+.qnx-more { font-weight: 700; }
 
 @media (max-width: 480px) {
   .evidence-facts div { grid-template-columns: 1fr; }

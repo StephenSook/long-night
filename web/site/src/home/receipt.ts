@@ -1,4 +1,4 @@
-import { evidenceAnchor, formatDay, sourceLabel } from '../evidence'
+import { evidenceAnchor, formatDay, replayLabel } from '../evidence'
 import { byId, node } from '../shared'
 import type { Replay, View } from './player'
 import { number, titles } from './words'
@@ -31,7 +31,7 @@ export function receiptView(reduced: MediaQueryList): View {
 
   return {
     activate({ entry, run }: Replay, byUser: boolean) {
-      const source = node('p', sourceLabel(entry.source), 'pill source')
+      const source = node('p', replayLabel(entry.source), 'pill source')
       source.dataset.source = entry.source
       const facts = node('dl', '')
       facts.append(

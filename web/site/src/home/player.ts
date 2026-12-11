@@ -65,9 +65,12 @@ export class Player {
     this.current = replay
     this.end = stopTime(replay.run)
     this.readings = samples(replay.run)
-    this.wasEnded = false
+    // With reduced motion the run opens on its recorded end, so the screen shows the
+    // result rather than a frozen start. The controls still step back through it.
+    const still = this.reduced.matches
+    this.wasEnded = still
     for (const view of this.views) view.activate?.(replay, byUser)
-    this.render(0n, { animate: false, source: 'reset' })
+    this.render(still ? this.end : 0n, { animate: false, source: 'reset' })
   }
 
   render(at: bigint, options: Partial<RenderOptions> = {}) {

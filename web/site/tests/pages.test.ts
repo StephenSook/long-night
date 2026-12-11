@@ -1,0 +1,80 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+const pages = ['index.html', 'evidence.html', 'judge.html', 'panel.html']
+const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+
+// The QNX licence keeps run timings private: no per-wake cost, speed-up, "x faster",
+// virtual days per real minute or real wall-clock run time on any public page.
+const banned = [
+  /\bper[- ]wake\b/i,
+  /\bwake[_ ]cost\b/i,
+  /\bspeed[- ]?ups?\b/i,
+  /\d\s*(?:x|×)\s*(?:faster|quicker|real[- ]time)/i,
+  /\bx faster\b/i,
+  /\bfaster than real[- ]time\b/i,
+  /\b(?:days?|weeks?|months?|years?) (?:of virtual time )?(?:per|each|every|in (?:a|one|\d+)) (?:real )?(?:second|minute|hour)s?\b/i,
+  /\bwall[- ]?clock\b/i,
+  /\bas fast as (?:it|they|possible|the \w+) can\b/i,
+  /\btimes faster\b|\baccelerated by\b/i,
+  /\b(?:days|weeks|months|years) in (?:minutes|seconds|an hour)\b/i,
+  // No real duration beside the clock either, even a reading time a judge could set against a virtual day.
+  /\b(?:about|around|in|under) (?:\d+|one|two|three|a) (?:real )?(?:seconds?|minutes?|hours?)\b/i,
+]
+const publicText = [
+  ...pages,
+  ...readdirSync(new URL('../src', import.meta.url), { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.(ts|json)$/.test(file))
+    .map((file) => `src/${file}`),
+]
+
+it.each(publicText)('%s states no run timing', (file) => {
+  const text = read(file)
+  for (const pattern of banned) expect(text).not.toMatch(pattern)
+})
+
+// Claims wider than the code and evidence support (fact sheet, never-say list).
+const overclaims = [
+  /\b(?:each|every|all) (?:clock reads? and (?:each|every|all) )?timed waits?\b/i,
+  /\b(?:finds|catches) (?:every|all)\b/i,
+  /\bproves? the program (?:is )?correct\b/i,
+  /\b(?:works on|for) (?:any|every) program\b/i,
+  /\b(?:safety-)?certified\b|\bFDA[- ]cleared\b|\bIEC 62304\b|\bISO 26262\b/i,
+  /\d+(?:\.\d+)?% accura/i,
+  /\bwould have (?:found|prevented|caught)\b/i,
+]
+
+it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
+  const text = read(file)
+  for (const pattern of overclaims) expect(text).not.toMatch(pattern)
+})
+
+it('catches a planted overclaim', () => {
+  const planted = ['Each clock read and each timed wait goes to Long Night.', 'It finds every bug.', '93.5% accurate', 'It would have prevented the recall.']
+  for (const line of planted) expect(overclaims.some((pattern) => pattern.test(line))).toBe(true)
+})
+
+it('catches a planted timing claim', () => {
+  const planted = ['Runs 4,000x faster', '248 days in one minute', 'about 30 virtual days per real minute', 'per-wake cost 4 us',
+    'the aged copy runs as fast as it can', 'months in minutes']
+  for (const line of planted) expect(banned.some((pattern) => pattern.test(line))).toBe(true)
+})
+
+describe.each(pages)('%s', (file) => {
+  const html = read(file)
+
+  it('names the program and says it is not a medical device', () => {
+    expect(html).toContain('ventilator-style test program')
+    expect(html.toLowerCase()).toContain('not a medical device')
+  })
+
+  it('says it is a prototype, not for real-world use', () => {
+    expect(html).toContain('Prototype, not for real-world use')
+  })
+})
+
+it('calls the panel binary hash what the protocol sends: a 12-character prefix', () => {
+  const panel = read('panel.html')
+  expect(panel).not.toMatch(/<dt>Binary SHA-256<\/dt>/)
+  expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(2)
+})
