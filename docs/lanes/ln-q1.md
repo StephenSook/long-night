@@ -85,6 +85,10 @@ Not claimed:
 - Without slot hints (`WARP_MEMBER`), slots follow the order processes say hello, so tie order is only fixed when each process has its own slot, as `run_mp.sh` gives.
 - The counted ventd runs (`evidence/counted-3/`) are unchanged: one process, one thread, no `--hold`.
 
+## 6b. Nothing the existing planted tests cover changed
+
+The existing planted tests, rerun against this lane's warpd in its default mode (no `--hold`): signal, thread, timedreply, shortthread, lost, admit, spawn, selftest (both arms), utf8, deadtimer, uncovered and reserved kinds, 13 runs, all passed their checks (`evidence/planted-q1/regress/`, moved there so `evidence/planted/runs.json` is not edited).
+
 ## 7. Reviews
 
 Codex (GPT-6.2 Sol, read-only, pinned diffs), 3 rounds:
