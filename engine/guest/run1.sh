@@ -2,17 +2,19 @@
 # One counted or smoke run on the QNX guest. Pushed to /tmp/ln/ by
 # engine/run_counted.py together with warpd, warp-run, libwarp.so and ventd.
 #
-# usage: run1.sh <log> <header> <defect> <period_ms> [ventd args...]
+# usage: run1.sh <log> <header> -- <ventd args...>
+# The host runner builds the whole ventd command line (engine/run_counted.py).
 # Prints "ventd exit N" and "warpd exit N". The event log is written by warpd.
 # ventd starts from a launcher subshell, and warpd admits only that process
 # tree (--admit-from), so no other guest process can join the run or log.
-L=$1; H=$2; D=$3; P=$4
-shift 4
+L=$1; H=$2
+if [ "$3" != "--" ]; then echo "run1: usage: run1.sh <log> <header> -- <ventd args...>"; exit 2; fi
+shift 3
 B=/tmp/ln
 if [ -e /dev/warp ]; then echo "run1: /dev/warp already exists; another warpd is running"; exit 90; fi
 ( i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
-  exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd --defect "$D" --period-ms "$P" "$@" ) &
+  exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd "$@" ) &
 VP=$!
 sudo -n $B/warpd --runmask 8 --admit-from $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
 WP=$!

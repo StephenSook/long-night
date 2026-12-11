@@ -36,7 +36,11 @@ COUNTED_MEMBERS = frozenset({0})
 # engine/run_counted.py writes one receipt per counted run into runs.json. A
 # receipt binds the exact log bytes (SHA-256 of the whole file, header
 # included) to what the runner saw: the guest, the code and the run id.
-RECEIPT_FORMAT = "longnight-receipt/1"
+RECEIPT_FORMAT = "longnight-receipt/2"
+# Format 1 (evidence/counted-2/) has no ventd_argv; it is still read, and the
+# verifier says which checks it could not make.
+RECEIPT_FORMATS = {"longnight-receipt/1": 1, RECEIPT_FORMAT: 2}
+RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
 # Every run of a case must come from one build on one guest.
 SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256")
@@ -209,17 +213,29 @@ def passes_window(run: Run) -> bool:
     return observed >= horizon
 
 
+def counted_ventd_argv(case: str, rundef: dict | None = None) -> list[str]:
+    """The exact ventd arguments of a counted run, from scenarios/runs/counted.json."""
+    rundef = rundef or json.loads(RUNDEF.read_text(encoding="utf-8"))
+    spec, period = rundef["cases"][case], rundef["profile"]["period_ms"]
+    extra = spec["ventd_args"]
+    _require(isinstance(extra, list) and all(isinstance(a, str) for a in extra), "ventd_args must be strings")
+    _require(not {"--defect", "--period-ms"} & set(extra),
+             f"counted.json ventd_args for {case} must not set --defect or --period-ms again")
+    _require(period == COUNTED_PERIOD_MS, f"counted.json period {period} is not {COUNTED_PERIOD_MS}")
+    return ["--defect", spec["defect"], "--period-ms", str(period), *extra]
+
+
 def load_receipts(path: Path) -> dict[Path, dict]:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
-    _require(isinstance(data, dict) and data.get("format") == RECEIPT_FORMAT,
-             f"{path} is not a {RECEIPT_FORMAT} file")
+    version = RECEIPT_FORMATS.get(data.get("format")) if isinstance(data, dict) else None
+    _require(version is not None, f"{path} is not a receipt file ({', '.join(RECEIPT_FORMATS)})")
     _require(isinstance(data.get("runs"), list), f"{path} has no runs list")
     receipts: dict[Path, dict] = {}
     for record in data["runs"]:
         _require(isinstance(record, dict) and _text(record.get("log")), f"{path}: a receipt has no log")
         target = (ROOT / record["log"]).resolve()
         _require(target not in receipts, f"{path}: two receipts name {record['log']}")
-        receipts[target] = record
+        receipts[target] = dict(record, _format=version)
     return receipts
 
 
@@ -247,6 +263,9 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
         return "receipt outcome or digest differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
         return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
+    if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
+        return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
+                f"{counted_ventd_argv(run.case)}")
     expected = EXPECTED_VENTD_EXIT[run.case]  # run.case maps the fixed run to none
     warpd_exit, ventd_exit = record.get("warpd_exit"), record.get("ventd_exit")
     if type(warpd_exit) is not int or type(ventd_exit) is not int or warpd_exit != 0 or ventd_exit != expected:
@@ -393,6 +412,9 @@ def main() -> int:
             except (OSError, ValueError) as error:
                 print(f"receipts: FAIL ({error})")
                 return 1
+            if any(r["_format"] == 1 for r in receipts.values()):
+                print("receipts: format 1 (made before the ventd command line was recorded); "
+                      "ventd_argv is not checked")
         elif args.no_receipts:
             print("receipts: NOT CHECKED (--no-receipts); log bytes are not bound to a runner record")
         ok &= verify_logs(args.logs, counted=args.counted, receipts=receipts)

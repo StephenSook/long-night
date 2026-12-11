@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from host.refmodel import DAY_NS, HOUR_NS
-from tools.verify_evidence import passes_window, read_run, verify_coverage, verify_prereg
+from tools.verify_evidence import counted_ventd_argv, passes_window, read_run, verify_coverage, verify_prereg
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE_NS = 4096 * HOUR_NS
@@ -79,13 +79,14 @@ class EvidenceTest(unittest.TestCase):
                           runner_verdict="COUNTED", period_ms=60000,
                           qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
                                                          .encode()).hexdigest(),
-                          binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")})
+                          binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")},
+                          ventd_argv=counted_ventd_argv(run.case))
             record.update(edits)
             for key in drop:
                 record.pop(key)
             runs.append(record)
         path = self.root / "runs.json"
-        path.write_text(json.dumps({"format": "longnight-receipt/1", "runs": runs}))
+        path.write_text(json.dumps({"format": "longnight-receipt/2", "runs": runs}))
         return path
 
     def test_counted_logs_need_matching_runner_receipts(self):
@@ -140,6 +141,40 @@ class EvidenceTest(unittest.TestCase):
         logs[2].write_text(logs[2].read_text().replace('"qemu-system-x86_64"', '"qemu-system-x86_64", "-s"'))
         result = self.cli("--counted", "--runs", self.receipts_for(logs, qemu_cmd_sha256="d" * 64), *logs)
         self.assertIn("receipt qemu_cmd_sha256 differs from the log header", result.stdout)
+
+    def test_receipt_ventd_argv_must_be_the_run_definition(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        base = ["--defect", "table", "--period-ms", "60000"]
+        for argv in (base + ["--period-ms", "120000"], base + ["--defect", "none"],
+                     ["--defect", "wrap", "--period-ms", "60000"], base + ["--days", "300"], None):
+            with self.subTest(argv=argv):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, ventd_argv=argv), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("differs from scenarios/runs/counted.json", result.stdout)
+        good = self.cli("--counted", "--runs", self.receipts_for(logs, ventd_argv=base), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout)
+
+    def test_run_definition_cannot_override_the_period_or_defect(self):
+        self.assertEqual(counted_ventd_argv("table"), ["--defect", "table", "--period-ms", "60000"])
+        rundef = json.loads((ROOT / "scenarios/runs/counted.json").read_text())
+        for extra in (["--period-ms", "120000"], ["--defect", "none"]):
+            rundef["cases"]["table"]["ventd_args"] = extra
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "must not set"):
+                counted_ventd_argv("table", rundef)
+        rundef["cases"]["table"]["ventd_args"] = []
+        rundef["profile"]["period_ms"] = 120000
+        with self.assertRaisesRegex(ValueError, "is not 60000"):
+            counted_ventd_argv("table", rundef)
+
+    def test_format_1_receipts_are_read_and_say_what_they_lack(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        runs = self.receipts_for(logs, drop=("ventd_argv",))
+        runs.write_text(runs.read_text().replace("longnight-receipt/2", "longnight-receipt/1"))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("ventd_argv is not checked", result.stdout)
 
     def test_every_recorded_attempt_of_a_case_must_be_given(self):
         fail = event(2, TABLE_NS, "fail", reason="table")

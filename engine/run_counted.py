@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
 from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT,  # noqa: E402
-                                   WARPD_MEMBER, canonical_event)
+                                   WARPD_MEMBER, canonical_event, counted_ventd_argv)
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -114,7 +114,8 @@ def has_footer(log: Path) -> bool:
     return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
 
 
-def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_cmd: str, out_root: Path) -> dict:
+def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
+            out_root: Path) -> dict:
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
@@ -132,8 +133,9 @@ def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_
     remote_log, remote_hdr = f"{GUEST_DIR}/{run_id}.jsonl", f"{GUEST_DIR}/{run_id}.hdr"
     if guest("push", str(hdr_local), remote_hdr).returncode != 0:
         raise SystemExit(f"run_counted: could not push the header for {run_id}")
-    args = " ".join(shlex.quote(a) for a in spec["ventd_args"])
-    command = f"{GUEST_DIR}/run1.sh {remote_log} {remote_hdr} {spec['defect']} {period_ms} {args}".strip()
+    # The whole ventd command line comes from counted_ventd_argv: --defect and
+    # --period-ms once each, then only the case's own extra options.
+    command = shlex.join([f"{GUEST_DIR}/run1.sh", remote_log, remote_hdr, "--", *ventd_argv])
     t0 = time.monotonic()
     res = guest("run", "--timeout", "3600", "--", command, timeout=3600)
     real_s = time.monotonic() - t0
@@ -170,7 +172,7 @@ def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_
         "outcome": footer["outcome"], "failure_vns": footer["failure_vns"],
         "failure_day": None if footer["failure_vns"] is None else round(footer["failure_vns"] / 86_400e9, 6),
         "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
-        "log_sha256": sha256(log), "guest_uname": uname,
+        "log_sha256": sha256(log), "guest_uname": uname, "ventd_argv": ventd_argv,
         "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
         "ventd_exit": ventd_exit, "warpd_exit": warpd_exit,
         "runner_verdict": "VOID" if why_void else "COUNTED", "runner_note": "; ".join(why_void),
@@ -238,8 +240,13 @@ def main(argv: list[str]) -> int:
         return 2
     for case in cases:
         spec = rundef["cases"][case]
+        try:
+            ventd_argv = counted_ventd_argv(case, rundef)
+        except ValueError as error:
+            print(f"run_counted: {error}")
+            return 2
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, period_ms, i, uname, qemu_cmd, out_root)
+            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root)
             rec["code_sha"] = git("rev-parse", "HEAD")
             rec["binary_sha256"] = binaries
             rec["profile"] = rundef["profile"]["name"]
