@@ -1,0 +1,21 @@
+diff --git a/engine/warpd/main.cpp b/engine/warpd/main.cpp
+index 577110c..715e636 100644
+--- a/engine/warpd/main.cpp
++++ b/engine/warpd/main.cpp
+@@ -249,6 +249,16 @@ void uncovered_wait(const Member &m, const procfs_status &st)
+ {
+     unsigned s = st.state;
+     if (!uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) return;
++    procfs_info pi;
++    std::memset(&pi, 0, sizeof pi);
++    int pr = devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr);
++    std::fprintf(stderr,
++                 "warpd: uncovered member=%" PRIu32 " pid=%d tid=%d state=%s syscall=%d timeout=0x%x flags=0x%x "
++                 "tid_flags=0x%x blocked_pid=%d blocked_chid=%d warpd_pid=%d process_flags=0x%x (rc %d)\n",
++                 m.slot, static_cast<int>(m.pid), st.tid, state_name(s), st.syscall, st.timeout, st.flags,
++                 st.tid_flags, s == STATE_SEND || s == STATE_REPLY ? static_cast<int>(st.blocked.connect.pid) : 0,
++                 s == STATE_SEND || s == STATE_REPLY ? st.blocked.connect.chid : 0, static_cast<int>(self_pid),
++                 static_cast<unsigned>(pi.flags), pr);
+     char who[80];
+     std::snprintf(who, sizeof who, "{\"member\":%" PRIu32 ",\"state\":", m.slot);
+     std::string detail = who;

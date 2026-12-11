@@ -1,0 +1,9 @@
+runmp-hashes /tmp/lnq1/ties-350cc762cd62 ok
+runmp-launch warpd --runmask 8 --hold --closed-group --admit-only 55996442 --admit-only 55996446 --exit-when-empty 
+runmp-launch warp-run0 --lib /tmp/lnq1/ties-350cc762cd62/libwarp.so --member 0 --events -- mp_group ties lead planted-ties-det-20261211T191019Z 20
+runmp-launch warp-run1 --lib /tmp/lnq1/ties-350cc762cd62/libwarp.so --member 1 --events -- mp_group ties follow planted-ties-det-20261211T191019Z 20
+warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd: ready path=/dev/warp pid=56008739 prio=30 runmask=0x8 log=/tmp/lnq1/ties-350cc762cd62/planted-ties-det-20261211T191019Z.jsonl
+warpd: mode hold=1 closed_group=1 quiescence_check=1 real_clock_ties=0 allow_threads=0 admitted=2
+warpd: done outcome=NO_FAILURE events=80 releases=60 elapsed_ns=20500000000
+runmp-status /tmp/lnq1/ties-350cc762cd62/planted-ties-det-20261211T191019Z.jsonl m0=0 m1=0 warpd=0

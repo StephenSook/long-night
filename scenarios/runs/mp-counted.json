@@ -1,0 +1,75 @@
+{
+  "format": "longnight-mp-runs/1",
+  "about": "How the counted runs with several processes and threads (docs/PREREG.md, section dated 2026-12-11 'counted runs with several processes and threads') are executed on the QNX guest. Committed with that section, before the first of these runs. engine/run_mp_counted.py reads this file; tools/verify_evidence.py --counted-mp checks the runs against it.",
+  "program": "tests/guest/mp_group (test fixture)",
+  "launcher": "engine/guest/run_mp.sh",
+  "runs_per_case": 5,
+  "warpd": "--runmask 8 --hold --closed-group, then --admit-only <pid> once per member, then --exit-when-empty; nothing else",
+  "warp_run": "--lib <batch>/libwarp.so --member <n> --events; no thread limit",
+  "cases": {
+    "mp-ties": {
+      "mode": "ties",
+      "rounds": 20,
+      "roles": [
+        "lead",
+        "follow"
+      ],
+      "member_exits": [
+        0,
+        0
+      ],
+      "rule": "NO_FAILURE; member events exactly mp_expected('ties', 20); the same normalized event hash in 5 of 5 runs"
+    },
+    "mp-threads": {
+      "mode": "threads",
+      "rounds": 20,
+      "roles": [
+        "both"
+      ],
+      "member_exits": [
+        0
+      ],
+      "rule": "NO_FAILURE; member events exactly mp_expected('threads', 20); the same normalized event hash in 5 of 5 runs"
+    },
+    "mp-msg": {
+      "mode": "msg",
+      "rounds": 10,
+      "roles": [
+        "server",
+        "client"
+      ],
+      "member_exits": [
+        0,
+        0
+      ],
+      "rule": "NO_FAILURE; member events exactly mp_expected('msg', 10); the same normalized event hash in 5 of 5 runs"
+    },
+    "mp-refuse": {
+      "mode": "refuse",
+      "rounds": 3,
+      "roles": [
+        "lead",
+        "follow"
+      ],
+      "member_exits": [
+        0,
+        0
+      ],
+      "rule": "VOID; exactly one uncovered event, naming member 1, thread 0, state SIGWAITINFO; in 5 of 5 runs"
+    },
+    "mp-stall": {
+      "mode": "stall",
+      "rounds": 1,
+      "roles": [
+        "a",
+        "b"
+      ],
+      "member_exits": [
+        137,
+        137
+      ],
+      "rule": "VOID; one void event at virtual second 2 with the stall reason and both threads blocked in SEM; member events a step 1 at second 1 and b step 2 at second 2; in 5 of 5 runs"
+    }
+  },
+  "real_time": "Pass rules use virtual time only. Real durations are not recorded in evidence (QNX licence 4.6(i)); host load can make a run slower but does not enter any rule."
+}

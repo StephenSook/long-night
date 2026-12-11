@@ -14,7 +14,7 @@ CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIE
 
 BINS := $(OUT)/p3_calls $(OUT)/libp3count.so $(OUT)/p4_subject $(OUT)/p4_inspect \
         $(OUT)/p5_event $(OUT)/p6_resmgr $(OUT)/p8_victim $(OUT)/p9_pingpong \
-        $(OUT)/p10_slog $(OUT)/p10_shm
+        $(OUT)/p10_slog $(OUT)/p10_shm $(OUT)/p11_hold
 
 all: $(BINS)
 
@@ -55,3 +55,6 @@ clean:
 	@echo "remove $(OUT) by hand"
 
 .PHONY: all clean
+
+$(OUT)/p11_hold: p11_hold.c | $(OUT)
+	$(CC) $(CFLAGS) -pie -o $@ $<

@@ -48,6 +48,7 @@ enum warp_kind {
     WARP_TIMER_SET = 4, /* arm or disarm it */
     WARP_TIMER_GET = 5, /* time left and interval */
     WARP_TIMER_DEL = 6,
+    WARP_BYE = 15,      /* the process is exiting: warpd stops holding it (no data) */
 };
 
 struct warp_hello {
@@ -87,6 +88,7 @@ union warp_msg {
 #define DCMD_WARP_TIMER_SET __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_SET, union warp_msg)
 #define DCMD_WARP_TIMER_GET __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_GET, union warp_msg)
 #define DCMD_WARP_TIMER_DEL __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_DEL, union warp_msg)
+#define DCMD_WARP_BYE __DIOTF(_DCMD_MISC, 0x50 + WARP_BYE, union warp_msg)
 
 /* Virtual timer ids live above this bit so they never collide with kernel timer ids. */
 #define WARP_TIMER_ID_BASE 0x40000000
