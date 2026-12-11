@@ -610,7 +610,15 @@ bool group_quiet()
     std::vector<pid_t> lost;
     for (Member *m : held)
         if (!resume_member(*m)) lost.push_back(m->pid);
-    for (pid_t pid : lost) drop_member(pid); // it can never take part again; the run is already VOID
+    for (pid_t pid : lost) {
+        // It can never take part again and the run is already VOID. Its parked
+        // threads get an error (libwarp then prints WARP LOST and exits), so
+        // none waits for a reply that will never come.
+        for (auto &[token, park] : parks)
+            if (park.pid == pid) MsgError(park.rcvid, EIO);
+        drop_member(pid);
+        quiet = false;
+    }
     return quiet;
 }
 
@@ -699,6 +707,9 @@ bool release_one()
     } else if (!group_quiet()) {
         order_violation(heap.top());
     }
+    // The scan can drop a member it could not resume, and its parks with it.
+    while (!heap.empty() && stale(heap.top())) heap.pop();
+    if (heap.empty()) return false;
     Due d = heap.top();
     heap.pop();
     if (d.deadline > elapsed()) set_elapsed(d.deadline);
