@@ -258,6 +258,9 @@ describe('an incomplete guest pack', () => {
     const fetcher = withIndex((index) => { index.cases = index.cases.filter((entry) => entry.case !== 'wrap') })
     await expect(loadGuestPack(undefined, undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
     await expect(loadGuestPack(['table', 'wrap'], undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
+    // Home asks for two cases. It still refuses an index that lost the third.
+    const noFixed = withIndex((index) => { index.cases = index.cases.filter((entry) => entry.case !== 'none') })
+    await expect(loadGuestPack(['table', 'wrap'], undefined, noFixed)).rejects.toThrow('The guest pack is missing a case')
   })
 
   it('is refused when a case holds fewer than five runs, or lists one log twice', async () => {
