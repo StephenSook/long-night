@@ -12,8 +12,13 @@ port from .private/guest.env, 8091 by default).
 
 The twin bench (the default):
 
-  1. Once both copies are ALIVE it presses the F key: POST /swap-fixed, which
-     runs warpctl swap-fixed (with --no-fkey it does not: the red run).
+  1. Once both copies are ALIVE it presses the F key: POST /swap-fixed with
+     the bench's secret token, which runs warpctl swap-fixed (with --no-fkey
+     it does not: the red run). The token is made fresh for each bench, kept
+     in .private/ on the Mac and in a root-only file on the guest, and removed
+     at teardown. Later it sends four requests that must be refused: no token,
+     a wrong token, the right token from inside the guest, and no token
+     through the host's forward from inside the guest.
   2. The aged copy still runs the faulty build and fails on its planted day
      (table, virtual day 170.666667). The card carries the run's event hash
      and the forecast made at virtual day 20. SLM restarts the copy.
@@ -53,7 +58,9 @@ import contextlib
 import fcntl
 import hashlib
 import json
+import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -90,6 +97,7 @@ SCRIPTS = {
     "start-rt.sh": "config/bench/start-rt.sh",
     "start-lnwatch.sh": "config/bench/start-lnwatch.sh",
     "start-lnbridge.sh": "config/bench/start-lnbridge.sh",
+    "swap_probe.py": "tests/guest/swap_probe.py",
     "longnight.xml": "config/slm/longnight.xml",
     "ln_forecast.py": "engine/lnbridge/ln_forecast.py",
     "forecast.py": "host/forecast.py",
@@ -99,6 +107,12 @@ EVIDENCE = ROOT / "evidence" / "twin-bench"
 FAULT_EVIDENCE = ROOT / "evidence" / "bench-faults"
 ENDED = "ENDED"
 STOPPED_BY_BENCH = "STOPPED BY BENCH"
+FORCED = "FORCED STOP"
+# The bench's secret token for the F key: made fresh for each bench, kept on the
+# Mac in .private/ (gitignored) and on the guest in a file only root can read,
+# and removed from the guest at teardown. It is never printed or committed.
+KEY = "/root/.lnswap-" + B.rsplit("/", 1)[-1]
+TOKEN_FILE = ROOT / ".private" / "bench" / "swap-token"
 FAULT_COMPONENTS = {"lnwatch": "lnwatch", "lnbridge": "lnbridge", "rt": "ventd-rt"}
 
 
@@ -107,12 +121,13 @@ def url() -> str:
 
 
 def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
-    """ENDED or STOPPED BY BENCH for each aged warpd run, from aged.exits.
+    """ENDED, FORCED STOP or STOPPED BY BENCH for each aged warpd run, from aged.exits.
 
     start-aged.sh writes `warpd run N exit S` when warpd ends on its own (its
-    member left) and `warpd run N stopped by bench` once the bench has begun
-    its teardown. A run with no exit line is treated as stopped: nothing says
-    it ended on its own, so its footer is not a result.
+    member left), `warpd run N forced stop` when it had to stop a warpd that
+    did not end after its member left, and `warpd run N stopped by bench` once
+    the bench has begun its teardown. Only ENDED is a result. A run with no
+    line is treated as stopped: nothing says it ended on its own.
     """
     out = []
     for run_id in run_ids:
@@ -122,7 +137,8 @@ def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
         n = m.group(1)
         stopped = re.search(rf"^warpd run {n} stopped by bench$", exits, re.M)
         ended = re.search(rf"^warpd run {n} exit \d+$", exits, re.M)
-        out.append((run_id, ENDED if ended and not stopped else STOPPED_BY_BENCH))
+        forced = re.search(rf"^warpd run {n} forced stop$", exits, re.M)
+        out.append((run_id, STOPPED_BY_BENCH if stopped or not (ended or forced) else FORCED if forced else ENDED))
     return out
 
 
@@ -238,6 +254,9 @@ def teardown_text(statuses: list[tuple[str, str]]) -> str:
     for run_id, status in statuses:
         if status == ENDED:
             lines.append(f"{run_id}: ENDED. warpd ended this run on its own when its member left.")
+        elif status == FORCED:
+            lines.append(f"{run_id}: FORCED STOP. warpd did not end after its member left and was stopped; "
+                         "its footer is not a result.")
         else:
             lines.append(f"{run_id}: STOPPED BY BENCH. The bench stopped this aged run at teardown; "
                          "its NO_FAILURE footer is not a result.")
@@ -352,9 +371,31 @@ def setup(code_sha: str, trial: bool, aged_build: str, red_component: str | None
                + (f"; echo fixed > {B}/aged.next" if aged_build == "fixed" else ""))
     if rc != 0:
         raise SystemExit("bench: could not write the bench's commit files")
+    install_token()
     # Only this bench's slog2 lines: clear our two buffer sets first.
     sh("sudo -n slog2info -c -b warpd,lnwatch >/dev/null 2>&1; true")
     return hashes, config, stopped_boot
+
+
+def install_token() -> None:
+    """A fresh swap token: on the Mac in .private/, on the guest in KEY (root only, mode 0400)."""
+    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    TOKEN_FILE.unlink(missing_ok=True)
+    fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(secrets.token_hex(32) + "\n")
+    # Through a folder only the console user can read, then into root's home.
+    rc, _ = sh("rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok 2>/dev/null; mkdir -m 700 /tmp/ln-tok")
+    if rc != 0 or guest("push", str(TOKEN_FILE), "/tmp/ln-tok/k").returncode != 0:
+        raise SystemExit("bench: could not stage the swap token")
+    rc, out = sh(f"sudo -n sh -c 'umask 077; cat /tmp/ln-tok/k > {KEY}.new && chmod 400 {KEY}.new && "
+                 f"mv -f {KEY}.new {KEY}'; rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok; sudo -n ls -l {KEY}")
+    if rc != 0 or not out.strip().startswith("-r--------"):
+        raise SystemExit("bench: the swap token file on the guest is not root-only")
+
+
+def token() -> str:
+    return TOKEN_FILE.read_text().strip()
 
 
 def start() -> None:
@@ -398,6 +439,8 @@ def stop() -> list[str]:
     left = bench_processes()
     if left:  # leave the guest as it was found
         sh("sudo -n kill -KILL " + " ".join(line.split()[0] for line in left))
+    sh(f"sudo -n rm -f {KEY}")  # no live swap credential outlives the bench
+    TOKEN_FILE.unlink(missing_ok=True)
     return left
 
 
@@ -490,9 +533,10 @@ def aged_launch_failed() -> bool:
     return "not the planted failure" in out
 
 
-def post_swap() -> dict:
-    """The F key: POST /swap-fixed to the bridge, as the panel does."""
-    req = urllib.request.Request(f"{url()}/swap-fixed", data=b"", method="POST")
+def post_swap(key: str | None) -> dict:
+    """The F key: POST /swap-fixed to the bridge through the host's forward, with this token."""
+    headers = {"X-Swap-Token": key} if key is not None else {}
+    req = urllib.request.Request(f"{url()}/swap-fixed", data=b"", method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return {"status": r.status, "body": json.loads(r.read())}
@@ -501,6 +545,30 @@ def post_swap() -> dict:
         return {"status": e.code, "body": json.loads(body) if body else None}
     except OSError as e:
         return {"status": None, "body": None, "error": str(e)}
+
+
+def planted_swaps() -> list[dict]:
+    """Four F-key requests that must each be refused with 403, before the real one.
+
+    From the Mac with no token and with a wrong one; from inside the guest, as
+    root, with the right token read from the root-only file (its peer is the
+    guest itself, not the host's forward); and from inside the guest, as the
+    console user, through the host's forward (10.0.2.2, so it passes the peer
+    rule) with no token. Every refusal happens in the bridge before warpctl
+    runs; the bench checks that warpctl ran once in all, for the real F.
+    """
+    port = guest_env().get("QNX_GUEST_HTTP_PORT", "8091")
+    out = [{"case": "from the Mac, no token", "status": post_swap(None).get("status")},
+           {"case": "from the Mac, a wrong token", "status": post_swap("0" * 64).get("status")}]
+    for case, command in (
+            ("inside the guest as root, the right token, to the bridge's own port",
+             f"sudo -n python3 -I {B}/bin/swap_probe.py --url http://127.0.0.1:8080/swap-fixed --token-file {KEY}"),
+            ("inside the guest as the console user, no token, through the host's forward",
+             f"python3 -I {B}/bin/swap_probe.py --url http://10.0.2.2:{port}/swap-fixed")):
+        _, text = sh(command)
+        m = re.search(r"^swap-status (\S+)", text, re.M)
+        out.append({"case": case, "status": int(m.group(1)) if m and m.group(1).isdigit() else None})
+    return out
 
 
 def beat() -> list[str]:
@@ -564,6 +632,22 @@ def intruder_step() -> dict:
     return {"exit": int(m.group(1)) if m else None,
             "refused": "hello to /dev/warp refused: Operation not permitted" in out,
             "output": out.strip()}
+
+
+def swapped_before_fault(swap: dict, public_slog2: str) -> bool:
+    """warpd recorded the swap at a virtual day before the planted fault day, and in the
+    same warpd's slog2 buffer the swap line comes before its fail line."""
+    m = re.search(r"recorded it at virtual day (\d+\.\d+)", (swap.get("body") or {}).get("message", ""))
+    if not m or float(m.group(1)) >= TABLE_DAY:
+        return False
+    lines = public_slog2.splitlines()
+    swaps = [ln.split()[0] for ln in lines if "swap: the aged copy's next start runs the fixed build" in ln]
+    if len(swaps) != 1:
+        return False
+    own = [ln for ln in lines if ln.split()[0] == swaps[0]]
+    i_swap = next(i for i, ln in enumerate(own) if "swap: the aged copy" in ln)
+    i_fail = next((i for i, ln in enumerate(own) if 'logged fail {"reason":"table"}' in ln), -1)
+    return 0 <= i_swap < i_fail
 
 
 def counted_hash(case: str) -> str | None:
@@ -654,15 +738,14 @@ def run_bench(args) -> int:
     hashes, config, stopped_boot = setup(code_sha, args.trial, "faulty", None)
     start()
     frames, snapshot, placed, slog2, swap, admitted_pid, slog_first = [], {}, "", "", {}, "", ""
-    launch_failed, silences, swap_at = False, 0, -1
+    launch_failed, silences, planted = False, 0, []
     watch = {"down": False, "up": False, "misses_counted": False}
     heart, intruder, admit_line = {}, {}, ""
     try:
         stream = Stream(120)
         stream.until(both_alive, 300, abort=aged_launch_failed)
         if fkey and both_alive(stream.frames):
-            swap_at = len(stream.frames)
-            swap = post_swap()
+            swap = post_swap(token())
         # The first run fails on its day and SLM restarts the copy. slogger2
         # discards a dead process's buffers after a while, so our slog2 lines
         # are read now as well as at the end, and the two reads are merged.
@@ -673,6 +756,8 @@ def run_bench(args) -> int:
         watch = watchdog_step(stream)
         heart = heartbeat_step(stream)
         intruder = intruder_step()
+        if fkey:
+            planted = planted_swaps()
         procs = bench_processes()
         admit_line = next((p for p in procs if "/bin/warpd " in p), "")
         rc, admitted_pid = sh(f"tail -n 1 {B}/aged.starts")
@@ -707,12 +792,14 @@ def run_bench(args) -> int:
     (out / "placement.txt").write_text(placed)
     public_slog2, dropped = slog2_public(slog2)
     (out / "slog2.txt").write_text(public_slog2)
-    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **swap}, indent=1, sort_keys=True) + "\n")
+    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **swap, "planted_refusals": planted}, indent=1,
+                                              sort_keys=True) + "\n")
     (out / "heartbeat.json").write_text(json.dumps({k: v for k, v in heart.items() if k != "pid"}, indent=1,
                                                    sort_keys=True) + "\n")
     (out / "intruder.json").write_text(json.dumps(intruder, indent=1, sort_keys=True) + "\n")
     (out / "admit.txt").write_text(" ".join(admit_line.split()[1:]).replace(f"{B}/bin/", "") + "\n")
     exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
+    bridge_err = (private / "lnbridge.err").read_text() if (private / "lnbridge.err").exists() else ""
     builds = (out / "aged.builds").read_text() if (out / "aged.builds").exists() else ""
     statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
     (out / "teardown.txt").write_text(teardown_text(statuses))
@@ -788,9 +875,15 @@ def run_bench(args) -> int:
         restarted = [d for d in aged_frames if d["restarts"] == 1 and d["state"] == "ALIVE"]
         second = out / Path(paths[1]).name if len(paths) > 1 else None
         checks += [
-            ("F: POST /swap-fixed was answered 200 (warpctl exit 0) before the first fault",
-             swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0
-             and 0 <= swap_at <= (i_fault if i_fault >= 0 else len(frames))),
+            ("F: four planted requests (no token, wrong token, right token from inside the guest, "
+             "no token through the forward from inside) were refused with 403, and none swapped",
+             [r["status"] for r in planted] == [403, 403, 403, 403]
+             and len(re.findall(r"(?m)^lnbridge: swap-fixed: warpctl exit ", bridge_err)) == 1
+             and public_slog2.count("swap: the aged copy's next start runs the fixed build") == 1),
+            ("F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)",
+             swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0),
+            ("F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
+             swapped_before_fault(swap, public_slog2)),
             ("slog2 shows warpd recording the swap for the next start",
              "swap: the aged copy's next start runs the fixed build" in public_slog2),
             ("the restart ran the fixed build: aged run 2 build fixed, exe_sha256 is ventd-fixed's",
@@ -839,7 +932,7 @@ def run_fault(args) -> int:
     hashes, config, stopped_boot = setup(code_sha, args.trial, "fixed", component if args.repair_none else None)
     start()
     frames, before, after, post = [], {}, {}, []
-    back = False
+    back = killed = False
     try:
         stream = Stream(120)
         stream.until(both_alive, 300, abort=aged_launch_failed)
@@ -852,7 +945,11 @@ def run_fault(args) -> int:
         before = {"rt": rt_pid, "aged": aged_pid, "lnwatch": fields[2] if len(fields) > 2 else None,
                   "lnbridge": bridge[0] if bridge else None}
         mark = len(stream.frames)
-        sh(f"sudo -n kill -KILL {before[target]}")
+        victim = before[target]
+        _, kill_text = sh(f"kill -0 {victim} 2>/dev/null && echo was-alive; sudo -n kill -KILL {victim}; "
+                          f"echo kill-status=$?; sleep 1; kill -0 {victim} 2>/dev/null && echo still-alive || echo gone")
+        killed = ("was-alive" in kill_text and "kill-status=0" in kill_text
+                  and re.search(r"^gone$", kill_text, re.M) is not None)
         if target == "lnbridge":
             time.sleep(1)
             frames = list(stream.frames)
@@ -915,10 +1012,11 @@ def run_fault(args) -> int:
         unaffected.append(("the real-time copy kept its pid and was not restarted",
                            after.get("rt") == before.get("rt") and f"alive {before.get('rt')}" in alive_now
                            and rt_restarts <= {0} and len(starts.get("rt", [])) == 1))
+    checks = [(f"the SIGKILL reached a live {target} and that process ended", killed)]
     if args.repair_none:
-        checks = [(f"red: with repair none, {target} stayed down after SIGKILL", not new_pid and not back)]
+        checks += [(f"red: with repair none, {target} stayed down after SIGKILL", not new_pid and not back)]
     else:
-        checks = [(f"SLM restarted {target} with a new pid after SIGKILL", new_pid and back)]
+        checks += [(f"SLM restarted {target} with a new pid after SIGKILL", new_pid and back)]
         if target == "rt":
             checks.append(("the panel showed the real-time copy back with restarts = 1",
                            1 in rt_restarts and len(starts.get("rt", [])) == 2))

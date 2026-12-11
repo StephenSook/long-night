@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from bench import (ENDED, PLACEMENT_FIXED, STOPPED_BY_BENCH, Stream, bench_lock,  # noqa: E402
+from bench import (ENDED, FORCED, PLACEMENT_FIXED, STOPPED_BY_BENCH, Stream, bench_lock,  # noqa: E402
                    classify_aged_runs, dirty_bench_files, merge_slog2, placement_problems, repair_none,
                    slog2_public, teardown_text)
 
@@ -45,6 +45,11 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(classify_aged_runs(["bench-aged-12-Z"], exits), [("bench-aged-12-Z", STOPPED_BY_BENCH)])
         with self.assertRaises(ValueError):
             classify_aged_runs(["not-an-aged-run"], exits)
+
+    def test_a_forced_stop_is_not_a_result(self):
+        runs = ["bench-aged-1-X"]
+        self.assertEqual(classify_aged_runs(runs, "warpd run 1 forced stop\n"), [("bench-aged-1-X", FORCED)])
+        self.assertIn("FORCED STOP", teardown_text([("bench-aged-1-X", FORCED)]))
 
     def test_teardown_text_says_a_stopped_footer_is_not_a_result(self):
         text = teardown_text([("bench-aged-1-X", ENDED), ("bench-aged-2-Y", STOPPED_BY_BENCH)])
