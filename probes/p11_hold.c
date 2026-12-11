@@ -28,7 +28,7 @@
  * Then three facts warpd's --hold depends on:
  *   - can a second handle be opened for write while one is open?
  *   - with _DEBUG_FLAG_RLC set, does closing the handle that holds the
- *     process let it run again?
+ *     process let it run again, also while a read-only handle stays open?
  *   - while the subject exits, does a stop still succeed, and can a run undo
  *     it once the process is terminating?
  *
@@ -42,6 +42,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -351,9 +352,26 @@ static int prober(const char *name, int cycles)
     ms(50);
     printf("rlc after the holding handle closed, busy counter moving: %s\n", busy_moved() ? "yes" : "no");
 
-    /* A process that starts to exit: is it ever stopped while terminating, and
-     * can a stop on it be undone? Stop and run it over and over while it exits. */
+    /* The same, with a read-only handle still open when the write handle
+     * closes (warpd keeps one for its reads after it lets a member go). */
     fd = open(path, O_RDWR);
+    r = fd < 0 ? errno : devctl(fd, DCMD_PROC_SET_FLAG, &rlc, sizeof rlc, NULL);
+    int ro = open(path, O_RDONLY);
+    int sr = do_stop(fd);
+    printf("rlc+ro set rc=%d, read-only open %s, stop rc=%d; busy counter moving while held: %s\n", r,
+           ro >= 0 ? "ok" : strerror(errno), sr, busy_moved() ? "yes" : "no");
+    close(fd);
+    ms(50);
+    printf("rlc+ro after the write handle closed, read-only still open, busy counter moving: %s\n",
+           busy_moved() ? "yes" : "no");
+    if (ro >= 0) close(ro);
+
+    /* A process that starts to exit while a handle is open for write (with
+     * run-on-last-close set, as warpd sets it): stop and run it over and over
+     * while it exits, then close the handle and see whether it is gone. */
+    fd = open(path, O_RDWR);
+    r = fd < 0 ? errno : devctl(fd, DCMD_PROC_SET_FLAG, &rlc, sizeof rlc, NULL);
+    printf("exit: write handle with RLC rc=%d\n", r);
     char rep = 'r';
     MsgReply(rcvid, 0, &rep, 1);
     sem_post(&sh->sdone);
@@ -375,11 +393,12 @@ static int prober(const char *name, int cycles)
     }
     if (!seen) printf("exit: never saw the subject terminating\n");
     ms(300);
-    char p2[64];
-    snprintf(p2, sizeof p2, "/proc/%d", pid);
-    struct stat sb;
-    printf("exit: subject gone afterwards: %s\n", stat(p2, &sb) != 0 ? "yes" : "no");
+    printf("exit: subject gone while the write handle is open: %s\n",
+           kill(pid, 0) == -1 && errno == ESRCH ? "yes" : "no");
     if (fd >= 0) close(fd);
+    ms(300);
+    printf("exit: subject gone after the write handle closed: %s\n",
+           kill(pid, 0) == -1 && errno == ESRCH ? "yes" : "no");
     return 0;
 }
 
