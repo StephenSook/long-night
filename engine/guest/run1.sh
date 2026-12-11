@@ -17,6 +17,8 @@
 # (--admit-only), so no other guest process, not even a child of ventd, can
 # join the run or log. warp-run --one-thread sets ventd's thread limit to 1,
 # so ventd cannot start a second thread that warpd's scan might miss.
+# warpd's stderr (its reader self-test line and its done line) is printed
+# after the run; the runner requires the self-test line for a counted run.
 B=$1; L=$2; H=$3
 if [ "$4" != "--" ]; then echo "run1: usage: run1.sh <dir> <log> <header> -- <ventd args...>"; exit 2; fi
 shift 4
@@ -30,12 +32,18 @@ while read -r want name; do
 done < "$B/SUMS"
 if [ "$n" -ne 4 ]; then echo "run1: $B/SUMS lists $n binaries, want 4"; exit 3; fi
 echo "run1-hashes $B ok"
+# The exact warp-run and warpd arguments are printed as run1-launch lines, and
+# the same variables are used to launch, so the receipt records what ran.
+WR_ARGS="--lib $B/libwarp.so --member 0 --events --one-thread"
 ( i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
-  exec $B/warp-run --lib $B/libwarp.so --member 0 --events --one-thread -- $B/ventd "$@" ) &
+  exec $B/warp-run $WR_ARGS -- $B/ventd "$@" ) &
 VP=$!
-sudo -n $B/warpd --runmask 8 --admit-only $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
+WD_ARGS="--runmask 8 --admit-only $VP --exit-when-empty"
+sudo -n $B/warpd $WD_ARGS --log "$L" --header "$H" 2>"$L.warpd.err" &
 WP=$!
+echo "run1-launch warp-run $WR_ARGS"
+echo "run1-launch warpd $WD_ARGS"
 wait $VP
 VS=$?
 wait $WP

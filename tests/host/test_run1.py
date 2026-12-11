@@ -13,10 +13,26 @@ class Run1ScriptTest(unittest.TestCase):
     def launches(self):
         return re.findall(r"^\s*exec \$B/warp-run (.*) -- \$B/ventd \"\$@\"", self.script, re.M)
 
+    def args(self, name):
+        found = re.findall(rf'^{name}="([^"]*)"$', self.script, re.M)
+        self.assertEqual(len(found), 1, name)
+        return found[0].split()
+
     def test_ventd_starts_with_a_thread_limit_of_one(self):
         launches = self.launches()
-        self.assertEqual(len(launches), 1, self.script)
-        self.assertIn("--one-thread", launches[0].split())
+        self.assertEqual(launches, ["$WR_ARGS"], self.script)
+        self.assertIn("--one-thread", self.args("WR_ARGS"))
+
+    def test_warpd_admits_only_the_launched_pid(self):
+        self.assertEqual(len(re.findall(r'^sudo -n \$B/warpd \$WD_ARGS ', self.script, re.M)), 1)
+        wd = self.args("WD_ARGS")
+        self.assertEqual(wd[wd.index("--admit-only") + 1], "$VP")
+
+    def test_the_launch_lines_print_the_arguments_used(self):
+        # The runner records these lines in the receipt; they must be the same
+        # variables the launch uses.
+        self.assertIn('echo "run1-launch warp-run $WR_ARGS"', self.script)
+        self.assertIn('echo "run1-launch warpd $WD_ARGS"', self.script)
 
     def test_warp_run_implements_the_option_with_rlimit_nthr(self):
         source = (ROOT / "engine/warp-run/warp-run.c").read_text()

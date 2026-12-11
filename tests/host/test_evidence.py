@@ -76,7 +76,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("member events from thread indexes [1]", result.stdout)
 
-    def receipts_for(self, logs, drop=(), **edits):
+    def receipts_for(self, logs, drop=(), receipt_format="longnight-receipt/3", **edits):
         runs = []
         for log in logs:
             run, data = read_run(log), log.read_bytes()
@@ -90,13 +90,16 @@ class EvidenceTest(unittest.TestCase):
                           qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
                                                          .encode()).hexdigest(),
                           binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")},
-                          ventd_argv=counted_ventd_argv(run.case), guest_rc=0)
+                          ventd_argv=counted_ventd_argv(run.case), guest_rc=0,
+                          warpd_argv=["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"],
+                          warp_run_argv=["--lib", "/tmp/ln/b/libwarp.so", "--member", "0", "--events", "--one-thread"],
+                          warpd_selftest="passed")
             record.update(edits)
             for key in drop:
                 record.pop(key)
             runs.append(record)
         path = self.root / "runs.json"
-        path.write_text(json.dumps({"format": "longnight-receipt/2", "runs": runs}))
+        path.write_text(json.dumps({"format": receipt_format, "runs": runs}))
         return path
 
     def test_counted_logs_need_matching_runner_receipts(self):
@@ -182,7 +185,10 @@ class EvidenceTest(unittest.TestCase):
         batch = "/tmp/ln/batch-aaaa-01"
         log = f"{batch}/table-1.jsonl"
         status = f"run1-status {log} ventd=3 warpd=0\n"
-        ok = f"run1-hashes {batch} ok\n" + status
+        launch = (f"run1-launch warp-run --lib {batch}/libwarp.so --member 0 --events --one-thread\n"
+                  f"run1-launch warpd --runmask 8 --admit-only 4242 --exit-when-empty\n"
+                  "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n")
+        ok = f"run1-hashes {batch} ok\n" + launch + status
         one = dict(members={0}, member_tids={0})
         self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, **one)["runner_verdict"], "COUNTED")
         for members, tids, why in [({0, 1}, {0}, "member slots [0, 1]"), ({1}, {0}, "member slots [1]"),
@@ -208,6 +214,48 @@ class EvidenceTest(unittest.TestCase):
                 self.assertIn(why, verdict["runner_note"])
         self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True, **one)["runner_verdict"],
                          "SMOKE")
+
+    def test_runner_needs_the_launch_guards_and_the_reader_self_test(self):
+        from engine.run_counted import runner_verdict
+        batch = "/tmp/ln/batch-aaaa-01"
+        log = f"{batch}/table-1.jsonl"
+        tail = f"run1-status {log} ventd=3 warpd=0\n"
+        wr = f"run1-launch warp-run --lib {batch}/libwarp.so --member 0 --events --one-thread\n"
+        wd = "run1-launch warpd --runmask 8 --admit-only 4242 --exit-when-empty\n"
+        st = "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n"
+        head = f"run1-hashes {batch} ok\n"
+        one = dict(members={0}, member_tids={0})
+        good = runner_verdict("table", log, head + wr + wd + st + tail, 0, "FAIL_DETECTED", 0, **one)
+        self.assertEqual(good["runner_verdict"], "COUNTED", good["runner_note"])
+        self.assertEqual(good["warpd_argv"], ["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"])
+        self.assertEqual(good["warp_run_argv"][-1], "--one-thread")
+        self.assertEqual(good["warpd_selftest"], "passed")
+        for stdout, why in [(head + wr + wd + tail, "reader self-test"),
+                            (head + wr + wd.replace(" --admit-only 4242", "") + st + tail, "--admit-only"),
+                            (head + wr.replace(" --one-thread", "") + wd + st + tail, "--one-thread"),
+                            (head + wd + st + tail, "warp-run launch lines"),
+                            (head + wr + wd + wd + st + tail, "warpd launch lines")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, stdout, 0, "FAIL_DETECTED", 0, **one)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
+
+    def test_counted_receipts_need_the_launch_record(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout)
+        for edits, why in [(dict(warpd_argv=["--runmask", "8", "--exit-when-empty"]), "--admit-only"),
+                           (dict(warp_run_argv=["--member", "0", "--events"]), "--one-thread"),
+                           (dict(warpd_selftest="missing"), "reader self-test")]:
+            with self.subTest(why=why):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(why, result.stdout)
+        old = self.receipts_for(logs, receipt_format="longnight-receipt/2")
+        result = self.cli("--counted", "--runs", old, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no launch record", result.stdout)
 
     def test_counted_binaries_need_a_clean_build_record_at_the_pinned_commit(self):
         from engine.run_counted import BINARIES, build_record_problem
@@ -236,7 +284,7 @@ class EvidenceTest(unittest.TestCase):
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
         bad = self.receipts_for(logs, guest_rc=1, ventd_argv=["--defect", "table", "--period-ms", "120000"])
         self.assertEqual(self.cli("--counted", "--runs", bad, *logs).returncode, 1)
-        bad.write_text(bad.read_text().replace("longnight-receipt/2", "longnight-receipt/1"))
+        bad.write_text(bad.read_text().replace("longnight-receipt/3", "longnight-receipt/1"))
         result = self.cli("--counted", "--runs", bad, *logs)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("format 1 receipts are accepted only for the pinned", result.stdout)

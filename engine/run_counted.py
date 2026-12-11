@@ -51,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
-from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT,  # noqa: E402
+from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, launch_problem,  # noqa: E402
                                    WARPD_MEMBER, canonical_event, counted_ventd_argv, read_run)
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
@@ -157,6 +157,14 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
     a second member or thread is refused here, not only by the final check.
     """
     lines = re.findall(rf"^run1-status {re.escape(remote_log)} ventd=(\d+) warpd=(\d+)$", stdout, re.M)
+    warpd_launch = re.findall(r"^run1-launch warpd (.*)$", stdout, re.M)
+    warp_run_launch = re.findall(r"^run1-launch warp-run (.*)$", stdout, re.M)
+    warpd_argv = warpd_launch[0].split() if len(warpd_launch) == 1 else None
+    warp_run_argv = warp_run_launch[0].split() if len(warp_run_launch) == 1 else None
+    selftest = "passed" if re.search(r"^warpd: reader self-test passed", stdout, re.M) else "missing"
+    launch = (f"{len(warpd_launch)} warpd launch lines, want 1" if len(warpd_launch) != 1 else
+              f"{len(warp_run_launch)} warp-run launch lines, want 1" if len(warp_run_launch) != 1 else
+              launch_problem(warpd_argv, warp_run_argv, selftest) or "")
     batch = posixpath.dirname(remote_log)
     hashed = re.findall(rf"^run1-hashes {re.escape(batch)} ok$", stdout, re.M)
     ventd_exit, warpd_exit = (int(lines[0][0]), int(lines[0][1])) if len(lines) == 1 else (None, None)
@@ -174,9 +182,11 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
         f"member thread indexes {sorted(member_tids)} in the log; a counted member has one thread"
         if not set(member_tids) <= {0} else "",
         f"the log does not verify (rc {verify_rc})" if verify_rc != 0 else "",
+        launch,
     ) if w]
     verdict = "SMOKE" if smoke else ("VOID" if why else "COUNTED")
     return {"ventd_exit": ventd_exit, "warpd_exit": warpd_exit, "guest_rc": guest_rc,
+            "warpd_argv": warpd_argv, "warp_run_argv": warp_run_argv, "warpd_selftest": selftest,
             "runner_verdict": verdict, "runner_note": "; ".join(why)}
 
 

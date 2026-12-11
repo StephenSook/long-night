@@ -36,11 +36,11 @@ COUNTED_MEMBERS = frozenset({0})
 # engine/run_counted.py writes one receipt per counted run into runs.json. A
 # receipt binds the exact log bytes (SHA-256 of the whole file, header
 # included) to what the runner saw: the guest, the code and the run id.
-RECEIPT_FORMAT = "longnight-receipt/2"
+RECEIPT_FORMAT = "longnight-receipt/3"
 # Format 1 has no ventd_argv or guest_rc. It is read only for the one set
 # written in that format, evidence/counted-2/runs.json, pinned by its SHA-256,
 # so relabelling any other receipt file as format 1 cannot skip those checks.
-RECEIPT_FORMATS = {"longnight-receipt/1": 1, RECEIPT_FORMAT: 2}
+RECEIPT_FORMATS = {"longnight-receipt/1": 1, "longnight-receipt/2": 2, RECEIPT_FORMAT: 3}
 LEGACY_RECEIPTS = {"evidence/counted-2/runs.json":
                    "61d42227289fe26cb0d744c1ce26666a353243bec9c8f107786c94bf3f5b2821"}
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
@@ -244,6 +244,40 @@ def counted_argv_problem(argv: list) -> str | None:
     return None
 
 
+def _flag_value(argv: list, flag: str):
+    """The value after flag in argv, None if flag is absent or has no value."""
+    if flag not in argv:
+        return None
+    i = argv.index(flag)
+    return argv[i + 1] if i + 1 < len(argv) else None
+
+
+def launch_problem(warpd_argv, warp_run_argv, selftest) -> str | None:
+    """Why the launch record does not show the guards a counted run relies on, or None.
+
+    run1.sh prints the exact warpd and warp-run arguments it used and warpd's
+    reader self-test line; a counted run needs warpd admitting one pid
+    (--admit-only), on CPU 3 (--runmask 8), ending with its member
+    (--exit-when-empty), ventd as member 0 with events and one thread
+    (--one-thread), and the self-test passed.
+    """
+    for name, argv in (("warpd", warpd_argv), ("warp-run", warp_run_argv)):
+        if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+            return f"no {name} launch arguments"
+    admit = _flag_value(warpd_argv, "--admit-only")
+    if admit is None or not admit.isdigit() or int(admit) <= 0:
+        return "warpd was not started with --admit-only <pid>"
+    if _flag_value(warpd_argv, "--runmask") != "8" or "--exit-when-empty" not in warpd_argv:
+        return "warpd was not started with --runmask 8 and --exit-when-empty"
+    if "--one-thread" not in warp_run_argv:
+        return "warp-run was not started with --one-thread"
+    if _flag_value(warp_run_argv, "--member") != "0" or "--events" not in warp_run_argv:
+        return "warp-run was not started with --member 0 and --events"
+    if selftest != "passed":
+        return "warpd's reader self-test did not pass"
+    return None
+
+
 def counted_ventd_argv(case: str, rundef: dict | None = None) -> list[str]:
     """The exact ventd arguments of a counted run, from scenarios/runs/counted.json."""
     rundef = rundef or json.loads(RUNDEF.read_text(encoding="utf-8"))
@@ -302,6 +336,12 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
         return "receipt outcome or digest differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
         return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
+    if record["_format"] == 2:
+        return "format 2 receipts have no launch record; counted runs need " + RECEIPT_FORMAT
+    if record["_format"] >= 3:
+        problem = launch_problem(record.get("warpd_argv"), record.get("warp_run_argv"), record.get("warpd_selftest"))
+        if problem:
+            return f"receipt launch: {problem}"
     if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
         return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
                 f"{counted_ventd_argv(run.case)}")
