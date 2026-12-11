@@ -65,7 +65,8 @@ ESCAPED_FIELD = re.compile(r'\\"([a-zA-Z_]\w*)\\"\s*:')
 QUOTED = r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|`[^`\n]*`)"""
 KEY_FORMS = [re.compile(r"\[\s*" + QUOTED + r"\s*\]"),
              re.compile(r"\.(?:set|setdefault|put|insert)\s*\(\s*" + QUOTED),
-             re.compile(r"(?:setattr|Reflect\.set)\s*\(\s*[^,()]+,\s*" + QUOTED)]
+             # the receiver may itself be a call: getPayload(), make(a, b)
+             re.compile(r"(?:setattr|Reflect\.set)\s*\(\s*(?:[^,()]|\([^()]*\))+,\s*" + QUOTED)]
 # Known limit: a key built at run time (string concatenation, a variable, a
 # template with a substitution) is not seen. This guard catches names written
 # out; review catches the rest.

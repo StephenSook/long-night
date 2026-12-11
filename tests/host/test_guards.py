@@ -174,6 +174,11 @@ class GuardsTest(unittest.TestCase):
         log = f"aaa\nFix\x01 with a control byte\n\n{co}: Someone <x@y>\n\0bbb\nClean\n\0"
         self.assertEqual(offending(parse_log(log)), ["aaa"])
 
+    def test_a_setter_whose_receiver_is_a_call_is_refused(self):
+        self.write("web/panel/call.js", 'Reflect.set(getPayload(), "per_' + 'wake", 5)\n')
+        self.write("tests/guest/call.py", 'setattr(make(a, b), "speed' + 'up", 1)\n')
+        self.assertEqual(sorted(f.split(":")[0] for f in scan(self.root)), ["tests/guest/call.py", "web/panel/call.js"])
+
     def test_a_setter_with_a_space_before_its_parenthesis_is_refused(self):
         self.write("web/panel/space.js", 'm.set ("speed' + 'up", 1)\n')
         self.assertEqual([f.split(":")[0] for f in scan(self.root)], ["web/panel/space.js"])
