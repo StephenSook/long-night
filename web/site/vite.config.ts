@@ -75,6 +75,7 @@ export default defineConfig({
         home: resolve(here, 'index.html'),
         evidence: resolve(here, 'evidence.html'),
         judge: resolve(here, 'judge.html'),
+        panel: resolve(here, 'panel.html'),
       },
     },
   },
