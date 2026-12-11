@@ -1,0 +1,99 @@
+{
+ "format": "longnight-upstream-pins/1",
+ "about": "coreMQTT files vendored unmodified for the real-program check. Each file's git blob id is the one upstream's tree holds at the pinned commit (git ls-tree <commit> -- <path>); tests/host/test_realprog.py recomputes it from the committed bytes.",
+ "upstream": "https://github.com/FreeRTOS/coreMQTT",
+ "licence": "MIT (LICENSE in each folder, copied unmodified)",
+ "bug": {
+  "issue": "https://github.com/FreeRTOS/coreMQTT/issues/286",
+  "title": "sendBuffer may fail because of tick timer rollover",
+  "fix_pull_request": "https://github.com/FreeRTOS/coreMQTT/pull/288",
+  "fix_commit": "e40e9a32d6a24401f4f46fc32da62409a948c5ab",
+  "fixed_in": "v2.3.0"
+ },
+ "releases": {
+  "v2.2.0": {
+   "commit": "59c8c4c32e1b1d2c5c3155e67171c53d34c93a87",
+   "folder": "realprog/coremqtt/upstream-v2.2.0",
+   "files": {
+    "LICENSE": {
+     "git_blob": "9cf106272ac3b56b0c4c80218e8fc10a664ca5f4",
+     "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    },
+    "source/core_mqtt.c": {
+     "git_blob": "f5039b494c1ad8c5e695315087b4ffd6c5fb9b8d",
+     "sha256": "52dfa780a2b3e460aba66538e554405736b38e3d1b00e4ab1e557ffd3c328c51"
+    },
+    "source/core_mqtt_serializer.c": {
+     "git_blob": "8eaff4db2c43b3822a56166357475c0c9b8ab7b1",
+     "sha256": "a2825e25d78f3cb3f020c608a7f58f3997f1ee31550c3bf72c6b5350d4d23378"
+    },
+    "source/core_mqtt_state.c": {
+     "git_blob": "613099e2d1d04d6e20a28a199c32f765607db2e2",
+     "sha256": "9c8782e41a7fe7226041e6127b86ebc51dca8964f9a0a135d2b3b2e7be073740"
+    },
+    "source/include/core_mqtt.h": {
+     "git_blob": "0f7bb7f3b2f2548012b7f6b77aa071b10c9ea8c7",
+     "sha256": "266dc225316a636157e43c4d5114f57c23e2bd6f22fb1b26e8830d315f590a6b"
+    },
+    "source/include/core_mqtt_config_defaults.h": {
+     "git_blob": "a8c1a2c1d6282a2b7450af9f39782baa99fffd74",
+     "sha256": "0afcbfca2e71871ff91d2ac193cd5c0f37037e0e2dc372d4b89234468b9dbcf0"
+    },
+    "source/include/core_mqtt_serializer.h": {
+     "git_blob": "5888cd1c0a943c9ba4c278ec4752bcd9fd409fac",
+     "sha256": "538cbcd514e4be32e22c08b27816a191efa8258efc7dfd7b7e8de52341ded1ca"
+    },
+    "source/include/core_mqtt_state.h": {
+     "git_blob": "bc3978a022b59596a91afc7c7f31bd0459e79b17",
+     "sha256": "4624750a77cf5cb4dc4dc02847d90768c6bc83c763486120a8c01e81a8bbe3bf"
+    },
+    "source/interface/transport_interface.h": {
+     "git_blob": "db82bccd1d32bc5428a75edf0278905904129c61",
+     "sha256": "f20fd0dd6ab958caae3422cc0c646949d22c673c40e1d6de3b3e3eed2e5b756a"
+    }
+   }
+  },
+  "v2.3.0": {
+   "commit": "3f4cedc1ad027d76b2f00c2f83481b212b7a8632",
+   "folder": "realprog/coremqtt/upstream-v2.3.0",
+   "files": {
+    "LICENSE": {
+     "git_blob": "9cf106272ac3b56b0c4c80218e8fc10a664ca5f4",
+     "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    },
+    "source/core_mqtt.c": {
+     "git_blob": "c5c315f73da76838a8d15a0c1fa008a22549eac8",
+     "sha256": "22214f02f609b8845fdd17813d5ca3221ebf18c34e092c50835a7801824018c8"
+    },
+    "source/core_mqtt_serializer.c": {
+     "git_blob": "e0595ca2b8de2414ffe0c402787605886f67336a",
+     "sha256": "9f974855748567682d13a943113cf0f2fb0cb0af6f8738b73cf773ab40d497d0"
+    },
+    "source/core_mqtt_state.c": {
+     "git_blob": "63f3e7c79502ae5cf4611a23609f9911f1975635",
+     "sha256": "866921cf1e2155c9846e50c84859ca9b1c9953a1dc798a642f9e433429062c58"
+    },
+    "source/include/core_mqtt.h": {
+     "git_blob": "fdfb067997ec82dbbc9dcbc16adf7958be4707af",
+     "sha256": "18299d7a4d6be986074225fe6e12a194a7f761b92b5dd4f1e9e9dcd4be9497fc"
+    },
+    "source/include/core_mqtt_config_defaults.h": {
+     "git_blob": "18bde6d9517250b05304e7b3d30c2428c68ccf90",
+     "sha256": "f44b14ba1f20133563635234427ff5aa41f3574369c970e2fc0fcfc11a8d9e8e"
+    },
+    "source/include/core_mqtt_serializer.h": {
+     "git_blob": "16f797da9885bd2788a8d73cefff8b278efcd26f",
+     "sha256": "a6641869049e891e62d3ff473cf3555512e23fdc56af584494e50353f454ea08"
+    },
+    "source/include/core_mqtt_state.h": {
+     "git_blob": "e785ea28fb96f117579a829b01b1d9367b3b4488",
+     "sha256": "244b51152705eb349bc722d85065186833111977ecc3d4b7d4c6dd633f611378"
+    },
+    "source/interface/transport_interface.h": {
+     "git_blob": "eed47f9d1a4627f3b28d2c7707f826eeb0418ef8",
+     "sha256": "5e222f77f2f0adb16fb376eeccfe452a129c83ee80063da8f4dd6fb9eb78987d"
+    }
+   }
+  }
+ }
+}
