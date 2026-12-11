@@ -794,7 +794,17 @@ void try_release()
     // not polled.
     bool fired = idle_poll_fired;
     idle_poll_fired = false;
-    if (!heap.empty() || members.empty() || !opt.quiesce_check) return;
+    if (!heap.empty() || members.empty()) return;
+    if (opt.hold && (!opt.quiesce_check || !opt.closed_group)) {
+        // Keep scanning while members exist, even when the group is quiet: a
+        // member that dies without saying goodbye (a signal, _exit) is stopped
+        // by the kernel at termination while warpd's write handle is open, and
+        // only a scan lets it go (release_debugger).
+        if (fired) group_quiet();
+        arm_poll(opt.idle_poll_us);
+        return;
+    }
+    if (!opt.quiesce_check) return;
     if (opt.closed_group) {
         // Nothing is due. In a closed group a quiet group can never move
         // again, so check now, and keep checking while members run.
