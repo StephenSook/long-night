@@ -1912,6 +1912,402 @@
    "rc": 0,
    "run_id": "planted-pingpong-20261211T033036Z",
    "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd says the reader self-test passed",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "self-test as built",
+   "log": "evidence/planted/planted-reader-selftest-20261211T034155Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-reader-selftest-20261211T034155Z",
+   "test": "selftest"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run: the park read back as REPLY, not the SEND it was told to expect",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "self-test forced to fail",
+   "log": "evidence/planted/planted-reader-selftest-20261211T034213Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-reader-selftest-20261211T034213Z",
+   "test": "selftest"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_thread": "42d41a8087b30067c7f95cdef639cff8fb09e61bdb7a2bd3b6ded3a9fc0f1cee",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "",
+   "log": "evidence/planted/planted-second-thread-20261211T034231Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-second-thread-20261211T034231Z",
+   "test": "thread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_timed_reply": "3add4b63cca9bff969f8d0840bd1564cbb94f13d3257ed33dc453e673a018846",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd logged an uncovered REPLY wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "",
+   "log": "evidence/planted/planted-timed-reply-20261211T034253Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-timed-reply-20261211T034253Z",
+   "test": "timedreply"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "old warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034314Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034314Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "old warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034339Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034339Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "old warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034404Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034404Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "old warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034429Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034429Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "old warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034454Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034454Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "current warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034520Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034520Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "current warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034547Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034547Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "current warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034614Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034614Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "current warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034640Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034640Z",
+   "test": "pingpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "7c387abd1b1153d00c25fd84350d01f90e18dc6a",
+   "label": "current warpd",
+   "log": "evidence/planted/planted-pingpong-20261211T034707Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T034707Z",
+   "test": "pingpong"
   }
  ]
 }
