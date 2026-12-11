@@ -29,9 +29,8 @@ class CoverageHarnessTest(unittest.TestCase):
         result = subprocess.CompletedProcess(["guest"], returncode, stdout=stdout, stderr="")
         lib = self.lib if kind == "green" else self.mutant
         with mock.patch.object(self.harness, "guest", return_value=result), \
-                mock.patch.object(self.harness, "sha", return_value="c" * 64), \
-                mock.patch.object(self.harness, "COV", self.cov):
-            out, ok = self.harness.run_case("/tmp/ln/x.so", lib, "clock_gettime", kind, "d" * 40)
+                mock.patch.object(self.harness, "sha", return_value="c" * 64):
+            out, ok = self.harness.run_case("/tmp/ln/x.so", lib, "clock_gettime", kind, "d" * 40, self.cov)
         return ok, out.read_text()
 
     def test_a_clean_arm_is_accepted(self):
@@ -43,6 +42,11 @@ class CoverageHarnessTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("verdict: NOT as expected (guest exit ['124']", text)
         self.assertFalse(self.arm("red", "FAIL clock_gettime: x\nwraptest exit 1\n", 124)[0])
+
+    def test_a_test_that_could_not_set_itself_up_is_not_a_red_run(self):
+        ok, text = self.arm("red", "ERROR clock_gettime: pipe errno 12\nwraptest exit 2\n", 0)
+        self.assertFalse(ok)
+        self.assertIn("NOT as expected", text)
 
     def test_an_arm_needs_exactly_one_status_and_one_exit_line(self):
         for stdout in ("PASS clock_gettime\nPASS clock_gettime\nwraptest exit 0\n",
