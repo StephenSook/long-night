@@ -1,7 +1,7 @@
 [
   {
     "name": "Message passing: a timed wait becomes a message (`devctl(DCMD_WARP_PARK)` on `/dev/warp`, a send that parks at the server; `MsgReply` in deadline order)",
-    "sentence": "Months of virtual time pass for the program under test. The code defers a supported sleep with `_RESMGR_NOREPLY` and replies with `MsgReply` when its queued deadline is due. The five counted runs of each `ventd` case produced the same normalized event hash within that case. A timed wait that cannot be met parks the same way until its virtual deadline. `docs/coverage.json` lists each covered call with a green run on the guest and a red run with a mutant library that leaves the wrapper out",
+    "sentence": "Months of virtual time pass for the program under test. The code defers a supported sleep with `_RESMGR_NOREPLY` and replies with `MsgReply` when its queued deadline is due. The five counted runs of each `ventd` case produced the same normalized event hash within that case. A supported timed wait that would block parks the same way, until its virtual deadline or an earlier signal. `docs/coverage.json` lists each covered call with a green run on the guest and a red run with a mutant library that leaves out the wrapper and the libc call chain it reaches",
     "status": "WIRED"
   },
   {
@@ -11,7 +11,7 @@
   },
   {
     "name": "Kernel timeouts (`TimerTimeout`, `TimerTimeout_r`)",
-    "sentence": "The sleep form of `TimerTimeout` ends at its exact virtual deadline. An immediate timeout, or an absolute deadline already past on the virtual clock, makes the next kernel call time out at once with the clock unchanged. A timeout still in the future on another kernel call stays on real time and is listed UNCOVERED in `docs/coverage.json`",
+    "sentence": "The sleep form of `TimerTimeout` ends at its exact virtual deadline. An immediate timeout, or an absolute deadline already past on the virtual clock, makes the next kernel call time out at once, with the clock unchanged, if that call would block. A timeout still in the future on another kernel call stays on real time and is listed UNCOVERED in `docs/coverage.json`",
     "status": "WIRED"
   },
   {
@@ -36,7 +36,7 @@
   },
   {
     "name": "Process stop for a one-snapshot scan (`devctl` with `DCMD_PROC_STOP` and `DCMD_PROC_RUN` on `/proc/<pid>/ctl`)",
-    "sentence": "With `--hold`, warpd stops every member process before it reads any thread and resumes them after, so one scan reads the whole group at one moment. Probe P11 on the guest: a held busy thread does not run, a held blocked thread keeps its state, and a held thread that is woken stops reading as blocked and does not run until resumed. The 25 multi-process counted runs used `--hold`. A planted ping-pong fixture under `--hold` with the quiescence check turned off (`--no-quiescence-check`) logs an ORDER VIOLATION and the run is VOID (5 of 5); with the check on, the same fixture gives no failure and the expected order (5 of 5)",
+    "sentence": "With `--hold`, warpd stops every member process before it reads any thread and resumes them after, so a scan in which each thread reads as quiet shows the whole group was quiet together when the last member stopped. Probe P11 on the guest: a held busy thread does not run, a held blocked thread keeps its state, and a held thread that is woken stops reading as blocked and does not run until resumed. The 25 multi-process counted runs used `--hold`. A planted ping-pong fixture under `--hold` with the quiescence check turned off (`--no-quiescence-check`) logs an ORDER VIOLATION and the run is VOID (5 of 5); with the check on, the same fixture gives no failure and the expected order (5 of 5)",
     "status": "WIRED"
   },
   {
@@ -46,7 +46,7 @@
   },
   {
     "name": "Watchdog with a private pulse timer",
-    "sentence": "The bridge reports WATCHDOG UP after it sees a fresh heartbeat from a live watchdog process, and DOWN if the heartbeat file stops changing for three of the watchdog's own periods or the process dies. The watchdog counts timer overruns and late beats on the guest. It also reads both copies' breath pages each beat and reports each copy as FRESH, STALE or ABSENT, to its beat file and to slog2. In the twin bench a stopped real-time copy read STALE, then FRESH once it was resumed",
+    "sentence": "The bridge reports WATCHDOG UP after it sees a fresh heartbeat from a live watchdog process, and DOWN if the process dies or its heartbeat goes stale (no change for three of the watchdog's own periods, with a fixed minimum). The watchdog counts timer overruns and late beats on the guest. It also reads both copies' breath pages each beat, writes each copy's state (FRESH, STALE or ABSENT) to its beat file, and logs each change of state to slog2. In the twin bench a stopped real-time copy read STALE, then FRESH once it was resumed",
     "status": "WIRED"
   },
   {
@@ -61,7 +61,7 @@
   },
   {
     "name": "Boot image (`mkifs` buildfile)",
-    "sentence": "A cold boot of our own image starts our own SLM instance, which brings up warpd, the watchdog, both copies and the bridge from `/proc/boot`. `longnight check` exits 0 only when every file matches the image's manifest, `/dev/warp` is up, one supported wait is answered at exactly +60 s of virtual time through a private warpd, and the thread-state self-test passes. Its two red records: no clock server (exit 11) and an image that is not ours (exit 10)",
+    "sentence": "A cold boot of our own image starts our own SLM instance, which brings up warpd, the watchdog, both copies and the bridge from `/proc/boot`. `longnight check` exits 0 only when every file the image's manifest lists matches its hash, `/dev/warp` exists, one supported wait is answered at exactly +60 s of virtual time through a private warpd, and the thread-state self-test passes. Its two red records: no clock server (exit 11) and an image that is not ours (exit 10)",
     "status": "WIRED"
   },
   {
@@ -76,17 +76,17 @@
   },
   {
     "name": "slog2 logging",
-    "sentence": "warpd and lnwatch each register their own buffer set, `warpd` and `lnwatch`, so `slog2info -b warpd` shows only our events: ready, the reader self-test, a member joining, a refused hello, the fail and horizon lines with their virtual day, the swap request, the run's end, and the heartbeat states. The committed records keep the message text only, without slog2's own timestamps",
+    "sentence": "warpd and lnwatch each register their own buffer set, `warpd` and `lnwatch`, so `slog2info -b warpd` shows only warpd's events: ready, the reader self-test, a member joining, a refused hello, the fail and horizon lines with their virtual day, the swap request and the run's end. `slog2info -b lnwatch` shows the heartbeat state changes. The committed records keep the message text only, without slog2's own timestamps",
     "status": "WIRED"
   },
   {
     "name": "io-sock: event stream to the panel",
-    "sentence": "The stream the panel draws, per `docs/PANEL-PROTOCOL.md` v1: the twins' state, the planted fault and the restart, on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac. In the twin bench the fault card carries the run's normalized event hash, the same hash as the five counted alarm-table runs, and a forecast made at virtual day 20 by `host/forecast.py` running on the guest, labelled uncalibrated",
+    "sentence": "The stream the panel draws, per `docs/PANEL-PROTOCOL.md` v1: the twins' state, the planted fault and the restart, on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac. In the twin bench the fault card carries the run's normalized event hash, the same hash as the five counted alarm-table runs, and a forecast that `host/forecast.py`, running on the guest, computed before the fault from the run's samples through virtual day 20, labelled uncalibrated",
     "status": "WIRED"
   },
   {
     "name": "The F key: a swap request through `/dev/warp` (`DCMD_WARP_SWAP`)",
-    "sentence": "`warpctl swap-fixed` asks warpd for the fixed build at the aged copy's next start. warpd refuses a member of the aged group and any caller that is not root, and nothing enters the running copy, so the run's event hash does not change. `POST /swap-fixed` on the bridge is refused unless it comes through the host's forward with the bench's secret token. In the twin bench, after the planted fault SLM restarted the aged copy into `ventd-fixed`, which reached its 3,652-day horizon. Without F (red) the restart ran the faulty build and failed on the same virtual day",
+    "sentence": "`warpctl swap-fixed` asks warpd for the fixed build at the aged copy's next start. warpd refuses a member of the aged group and any caller that is not root, and nothing enters the running copy, so the run's event hash does not change. The bridge's separate `POST /swap-fixed` endpoint is refused unless the connection's peer address is the host's forward and the request carries the bench's secret token. In the twin bench, after the planted fault SLM restarted the aged copy into `ventd-fixed`, which reached its 3,652-day horizon. Without F (red) the restart ran the faulty build and failed on the same virtual day",
     "status": "WIRED"
   }
 ]
