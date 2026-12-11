@@ -126,6 +126,9 @@ export function parseEvent(type: string, json: string): PanelEvent {
       return fault
     }
     case 'date':
+      // The guest date is a real clock: shown live only, never in a replay
+      // beside a virtual day.
+      requireField(!replay, 'A replay carries no guest date')
       fields('guest_date')
       return { type, ...mode, guest_date: stringField(record.guest_date) }
     case 'watchdog': {

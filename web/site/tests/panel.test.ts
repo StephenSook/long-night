@@ -45,6 +45,8 @@ describe('panel v1 event parser', () => {
     ['fault', { ...fault, defect: 'none' }],
     ['fault', { ...fault, forecast_interval: [250, 249] }],
     ['heartbeat', { v: 1, unexpected: true }],
+    // A replay never shows a real clock: no guest date beside a virtual day.
+    ['date', { v: 1, mode: 'REPLAY', guest_date: 'Thu Dec 10 09:08:07 EST 2026\n' }],
   ])('rejects invalid %s fields', (type, payload) => {
     expect(() => parseEvent(type, JSON.stringify(payload))).toThrow()
   })
