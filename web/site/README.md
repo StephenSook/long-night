@@ -58,8 +58,8 @@ other controls move the page with the playhead, so scroll and clock agree.
 On a phone, use Play, the slider or the milestone buttons. The machine
 screen stays in view while you use them. Use the arrow keys on the slider
 to step one virtual week. Home and End go to the start and end. With
-reduced motion, Play shows the final reading and the same controls step
-through the run without animation.
+reduced motion, the clock opens on the final reading and the same
+controls step back through the run without animation.
 
 Picking a defect re-aims the clock, the stack and the receipt at that run.
 The stack replays the picked run when it comes into view. The stack falls
