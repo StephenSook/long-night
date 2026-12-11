@@ -1086,6 +1086,343 @@
    "rc": 0,
    "run_id": "planted-dead-timer-thread-20261211T022812Z",
    "test": "deadtimer-delivery"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_timed_reply": "3add4b63cca9bff969f8d0840bd1564cbb94f13d3257ed33dc453e673a018846",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd logged an uncovered REPLY wait",
+     "pass": false
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": false
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "red-reply-judged-first",
+   "log": "evidence/planted/planted-timed-reply-20261211T023030Z.jsonl",
+   "rc": 1,
+   "run_id": "planted-timed-reply-20261211T023030Z",
+   "test": "timedreply"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_timed_reply": "3add4b63cca9bff969f8d0840bd1564cbb94f13d3257ed33dc453e673a018846",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd logged an uncovered REPLY wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-timed-reply-20261211T023048Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-timed-reply-20261211T023048Z",
+   "test": "timedreply"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_signal": "87d2228cb61f928720a828b7b78490f5a3514611e9f49fd62e7c37224c121a4b",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the day-long sleep returned EINTR",
+     "pass": true
+    },
+    {
+     "name": "the handler ran one virtual hour in",
+     "pass": true
+    },
+    {
+     "name": "the sleep woke one virtual hour in, with 23 hours left",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-signal-in-park-20261211T023113Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-signal-in-park-20261211T023113Z",
+   "test": "signal"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_deadtimer": "bc4371c824a65dc6274c552a54d4ac1a4a3f43eaf77c1792406cfa4ce10dbba8",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the signal reached the process and ended the sleep with EINTR",
+     "pass": true
+    },
+    {
+     "name": "at virtual hour 1",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-dead-timer-thread-20261211T023132Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-dead-timer-thread-20261211T023132Z",
+   "test": "deadtimer-delivery"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_thread": "42d41a8087b30067c7f95cdef639cff8fb09e61bdb7a2bd3b6ded3a9fc0f1cee",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-second-thread-20261211T023154Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-second-thread-20261211T023154Z",
+   "test": "thread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_short_thread": "a111ad7bdb6430ac9df8be911d6c83f84e952778656ece2025aa283131c941be",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for a request from a second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-short-thread-20261211T023214Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-short-thread-20261211T023214Z",
+   "test": "shortthread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the literal character logs as U+00E9",
+     "pass": true
+    },
+    {
+     "name": "the escaped pair logs as U+00C3 U+00A9, not as U+00E9",
+     "pass": true
+    },
+    {
+     "name": "the invalid byte logs as hex of the exact line",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-utf8-escapes-20261211T023234Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-utf8-escapes-20261211T023234Z",
+   "test": "utf8"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_spawn": "5795ce19f0c5cfcdf821eb4da4dff03b0262c15eb4e28af8df5745a4793ffb23",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-admit-descendant-20261211T023256Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-descendant-20261211T023256Z",
+   "test": "spawn"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_uncovered": "e18e26791dd911d05f0b899cf256d7ea7ab29d95a31a5afbbfc63b83e1de7fa3",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "one uncovered event under the warpd slot, for member 0 thread 0 in SIGWAITINFO",
+     "pass": true
+    },
+    {
+     "name": "virtual time held across the escaped wait; the libwarp sleep landed one day later",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the uncovered wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer says VOID",
+     "pass": true
+    },
+    {
+     "name": "verifier reads VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "green-timeout-first",
+   "log": "evidence/planted/planted-uncovered-wait-20261211T023325Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-uncovered-wait-20261211T023325Z",
+   "test": "uncovered"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_reserved": "048cdbf52eceefa0892877226884c119b25fdcabc5a2009a8f173ece577eda1f",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "every forged line became an out event with its raw text",
+     "pass": true
+    },
+    {
+     "name": "no void or uncovered event",
+     "pass": true
+    },
+    {
+     "name": "the ordinary reads are logged a day apart",
+     "pass": true
+    },
+    {
+     "name": "warpd footer says NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "verifier reads NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "verifier rejects a void edited under a member slot (line 2: reserved kind and warpd member slot must go together (kind 'void', member 0))",
+     "pass": true
+    }
+   ],
+   "code_sha": "fdc912013c3a9ded4d9f3f3f0e224854e60b38d4",
+   "label": "",
+   "log": "evidence/planted/planted-reserved-kinds-20261211T023345Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-reserved-kinds-20261211T023345Z",
+   "test": "reserved_kinds"
   }
  ]
 }
