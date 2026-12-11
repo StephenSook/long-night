@@ -126,23 +126,27 @@ struct Ring {
     const char *state = "ABSENT";
 };
 
+enum class Page { Missing, Unstable, Read };
+
 // One stable read of a page: the writer's token, sample count and pid.
-// False when the page is missing, too small, not ours, or never stable.
-bool read_page(const std::string &name, std::uint64_t &token, std::uint64_t &seq, std::uint32_t &pid)
+// Missing when there is no page of our layout; Unstable when the page is
+// there but no read came out stable (a writer stopped in the middle of a
+// sample leaves its sequence lock odd).
+Page read_page(const std::string &name, std::uint64_t &token, std::uint64_t &seq, std::uint32_t &pid)
 {
     int fd = shm_open(name.c_str(), O_RDONLY, 0);
-    if (fd < 0) return false;
+    if (fd < 0) return Page::Missing;
     struct stat st;
     if (fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(ln_breath_page))) {
         close(fd);
-        return false;
+        return Page::Missing;
     }
     void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
-    if (m == MAP_FAILED) return false;
+    if (m == MAP_FAILED) return Page::Missing;
     const ln_breath_page *p = static_cast<const ln_breath_page *>(m);
-    bool ok = false;
-    if (p->magic == LN_BREATH_MAGIC && p->version == LN_BREATH_VERSION) {
+    bool ok = false, ours = p->magic == LN_BREATH_MAGIC && p->version == LN_BREATH_VERSION;
+    if (ours) {
         for (int tries = 0; tries < 8 && !ok; tries++) {
             std::uint64_t k1 = __atomic_load_n(&p->token, __ATOMIC_ACQUIRE);
             std::uint64_t g1 = __atomic_load_n(&p->gen, __ATOMIC_ACQUIRE);
@@ -155,7 +159,7 @@ bool read_page(const std::string &name, std::uint64_t &token, std::uint64_t &seq
         }
     }
     munmap(m, sizeof(ln_breath_page));
-    return ok;
+    return !ours ? Page::Missing : ok ? Page::Read : Page::Unstable;
 }
 
 bool pid_alive(std::uint32_t pid) { return pid > 0 && (kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM); }
@@ -166,7 +170,11 @@ void look(Ring &r, std::uint64_t now, std::uint64_t stale_ns)
     std::uint64_t token = 0, seq = 0;
     std::uint32_t pid = 0;
     const char *state;
-    if (!read_page(r.name, token, seq, pid)) {
+    Page got = read_page(r.name, token, seq, pid);
+    if (got == Page::Unstable && r.seen) {
+        // No new stable sample: the last one stands and ages toward STALE.
+        state = now - r.moved_ns > stale_ns || !pid_alive(r.pid) ? "STALE" : "FRESH";
+    } else if (got != Page::Read) {
         state = "ABSENT";
         r.seen = false;
     } else {
