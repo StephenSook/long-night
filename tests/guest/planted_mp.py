@@ -237,6 +237,9 @@ def t_ties(args) -> int:
             res = guest("run", "--timeout", "900", "--",
                         f"sh {folder}/run_mp.sh {folder} {log} {folder}/{run_id}.hdr ties {rounds} {extra}", timeout=900)
             out = pull_log(log, run_id)
+            # Keep what run_mp.sh and warpd printed (launch, statuses, warpd's lines), never a duration.
+            keep = [ln for ln in res.stdout.splitlines() if ln.startswith(("runmp", "warpd:", "WARP LOST"))]
+            (OUT / f"{run_id}.out.txt").write_text("".join(f"{ln}\n" for ln in keep))
             events, footer = load(out)
             got = [(e["vns"], e["member"], e["tid"], e["kind"], e["detail"]) for e in events if e["member"] != WARPD_MEMBER]
             status = re.findall(r"^runmp-status \S+ m0=(\S+) m1=(\S+) warpd=(\S+)$", res.stdout, re.M)
