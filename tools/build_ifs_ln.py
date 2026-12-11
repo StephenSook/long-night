@@ -46,6 +46,7 @@ comparison passed.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import io
 import json
@@ -304,10 +305,15 @@ def main() -> int:
         return 1
     data = sh(f"cat {WORK}/ifs-ln.bin && rm -rf {WORK}").stdout
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(data)
-    # Beside the image: its manifest, which tests/guest/boot_check.py compares
-    # with the /proc/boot/ln-image.txt of the booted guest.
-    out.with_name(out.name + ".manifest").write_bytes(files["ln-image.txt"][0])
+    # The image and, beside it, its manifest (tests/guest/boot_check.py compares
+    # it with the booted guest's /proc/boot/ln-image.txt) are published as a
+    # pair: under a lock, each written to a temporary name and renamed.
+    with (out.parent / (out.name + ".lock")).open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for path, body in ((out, data), (out.with_name(out.name + ".manifest"), files["ln-image.txt"][0])):
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_bytes(body)
+            tmp.replace(path)
     print(f"manifest: code_sha {commit} files {len(listed)}{' (trial)' if args.trial else ''}")
     print(f"wrote {out} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
     return 0

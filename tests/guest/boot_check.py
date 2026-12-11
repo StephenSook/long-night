@@ -96,9 +96,12 @@ def main(argv: list[str]) -> int:
         data = args.image.read_bytes()
         info["image_sha256"] = hashlib.sha256(data).hexdigest()
         info["image_bytes"] = len(data)
-        # The image named here must be the one QEMU booted, and the guest's
-        # manifest must be the one the builder wrote beside that image.
-        if booted_kernel() != args.image.resolve():
+        # The image named here must be the one QEMU booted (its path, and the
+        # SHA-256 the run script recorded when it launched QEMU), and the
+        # guest's manifest must be the one the builder wrote beside that image.
+        launched = args.image.resolve().parent / "launch-kernel.sha256"
+        if (booted_kernel() != args.image.resolve() or not launched.exists()
+                or launched.read_text().strip() != info["image_sha256"]):
             print("boot_check: the guest's QEMU did not boot that image", file=sys.stderr)
             return 2
         sidecar = args.image.with_name(args.image.name + ".manifest")
@@ -107,8 +110,9 @@ def main(argv: list[str]) -> int:
         if not sidecar.exists() or sidecar.read_text().strip() != manifest.strip():
             print("boot_check: the guest's manifest is not the one built beside that image", file=sys.stderr)
             return 2
-        if f"code_sha {code_sha}" not in manifest:
-            print("boot_check: the booted image was not built from this commit", file=sys.stderr)
+        if f"code_sha {code_sha}" not in manifest or "build trial" in manifest:
+            print("boot_check: the booted image was not built from this commit (or was a trial build)",
+                  file=sys.stderr)
             return 2
         if args.expect == "warp-missing":
             sh(f"for p in $(sudo -n pidin arg | grep 'slm -n /dev/slm_lnboot' | grep -v grep | awk '{{print $1}}'); "
@@ -132,7 +136,8 @@ def main(argv: list[str]) -> int:
         command = "sudo -n /proc/boot/longnight check"
     # The guest echoes the exit status itself: on this console the status the
     # driver read back was sometimes 1 for another nonzero status.
-    res = guest("run", "--timeout", "120", "--", f"{command}; echo longnight-exit=$?", timeout=120)
+    # Longer than the check's own 120 s alarm, so the check reports a timeout itself.
+    res = guest("run", "--timeout", "200", "--", f"{command}; echo longnight-exit=$?", timeout=200)
     lines = [ln for ln in res.stdout.splitlines() if ln.startswith("longnight check: ")]
     status = re.findall(r"^longnight-exit=(\d+)$", res.stdout, re.M)
     exit_status = int(status[0]) if len(status) == 1 else None
