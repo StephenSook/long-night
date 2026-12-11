@@ -9,7 +9,13 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
   const grid = byId('defect-grid')
   const buttons = new Map<Replay, HTMLButtonElement>()
 
-  for (const replay of player.replays) {
+  function load(replays: Replay[]) {
+    buttons.clear()
+    grid.replaceChildren()
+    for (const replay of replays) card(replay)
+  }
+
+  function card(replay: Replay) {
     const { entry, run } = replay
     const button = node('button', '', 'defect-card')
     button.type = 'button'
@@ -36,7 +42,10 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
     grid.append(button)
   }
 
+  load(player.replays)
+
   return {
+    load,
     activate(replay, byUser) {
       for (const [candidate, button] of buttons) {
         const selected = candidate === replay

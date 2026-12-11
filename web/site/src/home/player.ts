@@ -1,11 +1,26 @@
 import { gsap } from 'gsap'
-import type { Entry, Run, RunEvent } from '../evidence'
+import type { Entry, Loaded, Run, RunEvent } from '../evidence'
 import { lastAt, positionAtTime, rangeMax, samples, stackState, stopTime, timeAtPosition, weekNs } from '../replay-model'
 
 export interface Replay {
   entry: Entry
   run: Run
+  /** For a counted guest case: how many of its runs verified, and how many distinct event hashes they hold. */
+  group?: { runs: number; hashes: number }
+  /** Set once the host model log is loaded: true when it holds the same event hash as this run. */
+  modelMatch?: boolean
 }
+/** The runs Home can replay: planted failures that verified, one per defect. */
+export function replaysFrom(rows: Loaded[]): Replay[] {
+  return rows.flatMap((row): Replay[] => {
+    const { entry, run } = row
+    if (!entry.replay || !run || run.outcome === 'VOID' || run.case === 'none' || run.failure === null) return []
+    if (entry.source !== 'qnx-guest') return [{ entry, run }]
+    const siblings = rows.filter((other) => other.entry.source === 'qnx-guest' && other.run?.case === run.case)
+    return [{ entry, run, group: { runs: siblings.length, hashes: new Set(siblings.map((other) => other.run?.digest)).size } }]
+  })
+}
+
 /** One moment of the selected run. Every view draws from this. */
 export interface Frame {
   replay: Replay
@@ -25,6 +40,8 @@ export interface RenderOptions {
   source: Source
 }
 export interface View {
+  /** A new set of runs to choose from, for example after the source toggle. */
+  load?(replays: Replay[]): void
   activate?(replay: Replay, byUser: boolean): void
   render(frame: Frame, options: RenderOptions): void
 }
@@ -44,8 +61,17 @@ export class Player {
   private tween: gsap.core.Tween | undefined
   private wasEnded = false
 
-  constructor(readonly replays: Replay[], private readonly reduced: MediaQueryList) {
+  constructor(public replays: Replay[], private readonly reduced: MediaQueryList) {
     this.current = replays[0]
+  }
+
+  /** Swap the runs on offer and keep the same defect selected when the new set has it. */
+  load(replays: Replay[], byUser = false) {
+    this.pause()
+    const wanted = this.current.run.case
+    this.replays = replays
+    for (const view of this.views) view.load?.(replays)
+    this.activate(replays.find((replay) => replay.run.case === wanted) ?? replays[0], byUser)
   }
 
   add(view: View) {

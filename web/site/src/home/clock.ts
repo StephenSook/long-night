@@ -9,6 +9,11 @@ interface Marker {
   item: HTMLElement
 }
 
+const ledes = {
+  'qnx-guest': 'This replays a log recorded on the QNX 8.0 guest. The page sets the pace. The log sets the failure day.',
+  'reference-model': 'This replays the host reference model, not a QNX run. The page sets the pace.',
+}
+
 const states = {
   failed: { word: 'Failure detected', icon: '×' },
   ended: { word: 'Run ended', icon: '■' },
@@ -52,6 +57,7 @@ export function clockView(player: Player): View {
     const source = byId('clock-source')
     source.textContent = replayLabel(entry.source)
     source.dataset.source = entry.source
+    byId('clock-lede').textContent = ledes[entry.source]
     byId('clock-case').textContent = `${titles[run.case]} · planted defect`
     byId('start-day').textContent = `Day ${formatDay(0n)}`
     byId('end-day').textContent = `Day ${formatDay(end)}`
@@ -62,10 +68,12 @@ export function clockView(player: Player): View {
       button.type = 'button'
       const text = node('span', '', 'milestone-text')
       text.append(node('strong', milestoneTitle(run, milestone)), node('span', reading(milestone.sample)))
-      const check = node('span', '✓ Reached', 'milestone-check')
+      const failed = index === all.length - 1 && run.failure !== null
+      // The failure row is red: it gets a cross and its own word, never a tick.
+      const check = node('span', failed ? '× Failed here' : '✓ Reached', 'milestone-check')
       button.append(node('span', `Day ${formatDay(milestone.at)}`, 'mono milestone-day'), text, check)
       button.addEventListener('click', () => player.seek(milestone.at))
-      if (index === all.length - 1 && run.failure !== null) item.classList.add('last-failed')
+      if (failed) item.classList.add('last-failed')
       item.append(button)
       return { at: milestone.at, item }
     })

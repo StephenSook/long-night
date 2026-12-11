@@ -60,8 +60,16 @@ export function stackView(player: Player, reduced: MediaQueryList): View & { dem
       block.style.setProperty('--fill', fills[column % fills.length])
       return block
     })
-    stack.replaceChildren(...blocks)
+    // An outline waits in every place a week will land, so the stage is never an empty box.
+    const slots = blocks.map((block) => {
+      const slot = node('span', '', 'slot')
+      for (const name of ['--col', '--row']) slot.style.setProperty(name, block.style.getPropertyValue(name))
+      return slot
+    })
+    stack.replaceChildren(...slots, ...blocks)
     sign.textContent = run.failure === null ? '' : `× Day ${formatDay(run.failure)}`
+    byId('stack-goal').textContent = run.failure === null ? `${total} full virtual weeks in this run` :
+      `${total} full virtual weeks, then day ${formatDay(run.failure)}`
     shown = -1
     wasFallen = false
     if (byUser) {
