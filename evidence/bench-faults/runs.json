@@ -1,0 +1,52 @@
+{
+ "runs": [
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "restart",
+   "run_id": "fault-lnwatch-green-20261211T192636Z",
+   "stopped_boot_bench": false,
+   "target": "lnwatch"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "none",
+   "run_id": "fault-lnwatch-red-20261211T192815Z",
+   "stopped_boot_bench": false,
+   "target": "lnwatch"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "restart",
+   "run_id": "fault-lnbridge-green-20261211T193015Z",
+   "stopped_boot_bench": false,
+   "target": "lnbridge"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "none",
+   "run_id": "fault-lnbridge-red-20261211T193157Z",
+   "stopped_boot_bench": false,
+   "target": "lnbridge"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "restart",
+   "run_id": "fault-rt-green-20261211T193404Z",
+   "stopped_boot_bench": false,
+   "target": "rt"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "rc": 0,
+   "repair": "none",
+   "run_id": "fault-rt-red-20261211T193545Z",
+   "stopped_boot_bench": false,
+   "target": "rt"
+  }
+ ]
+}

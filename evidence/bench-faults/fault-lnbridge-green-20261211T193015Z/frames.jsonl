@@ -1,0 +1,8 @@
+{"data": {"boot_id": "guest-0cb415ae90616223", "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\n", "v": 1}, "event": "hello"}
+{"data": {"exe_sha256": "874e24e4a154", "pid": 9834521, "restarts": 0, "state": "ALIVE", "twin": "rt", "v": 1}, "event": "twin"}
+{"data": {"exe_sha256": "bef66bcd220d", "pid": 9953297, "restarts": 0, "state": "ALIVE", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"state": "UP", "v": 1}, "event": "watchdog"}
+{"data": {"boot_id": "guest-0cb415ae90616223", "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\n", "v": 1}, "event": "hello"}
+{"data": {"exe_sha256": "874e24e4a154", "pid": 9834521, "restarts": 0, "state": "ALIVE", "twin": "rt", "v": 1}, "event": "twin"}
+{"data": {"exe_sha256": "bef66bcd220d", "pid": 9953297, "restarts": 0, "state": "ALIVE", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"state": "UP", "v": 1}, "event": "watchdog"}
