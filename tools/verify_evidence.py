@@ -899,10 +899,12 @@ def mp_receipt_problem(path: Path, run: Run, record: dict, spec: dict) -> str | 
     problem = _mp_argv_problem(record, spec, run.case)
     if problem:
         return f"receipt launch: {problem}"
-    if record.get("guest_rc") != 0 or record.get("warpd_exit") != 0:
-        return f"guest command exit {record.get('guest_rc')!r} and warpd exit {record.get('warpd_exit')!r}, want 0 and 0"
-    if record.get("member_exits") != spec["member_exits"]:
-        return f"member exits {record.get('member_exits')}, the case needs {spec['member_exits']}"
+    guest_rc, warpd_exit, exits = record.get("guest_rc"), record.get("warpd_exit"), record.get("member_exits")
+    if type(guest_rc) is not int or type(warpd_exit) is not int or guest_rc != 0 or warpd_exit != 0:
+        return f"guest command exit {guest_rc!r} and warpd exit {warpd_exit!r}, want the integers 0 and 0"
+    if (not isinstance(exits, list) or not all(type(x) is int for x in exits)
+            or _canon(exits) != _canon(spec["member_exits"])):
+        return f"member exits {exits!r}, the case needs {spec['member_exits']}"
     if record.get("runner_verdict") != "COUNTED":
         return f"runner verdict {record.get('runner_verdict')!r}: {record.get('runner_note', '')}"
     return None
@@ -929,6 +931,19 @@ def mp_plan(root: Path, amendment: str) -> dict:
     _require(isinstance(plan.get("cases"), dict) and set(plan["cases"]) == MP_CASES,
              f"the plan's cases must be exactly {sorted(MP_CASES)}")
     return plan
+
+
+def mp_committed_bytes_problem(root: Path, rel: str) -> str | None:
+    """In committed mode the bytes checked must be the bytes committed at HEAD, in a regular file."""
+    if (root / rel).is_symlink():
+        return f"{rel} is a symbolic link"
+    listed = _git(root, "ls-tree", "HEAD", "--", rel).split()
+    if len(listed) < 3 or listed[0] != "100644":
+        return f"{rel} is not a regular file committed at HEAD"
+    committed = subprocess.run(["git", "cat-file", "blob", listed[2]], cwd=root, capture_output=True).stdout
+    if committed != (root / rel).read_bytes():
+        return f"{rel} differs from the copy committed at HEAD"
+    return None
 
 
 def mp_order_problem(root: Path, amendment: str, record: dict, header: dict, committed: bool) -> str | None:
@@ -969,6 +984,11 @@ def verify_counted_mp(path: Path, root: Path = ROOT, committed: bool = True) -> 
              f"{path} has no runs list")
     rel_dir = path.resolve().parent.relative_to(root.resolve()).as_posix()
     ok = True
+    if committed:
+        problem = mp_committed_bytes_problem(root, f"{rel_dir}/{path.name}")
+        if problem:
+            print(f"counted-mp: the receipt file: {problem}: FAIL")
+            ok = False
     ids = Counter(r.get("run_id") for r in data["runs"])
     unknown = sorted({str(r.get("case")) for r in data["runs"]} - set(plan["cases"]))
     if unknown:
@@ -990,6 +1010,8 @@ def verify_counted_mp(path: Path, root: Path = ROOT, committed: bool = True) -> 
                 problem = f"the receipt names {record.get('log')!r}, not {want_log!r}"
             elif not target.is_file():
                 problem = "the log is missing"
+            elif committed and mp_committed_bytes_problem(root, want_log):
+                problem = mp_committed_bytes_problem(root, want_log)
             else:
                 try:
                     run = read_run(target)

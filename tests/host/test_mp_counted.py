@@ -275,7 +275,7 @@ class MpTest(unittest.TestCase):
         path = self.build_set(commit_logs=False)
         ok, out = self.check(path)
         self.assertFalse(ok)
-        self.assertIn("not committed", out)
+        self.assertIn("not a regular file committed at HEAD", out)
         ok, out = self.check(path, committed=False)
         self.assertTrue(ok, out)
 
@@ -284,6 +284,23 @@ class MpTest(unittest.TestCase):
                         for vns, m, t, k, d in mp_expected("msg", 2)])
         log = self.write_log("t.jsonl", "r", "mp-msg", recs, "NO_FAILURE")
         self.assertIn("member event 0", mp_rule_problem("mp-msg", 2, read_run(log), recs))
+
+    def test_committed_mode_checks_the_committed_bytes(self):
+        path = self.build_set()
+        log = self.root / "evidence" / "counted-mp" / "mp-ties" / "mp-ties-1.jsonl"
+        log.write_text(log.read_text().replace('"role": "follow"', '"role": "follow" ', 1))
+        ok, out = self.check(path)
+        self.assertFalse(ok)
+        self.assertIn("differs from the copy committed at HEAD", out)
+
+    def test_exit_statuses_must_be_integers(self):
+        def edit(receipts):
+            receipts[0]["warpd_exit"] = False
+            receipts[1]["member_exits"] = [0.0, 0]
+        ok, out = self.check(self.build_set(edit))
+        self.assertFalse(ok)
+        self.assertIn("want the integers 0 and 0", out)
+        self.assertIn("member exits", out)
 
     def test_runs_whose_code_predates_the_prereg_section_fail(self):
         ok, out = self.check(self.build_set(add_logs_before_amendment=True))
