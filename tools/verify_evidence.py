@@ -583,9 +583,17 @@ def verify_prereg(root: Path) -> bool:
         if len(parents) > 1:
             changed = [p for p in parents if blob(p) and blob(p) != mine]
             if changed:
-                base_commit = _git(root, "merge-base", "--octopus", *parents)
-                _require(_merge_is_append_only(text(blob(base_commit)) if base_commit else b"",
-                                               [text(blob(p)) for p in parents], text(mine)),
+                found = subprocess.run(["git", "merge-base", "--octopus", *parents], cwd=root,
+                                       capture_output=True, text=True)
+                base_commit = found.stdout.strip() if found.returncode == 0 else ""
+                # The merge must join histories that share the pre-registration:
+                # a base with no docs/PREREG.md (or none at all) would let a whole
+                # foreign file pass as an appended section.
+                shares_rules = bool(base_commit) and bool(blob(base_commit)) and subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", prereg, base_commit], cwd=root,
+                    capture_output=True).returncode == 0
+                _require(shares_rules and _merge_is_append_only(text(blob(base_commit)),
+                                                                [text(blob(p)) for p in parents], text(mine)),
                          f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
             continue
         for parent in parents:

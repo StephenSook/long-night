@@ -647,6 +647,25 @@ class EvidenceTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changes or removes"):
                     verify_prereg(self.root)
 
+    def test_a_merge_with_an_unrelated_history_is_refused(self):
+        # No shared base: a whole foreign PREREG must not pass as an appended section.
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "--orphan", "other")
+        self.git("rm", "-q", "-rf", "--cached", ".")
+        for stray in ("docs/PREREG.md", "evidence/fixture.jsonl"):
+            (self.root / stray).unlink()
+        self.add_commit("docs/PREREG.md", "a different rule\n")
+        self.git("checkout", "-q", "main")
+        try:
+            self.git("merge", "-q", "--no-commit", "--allow-unrelated-histories", "other")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge("rule one\n\na different rule\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
     def test_prereg_rejects_evidence_in_the_same_commit(self):
         self.git("init", "-q")
         for name in ("docs/PREREG.md", "evidence/fixture.jsonl"):
