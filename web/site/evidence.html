@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e1a">
-  <meta name="description" content="Replay months of virtual uptime in a ventilator test program. A Long Night development prototype.">
+  <meta name="description" content="Check each Long Night run log in your browser: the file, its event hash and the rule written before the run. Development prototype, not for real-world use.">
   <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
   <title>Evidence | Long Night</title>
 </head>
-<body>
+<body class="ground-night">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="frame header-row">
-      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="32" height="32">Long Night</a>
-      <nav aria-label="Main navigation">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <nav class="site-nav" aria-label="Main navigation">
         <a href="/">Home</a>
         <a href="/evidence" aria-current="page">Evidence</a>
         <a href="/judge">Judge guide</a>
@@ -21,26 +21,38 @@
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="document frame" aria-labelledby="evidence-heading">
-      <p class="eyebrow">Run verification</p>
+    <section class="doc-hero frame" aria-labelledby="evidence-heading">
+      <p class="pill pill-lamp">Run verification</p>
       <h1 id="evidence-heading">Check the evidence</h1>
-      <p class="intro">Each verdict checks the file, the event hash and the pre-registered rule for that run.</p>
-      <p id="evidence-status" role="status">Loading evidence.</p>
+      <p class="lede">Your browser reads each log, recomputes its event hash and applies the rule written down before the run.</p>
+      <ol class="checks" aria-label="What each verdict checks">
+        <li><span aria-hidden="true">1</span>The file loads</li>
+        <li><span aria-hidden="true">2</span>The SHA-256 matches</li>
+        <li><span aria-hidden="true">3</span>The pre-registered rule holds</li>
+      </ol>
+    </section>
+    <section class="doc-body frame" aria-label="Run logs">
+      <p id="evidence-status" class="doc-status mono" role="status">Loading evidence.</p>
       <div id="evidence-list" class="evidence-list"></div>
       <noscript>
         <p>Use the evidence manifest to find the log files.</p>
         <p><a href="/evidence/manifest.json">Open the evidence manifest</a></p>
       </noscript>
+      <p class="doc-foot">Each verdict applies to one log. Counted guest trials are a separate check. The rules are in <a href="__REPO_URL__/blob/main/docs/PREREG.md">the pre-registration</a>.</p>
     </section>
   </main>
-  <footer class="site-footer">
+  <footer class="site-footer ground-ink">
     <div class="frame footer-row">
-      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="28" height="28">Long Night</a>
-      <p>Development prototype. Not for real-world use.</p>
-      <a href="/judge#codelab">Codelab (TODO)</a>
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <p class="footer-note"><strong>Prototype. Not for real-world use.</strong> Long Night is a development and test tool.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/judge">Judge guide</a>
+        <a href="__REPO_URL__">Source code</a>
+        <!--codelab-footer-->
+      </nav>
     </div>
   </footer>
   <script type="module" src="/src/evidence-page.ts"></script>
-
 </body>
 </html>

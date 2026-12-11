@@ -1,25 +1,59 @@
+import './styles/pages.css'
 import { evidenceAnchor, evidencePath, errorMessage, formatDay, loadEvidence, passesWindow, preregRule, sourceLabel } from './evidence'
 import { byId, node } from './shared'
 
 const status = byId('evidence-status')
 const list = byId('evidence-list')
 
+function commandBlock(file: string) {
+  const text = `python3 tools/verify_evidence.py web/site/public/evidence/${file}`
+  const block = node('div', '', 'command')
+  const pre = node('pre', '')
+  // A scrolling block needs a keyboard path.
+  pre.tabIndex = 0
+  pre.setAttribute('aria-label', 'Verify command')
+  pre.append(node('code', text))
+  const row = node('div', '', 'command-row')
+  const said = node('span', '', 'copied')
+  said.setAttribute('role', 'status')
+  if (navigator.clipboard) {
+    const copy = node('button', 'Copy command', 'button button-small')
+    copy.type = 'button'
+    copy.addEventListener('click', () => {
+      navigator.clipboard.writeText(text).then(
+        () => { said.textContent = '✓ Copied' },
+        () => { said.textContent = 'Copy failed. Select the text instead.' },
+      )
+    })
+    row.append(copy)
+  }
+  row.append(said)
+  block.append(node('h3', 'Verify from the repository root'), pre, row)
+  return block
+}
+
 async function showEvidence() {
   try {
     const rows = await loadEvidence()
+    let passes = 0
     for (const { entry, run, error } of rows) {
       const card = node('article', '', 'evidence-card')
       card.id = evidenceAnchor(entry)
       card.tabIndex = -1
-      const passed = run && passesWindow(run)
+      const passed = Boolean(run && passesWindow(run))
+      if (passed) passes++
       const verdict = passed ? '✓ PASS' : run?.outcome === 'VOID' ? '× FAIL (VOID)' : '× FAIL'
       const top = node('div', '', 'evidence-top')
       top.append(node('h2', run?.scenario ?? entry.file), node('span', verdict, passed ? 'verdict pass' : 'verdict fail'))
-      card.append(top, node('p', sourceLabel(entry.source), 'source mono'))
-      if (error) card.append(node('p', error))
+      const tags = node('div', '', 'evidence-tags')
+      const source = node('p', sourceLabel(entry.source), 'pill source')
+      source.dataset.source = entry.source
+      tags.append(source)
+      if (run && run.case !== 'none') tags.append(node('p', 'Planted defect', 'pill pill-ink'))
+      card.append(top, tags)
+      if (error) card.append(node('p', error, 'evidence-note'))
       if (run) {
-        if (run.case !== 'none') card.append(node('p', 'PLANTED defect', 'flag mono'))
-        const details = node('dl', '')
+        const details = node('dl', '', 'evidence-facts')
         const end = run.failure !== null ? `Failure at day ${formatDay(run.failure, 6)}` :
           run.last < 0n ? 'No events recorded' : `No failure through day ${formatDay(run.last)}`
         const observed = run.outcome === 'VOID' ? 'Run marked VOID' : end
@@ -27,19 +61,20 @@ async function showEvidence() {
           ['Run ID', run.id], ['Observed result', observed],
           ['Pre-registered rule', preregRule(run.case)], ['Recomputed SHA-256', run.digest],
         ]) {
-          details.append(node('dt', label), node('dd', value, 'mono'))
+          const row = node('div', '')
+          row.append(node('dt', label), node('dd', value, 'mono'))
+          details.append(row)
         }
         card.append(details)
-        if (!passed && run.outcome !== 'VOID') card.append(node('p', 'Outside the pre-registered rule.'))
+        if (!passed && run.outcome !== 'VOID') card.append(node('p', 'Outside the pre-registered rule.', 'evidence-note'))
       }
-      const raw = node('a', 'Open raw log')
+      const raw = node('a', 'Open raw log', 'button button-small')
       raw.href = evidencePath + entry.file
-      const command = node('pre', '')
-      command.append(node('code', `python3 tools/verify_evidence.py web/site/public/evidence/${entry.file}`))
-      card.append(raw, node('h3', 'Verify from the repository root'), command)
+      card.append(raw, commandBlock(entry.file))
       list.append(card)
     }
-    status.textContent = 'Each verdict applies to one log. Counted guest trials are a separate check.'
+    const fails = rows.length - passes
+    status.textContent = `${rows.length} ${rows.length === 1 ? 'log' : 'logs'} checked in this browser: ${passes} PASS, ${fails} FAIL.`
     if (location.hash) {
       const target = document.getElementById(location.hash.slice(1))
       target?.focus({ preventScroll: true })
