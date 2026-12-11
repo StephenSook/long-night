@@ -47,22 +47,63 @@ class EvidenceTest(unittest.TestCase):
     def test_good_repeated_set_ignores_header_run_id_and_spacing(self):
         records = [event(0, 0, note="\u00f1"), event(2, TABLE_NS, "fail", reason="table")]
         logs = [self.write_log(f"run-{i}", records) for i in range(5)]
-        result = self.cli("--counted", *logs)
+        result = self.cli("--counted", "--no-receipts", *logs)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("table 5/5 in window; hashes identical: PASS", result.stdout)
+        self.assertIn("receipts: NOT CHECKED", result.stdout)
         self.assertEqual(self.cli(logs[0]).returncode, 0)
-        self.assertEqual(self.cli("--counted", logs[0]).returncode, 1)
+        self.assertEqual(self.cli("--counted", "--no-receipts", logs[0]).returncode, 1)
+        self.assertEqual(self.cli("--counted", *logs).returncode, 2)
         self.assertEqual(self.cli(*logs[:4]).returncode, 1)
 
     def test_counted_runs_accept_events_from_member_zero_only(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
-        self.assertEqual(self.cli("--counted", *logs).returncode, 0)
+        self.assertEqual(self.cli("--counted", "--no-receipts", *logs).returncode, 0)
         intruder = dict(fail, member=1)
         logs[2] = self.write_log("run-2", [event(0, 0), intruder])
-        result = self.cli("--counted", *logs)
+        result = self.cli("--counted", "--no-receipts", *logs)
         self.assertEqual(result.returncode, 1)
         self.assertIn("events from member slots [1]", result.stdout)
+
+    def receipts_for(self, logs, **edits):
+        runs = []
+        for log in logs:
+            run, data = read_run(log), log.read_bytes()
+            header = json.loads(data.split(b"\n", 1)[0])
+            record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
+                          code_sha=header["code_sha"], guest_uname=header["guest_uname"],
+                          log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
+                          normalized_sha256=run.digest)
+            record.update(edits)
+            runs.append(record)
+        path = self.root / "runs.json"
+        path.write_text(json.dumps({"format": "longnight-receipt/1", "runs": runs}))
+        return path
+
+    def test_counted_logs_need_matching_runner_receipts(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        runs = self.receipts_for(logs)
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A header edit leaves the event digest valid; only the receipt sees it.
+        text = logs[1].read_text()
+        logs[1].write_text(text.replace('"run_id": "run-1"', '"run_id": "run-9"'))
+        self.assertEqual(read_run(logs[1]).run_id, "run-9")
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("log bytes differ from the runner receipt", result.stdout)
+        logs[1].write_text(text)
+        for edits, message in [({"code_sha": "1" * 40}, "receipt code_sha differs"),
+                               ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs")]:
+            with self.subTest(message=message):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stdout)
+        other = self.write_log("run-x", [event(0, 0), fail])
+        result = self.cli("--counted", "--runs", runs, *logs[:4], other)
+        self.assertIn("no runner receipt names this log", result.stdout)
 
     def test_flipped_byte_fails_hash(self):
         log = self.write_log("flip", [event(0, TABLE_NS, "fail", reason="table")])

@@ -4,13 +4,22 @@
 For each run: write a longnight-evidence/1 header (run id, case, scenario,
 seed, code SHA, guest uname, QEMU command, PREREG SHA, start time), push it,
 start a fresh warpd and ventd through engine/guest/run1.sh, pull warpd's log
-into evidence/counted/<case>/, and check it with tools/verify_evidence.py.
-Every run is kept, whatever its outcome; a log without a result footer is
-closed here as VOID, with a void event that says the runner wrote it.
+into <out>/<case>/ (default evidence/counted-2/), and check it with
+tools/verify_evidence.py. Every run is kept, whatever its outcome; a log
+without a result footer is closed here as VOID, with a void event that says
+the runner wrote it.
+
+Each run gets a receipt in <out>/runs.json (format longnight-receipt/1): the
+SHA-256 of the whole pulled log, the run id, case, code SHA, guest uname,
+the hashes of the binaries pushed (each pulled back from the guest and
+re-hashed first) and the warpd and ventd exit statuses. After the runs,
+tools/verify_evidence.py --counted --runs <out>/runs.json checks each case.
+evidence/counted/ holds the first set, made before receipts; this script
+refuses to add to it.
 
 Real durations go to .private/timing/ only (QNX licence 4.6(i)).
 
-Usage: python3 -I engine/run_counted.py [--case table|wrap|none ...] [--runs N] [--skip-build] [--smoke]
+Usage: python3 -I engine/run_counted.py [--case table|wrap|none ...] [--runs N] [--out DIR] [--skip-build] [--smoke]
 
 --smoke writes to .private/smoke/ instead of evidence/ and allows uncommitted code;
 smoke runs are never counted.
@@ -32,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
-from tools.verify_evidence import WARPD_MEMBER, canonical_event  # noqa: E402
+from tools.verify_evidence import RECEIPT_FORMAT, WARPD_MEMBER, canonical_event  # noqa: E402
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -151,6 +160,8 @@ def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_
         "outcome": footer["outcome"], "failure_vns": footer["failure_vns"],
         "failure_day": None if footer["failure_vns"] is None else round(footer["failure_vns"] / 86_400e9, 6),
         "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
+        "log_sha256": sha256(log), "guest_uname": uname,
+        "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
         "ventd_exit": int(ventd_rc.group(1)) if ventd_rc else None,
         "verify": verify.stdout.strip().splitlines()[-1] if verify.stdout.strip() else verify.stderr.strip(),
         "verify_rc": verify.returncode,
@@ -161,6 +172,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", action="append", choices=["table", "wrap", "none"])
     ap.add_argument("--runs", type=int)
+    ap.add_argument("--out", default="evidence/counted-2", help="output folder under the repo (default %(default)s)")
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
@@ -188,10 +200,27 @@ def main(argv: list[str]) -> int:
         return 2
     qemu_cmd = qemu_command()
     binaries = {name: sha256(ROOT / rel) for name, rel in BINARIES.items()}
+    back = ROOT / ".private" / "runs" / "pulled-back"
+    back.mkdir(parents=True, exist_ok=True)
+    for name in BINARIES:
+        copy = back / name
+        if guest("pull", f"{GUEST_DIR}/{name}", str(copy)).returncode != 0 or sha256(copy) != binaries[name]:
+            print(f"run_counted: {name} on the guest does not match the binary pushed")
+            return 2
 
-    out_root = ROOT / ".private" / "smoke" if args.smoke else ROOT / "evidence" / "counted"
+    out_root = ROOT / ".private" / "smoke" / "receipts" if args.smoke else (ROOT / args.out).resolve()
+    if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
+        print("run_counted: --out must be a folder under evidence/")
+        return 2
     manifest_path = out_root / "runs.json"
-    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"runs": []}
+    manifest = (json.loads(manifest_path.read_text()) if manifest_path.exists() else
+                {"format": RECEIPT_FORMAT,
+                 "about": "One receipt per counted run, written by engine/run_counted.py; "
+                          "check with tools/verify_evidence.py --counted --runs this-file <logs>.",
+                 "runs": []})
+    if manifest.get("format") != RECEIPT_FORMAT:
+        print(f"run_counted: {manifest_path.relative_to(ROOT)} predates receipts; write a new set with --out")
+        return 2
     period_ms = rundef["profile"]["period_ms"]
     for case in cases:
         spec = rundef["cases"][case]
@@ -206,7 +235,14 @@ def main(argv: list[str]) -> int:
             manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
             print(f"{rec['run_id']}: {rec['outcome']} day={rec['failure_day']} hash={rec['normalized_sha256'][:16]} "
                   f"ventd_exit={rec['ventd_exit']} verify: {rec['verify']}", flush=True)
-    return 0
+    rc = 0
+    for case in [] if args.smoke else cases:
+        logs = [str(ROOT / r["log"]) for r in manifest["runs"] if r["case"] == case]
+        check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted",
+                                "--runs", str(manifest_path), *logs], capture_output=True, text=True)
+        print(f"verify_evidence --counted --runs ({case}): rc={check.returncode}\n{check.stdout.strip()}")
+        rc |= check.returncode
+    return 1 if rc else 0
 
 
 if __name__ == "__main__":

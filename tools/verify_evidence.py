@@ -33,6 +33,10 @@ RUNS_PER_CASE = 5
 WARPD_MEMBER = 0xFFFFFFFF
 WARPD_KINDS = {"void", "uncovered"}
 COUNTED_MEMBERS = frozenset({0})
+# engine/run_counted.py writes one receipt per counted run into runs.json. A
+# receipt binds the exact log bytes (SHA-256 of the whole file, header
+# included) to what the runner saw: the guest, the code and the run id.
+RECEIPT_FORMAT = "longnight-receipt/1"
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -191,7 +195,38 @@ def passes_window(run: Run) -> bool:
     return observed >= horizon
 
 
-def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
+def load_receipts(path: Path) -> dict[Path, dict]:
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+    _require(isinstance(data, dict) and data.get("format") == RECEIPT_FORMAT,
+             f"{path} is not a {RECEIPT_FORMAT} file")
+    _require(isinstance(data.get("runs"), list), f"{path} has no runs list")
+    receipts: dict[Path, dict] = {}
+    for record in data["runs"]:
+        _require(isinstance(record, dict) and _text(record.get("log")), f"{path}: a receipt has no log")
+        target = (ROOT / record["log"]).resolve()
+        _require(target not in receipts, f"{path}: two receipts name {record['log']}")
+        receipts[target] = record
+    return receipts
+
+
+def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | None:
+    """Why the runner's receipt does not back this log as a counted run, or None."""
+    record = receipts.get(path.resolve())
+    if record is None:
+        return "no runner receipt names this log"
+    data = path.read_bytes()
+    header = json.loads(data.split(b"\n", 1)[0])
+    if record.get("log_sha256") != hashlib.sha256(data).hexdigest():
+        return "log bytes differ from the runner receipt (log_sha256)"
+    for key in ("run_id", "case", "code_sha", "guest_uname"):
+        if record.get(key) != header.get(key):
+            return f"receipt {key} differs from the log header"
+    if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
+        return "receipt outcome or digest differs from the log"
+    return None
+
+
+def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path, dict] | None = None) -> bool:
     groups = defaultdict(list)
     ids = Counter()
     ok = True
@@ -200,6 +235,11 @@ def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
             run = read_run(path)
         except (OSError, ValueError, RecursionError) as error:
             print(f"{path}: FAIL ({error})")
+            ok = False
+            continue
+        problem = None if receipts is None else receipt_problem(path, run, receipts)
+        if problem:
+            print(f"{path}: FAIL ({problem})")
             ok = False
             continue
         if counted and not run.members <= COUNTED_MEMBERS:
@@ -286,14 +326,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
     parser.add_argument("--counted", action="store_true", help="require five runs even for one log")
+    parser.add_argument("--runs", type=Path, help="runs.json with the runner's receipts (needed with --counted)")
+    parser.add_argument("--no-receipts", action="store_true",
+                        help="with --counted, check the logs alone (for evidence/counted/, made before receipts)")
     parser.add_argument("--prereg", action="store_true")
     parser.add_argument("--coverage", type=Path)
     args = parser.parse_args()
     if not (args.logs or args.prereg or args.coverage) or (args.counted and not args.logs):
         parser.error("provide logs, --prereg or --coverage")
+    if args.counted and bool(args.runs) == args.no_receipts:
+        parser.error("--counted needs --runs RUNS_JSON, or --no-receipts to check the logs alone")
     ok = True
     if args.logs:
-        ok &= verify_logs(args.logs, counted=args.counted)
+        receipts = None
+        if args.runs:
+            try:
+                receipts = load_receipts(args.runs)
+            except (OSError, ValueError) as error:
+                print(f"receipts: FAIL ({error})")
+                return 1
+        elif args.no_receipts:
+            print("receipts: NOT CHECKED (--no-receipts); log bytes are not bound to a runner record")
+        ok &= verify_logs(args.logs, counted=args.counted, receipts=receipts)
     for label, check in (
         ("prereg", (lambda: verify_prereg(ROOT)) if args.prereg else None),
         ("coverage", (lambda: verify_coverage(args.coverage, ROOT)) if args.coverage else None),

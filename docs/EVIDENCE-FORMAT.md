@@ -87,7 +87,8 @@ different number serializers produce the same bytes.
 
 ```sh
 python3 tools/verify_evidence.py path/to/run.jsonl
-python3 tools/verify_evidence.py --counted evidence/*.jsonl
+python3 tools/verify_evidence.py --counted --runs evidence/counted-2/runs.json evidence/counted-2/table/*.jsonl
+python3 tools/verify_evidence.py --counted --no-receipts evidence/counted/table/*.jsonl
 python3 tools/verify_evidence.py --prereg
 python3 tools/verify_evidence.py --coverage docs/coverage.json
 ```
@@ -107,3 +108,34 @@ Give each row a `status` of `COVERED` or `UNCOVERED`. A covered row needs
 `green_log`, `red_mutant_log` and `static_hit`, each a path to an existing file
 inside the repository. Paths resolve from the repository root. The tool
 checks that these files exist. Reviewers read them to confirm their verdicts.
+
+## Runner receipts, and what the verifier proves
+
+`engine/run_counted.py` writes one receipt per counted run into the set's
+`runs.json` (format `longnight-receipt/1`). A receipt records the SHA-256 of
+the whole pulled log (header included), the run id, case, code SHA and guest
+uname, the SHA-256 of each binary pushed (each pulled back from the guest
+and re-hashed before the runs), and the warpd and ventd exit statuses.
+`--counted` needs `--runs` with that file. Each log must then match its
+receipt byte for byte, and its header and footer must agree with it. The
+first set, `evidence/counted/`, was made before receipts existed: verify it
+with `--no-receipts`, which checks the logs alone and says so.
+
+What a passing check shows:
+
+- Each log is internally consistent: schema, order, the event digest, the
+  footer, the window or duration rule, one hash per case, five distinct runs.
+- The log bytes are the bytes the runner pulled and recorded, and the run
+  id, case, code SHA and guest named in the header are the ones the runner
+  recorded for that file.
+- In a counted log, every event comes from member slot 0 or from warpd.
+
+What it does not show:
+
+- There is no signing key. Whoever can edit the repository can rewrite a log
+  and its receipt together, so a receipt binds the log to the runner's record,
+  not to the guest. The independent check is to re-run the case and compare
+  the event hash, which needs no trust in either file.
+- The code SHA and binary hashes are what the runner read on the host. The
+  verifier cannot see the guest, so it takes them as recorded.
+
