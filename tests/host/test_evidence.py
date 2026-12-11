@@ -66,6 +66,15 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("events from member slots [1]", result.stdout)
 
+    def test_counted_runs_reject_member_events_from_a_second_thread(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        logs[3] = self.write_log("run-3", [event(0, 0, step=1), event(1, 0, step=2) | {"tid": 1}, fail])
+        self.assertEqual(self.cli(logs[3]).returncode, 0)  # a plain check allows threads
+        result = self.cli("--counted", "--no-receipts", *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("member events from thread indexes [1]", result.stdout)
+
     def receipts_for(self, logs, drop=(), **edits):
         runs = []
         for log in logs:

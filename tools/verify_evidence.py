@@ -68,6 +68,7 @@ class Run:
     last_vns: int
     digest: str
     members: frozenset = frozenset()
+    member_tids: frozenset = frozenset()  # thread indexes seen on member events
 
 
 def _require(condition: bool, message: str) -> None:
@@ -153,6 +154,7 @@ def read_run(path: Path) -> Run:
     last_seq = last_vns = -1
     saw_void = saw_uncovered = False
     members: set[int] = set()
+    member_tids: set[int] = set()
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
@@ -178,6 +180,7 @@ def read_run(path: Path) -> Run:
                     saw_uncovered |= record["kind"] == "uncovered"
                     if record["member"] != WARPD_MEMBER:
                         members.add(record["member"])
+                        member_tids.add(record["tid"])
                     if count:
                         digest.update(b"\n")
                     digest.update(canonical_event(record))
@@ -198,7 +201,8 @@ def read_run(path: Path) -> Run:
     _require(not saw_void or outcome == "VOID", "void event requires a VOID result")
     _require(not saw_uncovered or outcome == "VOID", "an uncovered wait requires a VOID result")
     case = "none" if header["case"] == "fixed" else header["case"]
-    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest(), frozenset(members))
+    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest(), frozenset(members),
+               frozenset(member_tids))
 
 
 def passes_window(run: Run) -> bool:
@@ -299,6 +303,13 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
             # process the run did not launch speaking into the verdict.
             print(f"{path}: FAIL (events from member slots {sorted(run.members - COUNTED_MEMBERS)}; "
                   f"a counted run has only member 0)")
+            ok = False
+            continue
+        if counted and not run.member_tids <= {0}:
+            # The counted target is single-threaded; an event from another
+            # thread means a thread the engine's quiescence proof does not cover.
+            print(f"{path}: FAIL (member events from thread indexes {sorted(run.member_tids - {0})}; "
+                  f"a counted run's member is single-threaded)")
             ok = False
             continue
         ids[run.run_id] += 1

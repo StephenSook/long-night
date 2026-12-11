@@ -294,21 +294,31 @@ bool thread_quiet(const Member &m, const procfs_status &st)
 // until warpd itself acts. With two threads, one read as blocked can be woken
 // by another that then blocks elsewhere before it is read, so the scan cannot
 // prove quiescence: a member seen with a second live thread makes the run
-// VOID unless --allow-threads (development runs only, never counted).
-void second_thread(const Member &m, const procfs_status &st)
+// VOID unless --allow-threads (development runs only, never counted). So does
+// a request (park, timer or log line) from any thread but the first, which
+// shows a second thread even if no scan has caught it alive.
+void second_thread(const Member &m, std::int32_t tid, const char *why)
 {
     if (opt.allow_threads || elog.voided()) return;
-    char detail[200];
+    char detail[240];
     std::snprintf(detail, sizeof detail,
-                  "{\"member\":%" PRIu32 ",\"reason\":\"member has more than one live thread; quiescence is proven "
-                  "for single-thread members only\",\"tid\":%d}",
-                  m.slot, st.tid - 1);
+                  "{\"member\":%" PRIu32 ",\"reason\":\"%s; quiescence is proven for single-thread members "
+                  "only\",\"tid\":%d}",
+                  m.slot, why, tid - 1);
     elog.void_run(elapsed(), detail);
 }
 
+void request_thread(const Member &m, std::int32_t tid)
+{
+    if (tid != 1) second_thread(m, tid, "a request came from a thread other than the member's first");
+}
+
+// Every thread of every member is read on every scan, even after one is found
+// not quiet, so the thread count does not depend on which thread was busy.
 bool group_quiet()
 {
     scans++;
+    bool quiet = true;
     for (auto &[pid, m] : members) {
         procfs_status st;
         std::memset(&st, 0, sizeof st);
@@ -317,13 +327,16 @@ bool group_quiet()
         for (;;) {
             int r = devctl(m.ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
             if (r == ESRCH) break;
-            if (r != EOK) return false; // process going away: wait for its close
-            if (st.state != STATE_DEAD && ++live > 1) second_thread(m, st);
-            if (!thread_quiet(m, st)) return false;
+            if (r != EOK) { // process going away: wait for its close
+                quiet = false;
+                break;
+            }
+            if (st.state != STATE_DEAD && ++live > 1) second_thread(m, st.tid, "member has more than one live thread");
+            if (!thread_quiet(m, st)) quiet = false;
             st.tid++;
         }
     }
-    return true;
+    return quiet;
 }
 
 // One real one-shot timer drives both polls; a shorter request replaces a
@@ -539,6 +552,7 @@ int on_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     Member *m = member_of(ctp->info.pid);
     if (!m) return EPERM; // only members of the aged group may log
+    request_thread(*m, ctp->info.tid);
     std::size_t n = static_cast<std::size_t>(_IO_WRITE_GET_NBYTES(msg));
     std::string data(n, '\0');
     if (n && resmgr_msgread(ctp, data.data(), n, sizeof msg->i) != static_cast<ssize_t>(n)) return EIO;
@@ -629,6 +643,7 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
 {
     Member *m = member_of(ctp->info.pid);
     if (!m) return EPERM;
+    request_thread(*m, ctp->info.tid);
     std::uint64_t deadline = in.park.deadline_ns;
     if (deadline <= elapsed()) {
         union warp_msg out;
@@ -648,6 +663,7 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
 {
     Member *m = member_of(ctp->info.pid);
     if (!m) return EPERM;
+    request_thread(*m, ctp->info.tid);
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     if (dcmd == DCMD_WARP_TIMER_NEW) {
