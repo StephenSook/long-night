@@ -56,9 +56,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "warpctl: warpd refused the swap to the %s build: %s\n", build, strerror(r));
         return 1;
     }
-    uint64_t e = m.swap.now_ns;
+    /* The day rounded to six decimals, as warpd's slog2 lines and the panel show it. */
+    const uint64_t unit = DAY_NS / 1000000u;
+    uint64_t e = m.swap.now_ns, micro_days = e / unit + ((e % unit) * 2 >= unit ? 1 : 0);
     printf("warpctl: warpd recorded it at virtual day %" PRIu64 ".%06" PRIu64
            ": the aged copy's next start runs the %s build\n",
-           e / DAY_NS, (e % DAY_NS) / (DAY_NS / 1000000u), build);
+           micro_days / 1000000u, micro_days % 1000000u, build);
     return 0;
 }

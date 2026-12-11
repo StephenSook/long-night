@@ -170,11 +170,15 @@ iofunc_attr_t warp_attr;
 
 std::uint64_t elapsed() { return page->elapsed_ns; }
 
-// A virtual instant as a day with six decimals, for slog2 and stderr lines.
+// A virtual instant as a day rounded to six decimals, for slog2 and stderr
+// lines: the same figure the panel's card and the evidence show (170.666667,
+// not 170.666666). Integer arithmetic, rounding half up.
 std::string vday(std::uint64_t e)
 {
+    constexpr std::uint64_t unit = kDay / 1'000'000; // ns in a millionth of a day
+    std::uint64_t micro_days = e / unit + ((e % unit) * 2 >= unit ? 1 : 0);
     char b[48];
-    std::snprintf(b, sizeof b, "%" PRIu64 ".%06" PRIu64, e / kDay, (e % kDay) / (kDay / 1'000'000));
+    std::snprintf(b, sizeof b, "%" PRIu64 ".%06" PRIu64, micro_days / 1'000'000, micro_days % 1'000'000);
     return b;
 }
 
