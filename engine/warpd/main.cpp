@@ -91,6 +91,7 @@ struct Options {
     bool allow_threads = false; // true only for development runs; see second_thread()
     bool selftest_fault = false; // test only: expect a wrong state so the reader self-test fails
     bool hold = false;          // stop every member before a scan, so the scan is one snapshot
+    bool closed_group = false;  // nothing outside the group acts on it: a quiet group with nothing due is a stall
     std::vector<pid_t> admit_pids; // with --admit-only: the processes that may join
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
@@ -207,6 +208,8 @@ bool group_formed()
     return true;
 }
 
+std::string busy_thread; // the first thread the last scan found not quiet
+std::string scan_states; // every thread the last scan read, for the stall report
 bool poll_armed = false;
 bool idle_poll_fired = false;
 unsigned armed_us = 0;
@@ -513,6 +516,14 @@ bool resume_member(Member &m)
     return false;
 }
 
+void note_thread(std::string &out, const Member &m, int tid, const char *what)
+{
+    char buf[96];
+    std::snprintf(buf, sizeof buf, "%smember %" PRIu32 " thread %d %s", out.empty() ? "" : "; ", m.slot, tid - 1,
+                  what);
+    out += buf;
+}
+
 void drop_member(pid_t pid);
 
 // Every thread of every member is read on every scan, even after one is found
@@ -523,10 +534,17 @@ void drop_member(pid_t pid);
 bool group_quiet()
 {
     bool quiet = true;
+    // The names are kept only when a report needs them (the stall report).
+    const bool keep = opt.closed_group;
+    busy_thread.clear();
+    scan_states.clear();
     std::vector<Member *> order;
     for (auto &[pid, m] : members) order.push_back(&m);
     std::sort(order.begin(), order.end(), [](const Member *a, const Member *b) { return a->slot < b->slot; });
-    auto busy = [&](const Member &, int, const char *) { quiet = false; };
+    auto busy = [&](const Member &m, int tid, const char *what) {
+        quiet = false;
+        if (keep && busy_thread.empty()) note_thread(busy_thread, m, tid, what);
+    };
     std::vector<Member *> scan, held;
     for (Member *m : order) {
         if (m->leaving) { // it said goodbye: not quiet, never held, wait for its close
@@ -568,6 +586,7 @@ bool group_quiet()
                 second_thread(m, st.tid, st.state == STATE_DEAD ? "member has an exited thread other than its first"
                                                                 : "member has more than one live thread");
             bool q = thread_quiet(m, st, only_parks);
+            if (keep) note_thread(scan_states, m, st.tid, state_name(st.state));
             if (!q) busy(m, st.tid, state_name(st.state));
             st.tid++;
         }
@@ -684,6 +703,24 @@ bool release_one()
     return true;
 }
 
+// --closed-group: nothing outside the group acts on it (the run's launcher
+// says so), so a group that is quiet with nothing due can never move again:
+// every member thread waits for something only another member could give, and
+// none of them can run. With --hold that reading is one snapshot of the group.
+// warpd reports the stall with every thread's state, voids the run, ends the
+// members (they would wait forever) and exits.
+[[noreturn]] void stall()
+{
+    std::fprintf(stderr, "warpd: STALL: every member thread is blocked and nothing is due: %s\n",
+                 scan_states.c_str());
+    std::string detail = "{\"blocked\":";
+    evlog::escape_into(detail, scan_states);
+    detail += ",\"reason\":\"stall: every member thread is blocked and nothing is due\"}";
+    elog.void_run(elapsed(), detail);
+    for (auto &[pid, m] : members) kill(pid, SIGKILL);
+    finish_and_exit(0);
+}
+
 void try_release()
 {
     // Serialized: after each release the group must be quiescent again before
@@ -698,6 +735,13 @@ void try_release()
     bool fired = idle_poll_fired;
     idle_poll_fired = false;
     if (!heap.empty() || members.empty() || !opt.quiesce_check) return;
+    if (opt.closed_group) {
+        // Nothing is due. In a closed group a quiet group can never move
+        // again, so check now, and keep checking while members run.
+        if (group_formed() && group_quiet()) stall();
+        arm_poll(opt.idle_poll_us);
+        return;
+    }
     if (!fired || !group_quiet()) arm_poll(opt.idle_poll_us);
 }
 
@@ -1159,7 +1203,7 @@ void on_signal(int) { stop_requested = 1; }
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
-                 "             [--allow-threads] [--admit-only PID ...] [--hold]\n"
+                 "             [--allow-threads] [--admit-only PID ...] [--hold] [--closed-group]\n"
                  "             [--selftest-fault]\n");
     std::exit(2);
 }
@@ -1193,6 +1237,7 @@ void parse(int argc, char **argv)
         else if (a == "--selftest-fault") opt.selftest_fault = true;
         else if (a == "--admit-only") opt.admit_pids.push_back(parse_pid(next()));
         else if (a == "--hold") opt.hold = true;
+        else if (a == "--closed-group") opt.closed_group = true;
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
@@ -1324,8 +1369,9 @@ int main(int argc, char **argv)
     std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
                  static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
     std::fprintf(stderr,
-                 "warpd: mode hold=%d quiescence_check=%d allow_threads=%d admitted=%zu\n", opt.hold ? 1 : 0,
-                 opt.quiesce_check ? 1 : 0, opt.allow_threads ? 1 : 0, admits.size());
+                 "warpd: mode hold=%d closed_group=%d quiescence_check=%d allow_threads=%d admitted=%zu\n",
+                 opt.hold ? 1 : 0, opt.closed_group ? 1 : 0, opt.quiesce_check ? 1 : 0, opt.allow_threads ? 1 : 0,
+                 admits.size());
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {
