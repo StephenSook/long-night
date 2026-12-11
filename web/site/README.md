@@ -28,7 +28,8 @@ per defect. Keep repeats and fixed cases on Evidence by setting it to false.
 
 From the repository root, rebuild the original reference fixtures with
 `python3 -m web.site.scripts.model_evidence`. This writes the model manifest,
-the two model logs and the rule values used by the Python verifier.
+the two model logs and `src/prereg.json` for the TypeScript browser verifier.
+The script imports the evidence rules from `tools/verify_evidence.py`.
 Regenerating the fixtures restores the model manifest. For a scratch run,
 pass `--output` with a separate directory.
 
