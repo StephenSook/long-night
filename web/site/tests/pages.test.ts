@@ -43,6 +43,7 @@ const overclaims = [
   /\d+(?:\.\d+)?% accura/i,
   /\bwould have (?:found|prevented|caught)\b/i,
   /\bReplay the recorded run\b/,
+  /\btheir machine would break\b/i,
 ]
 
 it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
@@ -82,4 +83,10 @@ it('calls the panel binary hash what the protocol sends: a 12-character prefix',
 
 it('labels an uncalibrated forecast as uncalibrated', () => {
   expect(read('panel.html')).toContain('<dt>Forecast interval (uncalibrated)</dt>')
+})
+
+it('says the Home player is a host-model replay and the judge guide watches the model clock', () => {
+  expect(read('index.html')).toContain('Watch a host-model replay of the test program. The separate QNX guest logs record the observed failure day.')
+  expect(read('index.html')).toContain('The demonstration uses planted faults in a ventilator-style test program.')
+  expect(read('judge.html')).toContain('Press Play to see the model clock reach the planted failure day.')
 })

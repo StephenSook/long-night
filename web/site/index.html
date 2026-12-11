@@ -60,10 +60,10 @@
       <div class="frame hero-grid">
         <div class="hero-copy">
           <p class="pill pill-ink">Virtual uptime replay</p>
-          <h1 id="headline">A ventilator engineer sees today <mark>the day their machine would break</mark> after months without a restart, long before any patient is on it.</h1>
-          <p class="lede">Long Night runs a ventilator-style test program on QNX 8.0 through months of virtual time. The real long soak still runs for sign-off.</p>
+          <h1 id="headline">Engineers who keep ventilators running can watch their software live months in a QNX guest and <mark>see the virtual day it breaks</mark>, while a real-time copy keeps going.</h1>
+          <p class="lede">The demonstration uses planted faults in a ventilator-style test program. The real long soak still runs for sign-off.</p>
           <div class="actions">
-            <a class="button button-ink" href="#run">Watch a run <span aria-hidden="true">&#x2193;</span></a>
+            <a class="button button-ink" href="#run">Watch the replay <span aria-hidden="true">&#x2193;</span></a>
             <a class="button" href="/evidence">Check the evidence</a>
           </div>
           <p class="proto mono"><span aria-hidden="true">&#x25B2;</span> Prototype, not for real-world use. Not a medical device.</p>
@@ -121,7 +121,7 @@
         <div class="frame clock-layout">
           <div class="clock-head">
             <h2 id="run-heading" tabindex="-1">The uptime clock</h2>
-            <p class="lede"><span class="if-pinned">Scroll or press Play.</span><span class="if-loose">Press Play.</span> Months pass on the machine's clock.</p>
+            <p class="lede">Watch a host-model replay of the test program. The separate QNX guest logs record the observed failure day. <span class="if-pinned">Scroll or press Play.</span><span class="if-loose">Press Play.</span></p>
             <p class="pill source" id="clock-source">Loading evidence</p>
           </div>
           <p id="run-error" class="run-error" role="status">Loading the replay.</p>
@@ -203,7 +203,7 @@
       <div class="frame receipt-layout">
         <div class="receipt-copy">
           <h2 id="receipt-heading">The run receipt</h2>
-          <p class="lede">Match this replay to its evidence.</p>
+          <p class="lede">Match this host-model replay to its log on the evidence page.</p>
           <p class="receipt-match mono">Same run ID. Same hash. Same day.</p>
         </div>
         <div class="printer">
