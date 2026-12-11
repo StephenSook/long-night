@@ -28,6 +28,27 @@ it.each(publicText)('%s states no run timing', (file) => {
   for (const pattern of banned) expect(text).not.toMatch(pattern)
 })
 
+// Claims wider than the code and evidence support (fact sheet, never-say list).
+const overclaims = [
+  /\b(?:each|every|all) (?:clock reads? and (?:each|every|all) )?timed waits?\b/i,
+  /\b(?:finds|catches) (?:every|all)\b/i,
+  /\bproves? the program (?:is )?correct\b/i,
+  /\b(?:works on|for) (?:any|every) program\b/i,
+  /\b(?:safety-)?certified\b|\bFDA[- ]cleared\b|\bIEC 62304\b|\bISO 26262\b/i,
+  /\d+(?:\.\d+)?% accura/i,
+  /\bwould have (?:found|prevented|caught)\b/i,
+]
+
+it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
+  const text = read(file)
+  for (const pattern of overclaims) expect(text).not.toMatch(pattern)
+})
+
+it('catches a planted overclaim', () => {
+  const planted = ['Each clock read and each timed wait goes to Long Night.', 'It finds every bug.', '93.5% accurate', 'It would have prevented the recall.']
+  for (const line of planted) expect(overclaims.some((pattern) => pattern.test(line))).toBe(true)
+})
+
 it('catches a planted timing claim', () => {
   const planted = ['Runs 4,000x faster', '248 days in one minute', 'about 30 virtual days per real minute', 'per-wake cost 4 us']
   for (const line of planted) expect(banned.some((pattern) => pattern.test(line))).toBe(true)
