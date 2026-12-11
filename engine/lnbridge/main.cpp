@@ -547,6 +547,7 @@ struct Bench {
     // loop never waits on: its output is read as it arrives, and a child still
     // running after kDateLimitNs is killed and that beat is skipped.
     pid_t date_pid = -1;
+    bool date_killed = false; // killed on timeout, not yet reaped
     int date_fd = -1;
     std::string date_out;
     std::uint64_t date_started = 0;
@@ -571,6 +572,7 @@ struct Bench {
             return;
         }
         if (child == 0) {
+            setpgid(0, 0); // its own process group, so a timeout can kill everything it started
             dup2(fds[1], STDOUT_FILENO);
             int null = open("/dev/null", O_WRONLY);
             if (null >= 0) dup2(null, STDERR_FILENO);
@@ -581,7 +583,9 @@ struct Bench {
             _exit(127);
         }
         close(fds[1]);
+        setpgid(child, child); // also from here, whichever runs first
         fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK);
+        fcntl(fds[0], F_SETFD, FD_CLOEXEC);
         date_pid = child;
         date_fd = fds[0];
         date_out.clear();
@@ -591,6 +595,14 @@ struct Bench {
     void service_date(std::uint64_t now)
     {
         if (date_pid <= 0) return;
+        if (date_killed) {
+            // Killed earlier: forget it only once waitpid has reaped it.
+            int st = 0;
+            if (waitpid(date_pid, &st, WNOHANG) != date_pid) return;
+            date_killed = false;
+            date_pid = -1;
+            return;
+        }
         char buf[256];
         ssize_t n;
         bool eof = false;
@@ -606,8 +618,18 @@ struct Bench {
                 broadcast("date", date);
             }
         } else if (now - date_started > kDateLimitNs) {
+            // Too slow: kill its whole process group (anything it started too)
+            // and skip this beat. The pid is cleared only once it is reaped.
+            kill(-date_pid, SIGKILL);
             kill(date_pid, SIGKILL);
-            waitpid(date_pid, &status, 0);
+            close(date_fd);
+            date_fd = -1;
+            if (waitpid(date_pid, &status, WNOHANG) == date_pid) {
+                date_pid = -1;
+            } else {
+                date_killed = true;
+            }
+            return;
         } else {
             return;
         }
@@ -769,6 +791,7 @@ int main(int argc, char **argv)
     // The two endpoints are read-only GETs.
     int ls = socket(AF_INET, SOCK_STREAM, 0);
     if (ls < 0) die("socket");
+    fcntl(ls, F_SETFD, FD_CLOEXEC); // no child (the date helper) ever holds the port
     int one = 1;
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     struct sockaddr_in addr;
@@ -828,6 +851,7 @@ int main(int argc, char **argv)
                     continue;
                 }
                 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+                fcntl(fd, F_SETFD, FD_CLOEXEC);
                 clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false}));
                 clients.back()->rejected = active >= opt.max_clients;
             }
