@@ -64,8 +64,11 @@ ESCAPED_FIELD = re.compile(r'\\"([a-zA-Z_]\w*)\\"\s*:')
 # a setter call (m.set("ratio", 1), setattr(o, "ratio", 1)).
 QUOTED = r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|`[^`\n]*`)"""
 KEY_FORMS = [re.compile(r"\[\s*" + QUOTED + r"\s*\]"),
-             re.compile(r"\.(?:set|setdefault|put|insert)\(\s*" + QUOTED),
-             re.compile(r"(?:setattr|Reflect\.set)\(\s*[^,()]+,\s*" + QUOTED)]
+             re.compile(r"\.(?:set|setdefault|put|insert)\s*\(\s*" + QUOTED),
+             re.compile(r"(?:setattr|Reflect\.set)\s*\(\s*[^,()]+,\s*" + QUOTED)]
+# Known limit: a key built at run time (string concatenation, a variable, a
+# template with a substitution) is not seen. This guard catches names written
+# out; review catches the rest.
 
 
 def is_build_file(path: Path) -> bool:

@@ -168,6 +168,16 @@ class GuardsTest(unittest.TestCase):
         found = scan(self.root)
         self.assertEqual(sorted(f.split(":")[0] for f in found), sorted(forms), found)
 
+    def test_a_trailer_after_a_control_byte_is_still_found(self):
+        from tools.check_trailers import offending, parse_log
+        co = "Co-" + "authored-by"
+        log = f"aaa\nFix\x01 with a control byte\n\n{co}: Someone <x@y>\n\0bbb\nClean\n\0"
+        self.assertEqual(offending(parse_log(log)), ["aaa"])
+
+    def test_a_setter_with_a_space_before_its_parenthesis_is_refused(self):
+        self.write("web/panel/space.js", 'm.set ("speed' + 'up", 1)\n')
+        self.assertEqual([f.split(":")[0] for f in scan(self.root)], ["web/panel/space.js"])
+
     def test_attribution_lines_are_refused_and_sentences_pass(self):
         from tools.check_trailers import offending
         co, gen = "Co-" + "Authored-By", "Gene" + "rated with"

@@ -19,6 +19,22 @@ import sys
 TRAILER = re.compile(r"^[^\w\n]*(co-authored-by\s*:|generated with\b)", re.IGNORECASE | re.MULTILINE)
 
 
+def parse_log(text: str) -> list[tuple[str, str]]:
+    """(sha, message) pairs from `git log -z --format=%H%n%B`.
+
+    Commits are separated by NUL, which a commit message cannot hold, so any
+    other byte in a message (a control byte included) stays in that message.
+    """
+    pairs = []
+    for record in text.split("\0"):
+        record = record.lstrip("\n")
+        if not record:
+            continue
+        sha, _, body = record.partition("\n")
+        pairs.append((sha.strip(), body))
+    return pairs
+
+
 def offending(messages: list[tuple[str, str]]) -> list[str]:
     """The SHAs whose message has an attribution line."""
     return [sha for sha, body in messages if TRAILER.search(body)]
@@ -26,12 +42,12 @@ def offending(messages: list[tuple[str, str]]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     try:
-        log = subprocess.run(["git", "log", "--format=%H%x00%B%x01", *argv],
+        log = subprocess.run(["git", "log", "-z", "--format=%H%n%B", *argv],
                              capture_output=True, text=True, check=True).stdout
     except subprocess.CalledProcessError as error:
         print(f"check_trailers: git log failed: {error.stderr.strip()}")
         return 2
-    messages = [tuple(c.strip("\n").split("\0", 1)) for c in log.split("\x01") if "\0" in c]
+    messages = parse_log(log)
     if not messages:
         print("check_trailers: git log returned no commits")
         return 2
