@@ -70,6 +70,17 @@ class CommittedBenchTest(unittest.TestCase):
                 self.assertEqual(marks[last], STOPPED_BY_BENCH)
                 self.assertTrue(all(marks[r] == ENDED for r in logs if r != last), marks)
 
+    def test_runs_json_agrees_with_the_marker_where_it_lists_aged_runs(self):
+        manifest = json.loads((BENCH / "runs.json").read_text())
+        listed = 0
+        for record in manifest["runs"]:
+            if "aged_runs" not in record:
+                continue
+            listed += 1
+            marks = self.marks(BENCH / record["run_id"])
+            self.assertEqual({r["run_id"]: r["status"] for r in record["aged_runs"]}, marks)
+        self.assertGreater(listed, 0, "no bench record lists its aged runs")
+
 
 if __name__ == "__main__":
     unittest.main()

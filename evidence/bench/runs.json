@@ -87,6 +87,108 @@
    "frames": 341,
    "rc": 0,
    "run_id": "bench-20261211T040838Z"
+  },
+  {
+   "aged_runs": [
+    {
+     "run_id": "bench-aged-1-20261211T045032Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-2-20261211T045049Z",
+     "status": "STOPPED BY BENCH"
+    }
+   ],
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "lnbridge": "c96e09de9fe119b89c37cf3e9d6fa6a8bec2edb10214a86a215ac10f4bb9db33",
+    "lnwatch": "7f33593749e1d2ed6e5e6544b371cda4d695f240790899c8e2dc80347c04a90a",
+    "ventd": "53dab1e8823fe289b9d63649ac936f1e3c344c614b11c6f16e6eeb796c49cbf0",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf"
+   },
+   "checks": [
+    {
+     "name": "the stream starts with exactly one hello",
+     "pass": true
+    },
+    {
+     "name": "every frame is v1 JSON of at most 16 KiB",
+     "pass": true
+    },
+    {
+     "name": "hello names the QNX guest",
+     "pass": true
+    },
+    {
+     "name": "the aged copy reported a table fault on virtual day 170.666667",
+     "pass": true
+    },
+    {
+     "name": "the fault came before the aged copy's return",
+     "pass": true
+    },
+    {
+     "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+     "pass": true
+    },
+    {
+     "name": "no aged breath between its stop and its return",
+     "pass": true
+    },
+    {
+     "name": "the real-time copy stayed ALIVE with restarts = 0",
+     "pass": true
+    },
+    {
+     "name": "both copies report the pushed ventd's exe_sha256",
+     "pass": true
+    },
+    {
+     "name": "both copies sent breath frames",
+     "pass": true
+    },
+    {
+     "name": "the watchdog was UP",
+     "pass": true
+    },
+    {
+     "name": "the date frames carry the guest's date",
+     "pass": true
+    },
+    {
+     "name": "the start records: aged started twice, real-time once",
+     "pass": true
+    },
+    {
+     "name": "two aged warpd runs with different run ids",
+     "pass": true
+    },
+    {
+     "name": "the first aged run logged the table fail",
+     "pass": true
+    },
+    {
+     "name": "the snapshot lists rt then aged and holds the fault",
+     "pass": true
+    },
+    {
+     "name": "no bench process was left running after SLM stopped",
+     "pass": true
+    },
+    {
+     "name": "the first aged run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",
+     "pass": true
+    }
+   ],
+   "code_sha": "43e5f6ef89b1e8500b2ccd2aae751f0bd4cb0b29",
+   "frames": 378,
+   "rc": 0,
+   "run_id": "bench-20261211T044959Z"
   }
  ]
 }
