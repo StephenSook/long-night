@@ -31,7 +31,7 @@
   },
   {
     "name": "Real-time priorities and CPU runmask",
-    "sentence": "The watchdog and the real-time copy keep real time while the aged copy runs as fast as it can. The priorities match pidin",
+    "sentence": "The watchdog and the real-time copy keep real time while the aged copy runs on the virtual clock. The priorities match pidin",
     "status": "PLANNED"
   },
   {

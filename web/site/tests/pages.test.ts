@@ -15,6 +15,9 @@ const banned = [
   /\bfaster than real[- ]time\b/i,
   /\b(?:days?|weeks?|months?|years?) (?:of virtual time )?(?:per|each|every|in (?:a|one|\d+)) (?:real )?(?:second|minute|hour)s?\b/i,
   /\bwall[- ]?clock\b/i,
+  /\bas fast as (?:it|they|possible|the \w+) can\b/i,
+  /\btimes faster\b|\baccelerated by\b/i,
+  /\b(?:days|weeks|months|years) in (?:minutes|seconds|an hour)\b/i,
 ]
 const publicText = [
   ...pages,
@@ -50,7 +53,8 @@ it('catches a planted overclaim', () => {
 })
 
 it('catches a planted timing claim', () => {
-  const planted = ['Runs 4,000x faster', '248 days in one minute', 'about 30 virtual days per real minute', 'per-wake cost 4 us']
+  const planted = ['Runs 4,000x faster', '248 days in one minute', 'about 30 virtual days per real minute', 'per-wake cost 4 us',
+    'the aged copy runs as fast as it can', 'months in minutes']
   for (const line of planted) expect(banned.some((pattern) => pattern.test(line))).toBe(true)
 })
 
