@@ -41,8 +41,8 @@ test('writes the link preview image from real frames', async ({ page }, info) =>
           <div style="font:600 13px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">Replay of a QNX guest log</div>
           <img src="${clockShot}" alt="" style="display:block;width:480px;border:4px solid #0b0e1a;border-radius:18px;box-shadow:8px 8px 0 #0b0e1a">
         </div>
-        <div style="position:absolute;left:640px;top:392px;width:526px">
-          <div style="font:600 13px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;text-align:right">Recorded QNX bench: the aged copy came back with a new PID</div>
+        <div style="position:absolute;left:640px;top:386px;width:526px">
+          <div style="font:600 13px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;text-align:right">Recorded QNX bench: the aged copy came back with a new PID. Line shapes are illustrative.</div>
           <img src="${twinShot}" alt="" style="display:block;width:526px;border-radius:10px;box-shadow:8px 8px 0 #0b0e1a">
         </div>
       </div>`

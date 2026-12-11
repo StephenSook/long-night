@@ -76,7 +76,7 @@ export function socialTags(html: string, site: SiteConfig, path: string): string
   if (!title || !description) throw new Error(`${path} needs a title and a description for its link preview`)
   if (!/^https:\/\/[^\s"'<>/]+$/.test(site.siteUrl)) throw new Error('siteUrl must be an https origin with no trailing slash')
   const image = `${site.siteUrl}/art/og.png`
-  const alt = 'Long Night. See the day it breaks. A QNX guest log replay stops on virtual day 170.67, and the recorded twin bench shows the aged copy restarted with a new PID.'
+  const alt = 'Long Night. See the day it breaks. A QNX guest log replay stops on virtual day 170.67, and the recorded twin bench shows the aged copy restarted with a new PID. The breath line shapes are illustrative.'
   const tags = [
     ['property', 'og:type', 'website'], ['property', 'og:site_name', 'Long Night'],
     ['property', 'og:title', title], ['property', 'og:description', description],
