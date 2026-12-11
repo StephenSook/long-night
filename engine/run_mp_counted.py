@@ -128,13 +128,18 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_ro
     out_dir = out_root / case
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
-    if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists() or log.stat().st_size == 0:
-        log.unlink(missing_ok=True)
-        # No log: the attempt is still recorded, so it counts against its case.
+    pulled = guest("pull", remote_log, str(log))
+    if pulled.returncode != 0 or not log.exists() or log.stat().st_size == 0:
+        # No usable log: the attempt is still recorded, so it counts against its
+        # case. Whatever bytes arrived are kept privately for diagnosis.
+        why = "the log could not be pulled" if pulled.returncode != 0 else "no log was written"
+        if log.exists():
+            log.replace(ROOT / ".private" / "runs-mp" / f"{run_id}.partial.jsonl")
+            why += f"; partial bytes kept privately as .private/runs-mp/{run_id}.partial.jsonl"
         return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
                 "outcome": "NO_LOG", "guest_uname": uname, "guest_rc": res.returncode,
                 "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
-                "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, "no log was written"]))}
+                "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, why]))}
     if not has_footer(log):
         close_as_void(log, note or "warpd exited without a result footer")
     footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
@@ -238,14 +243,14 @@ def main(argv: list[str]) -> int:
         spec = plan["cases"][case]
         for i in range(1, runs + 1):
             rec = one_run(case, spec, i, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
+            rec["code_sha"] = code_sha
+            rec["binary_sha256"] = binaries
+            manifest["runs"].append(rec)  # recorded before anything else can stop the runner
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_mp_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2
-            rec["code_sha"] = code_sha
-            rec["binary_sha256"] = binaries
-            manifest["runs"].append(rec)
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
             print(f"{rec['run_id']}: {rec['outcome']} hash={str(rec.get('normalized_sha256'))[:16]} "
                   f"exits={rec.get('member_exits')} warpd={rec.get('warpd_exit')} verdict={rec['runner_verdict']} "
                   f"{rec['runner_note']}", flush=True)
