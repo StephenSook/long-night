@@ -490,6 +490,10 @@ def _git(root: Path, *args: str) -> str:
                           check=True).stdout.strip()
 
 
+def _git_bytes(root: Path, *args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
+
+
 def verify_prereg(root: Path) -> bool:
     _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
              "prereg verification requires full git history")
@@ -499,11 +503,27 @@ def verify_prereg(root: Path) -> bool:
     created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
     _require(bool(created), "no prereg commit in git history")
     prereg = created[-1]
-    for commit in _git(root, "log", "--no-merges", "--format=%H", f"{prereg}..HEAD", "--",
-                       "docs/PREREG.md").splitlines():
-        counts = _git(root, "diff", "--numstat", f"{commit}^", commit, "--", "docs/PREREG.md").split()
-        _require(len(counts) >= 2 and counts[1] == "0",
-                 f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
+    # Append-only by content: at every commit, merges included, each parent's
+    # docs/PREREG.md must be an exact prefix of the commit's own.
+    blobs: dict[str, str] = {}
+
+    def blob(commit: str) -> str:
+        if commit not in blobs:
+            listed = _git(root, "ls-tree", commit, "--", "docs/PREREG.md").split()
+            blobs[commit] = listed[2] if len(listed) >= 3 else ""
+        return blobs[commit]
+
+    for line in _git(root, "rev-list", "--parents", "HEAD").splitlines():
+        commit, *parents = line.split()
+        mine = blob(commit)
+        for parent in parents:
+            theirs = blob(parent)
+            if not theirs or theirs == mine:
+                continue
+            old = _git_bytes(root, "cat-file", "blob", theirs)
+            new = _git_bytes(root, "cat-file", "blob", mine) if mine else b""
+            _require(new.startswith(old),
+                     f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())
     if not additions:

@@ -556,6 +556,31 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
+    def test_an_inserted_paragraph_above_a_rule_is_refused(self):
+        # Inserting text deletes no line, but the old rules are no longer a
+        # prefix of the file: the change is not an append.
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.add_commit("docs/PREREG.md", "rule one\nan undated exception\nrule two\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_rule_changed_in_a_merge_is_refused(self):
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("other.txt", "side work")
+        self.git("checkout", "-q", "main")
+        self.add_commit("main.txt", "main work")
+        self.git("merge", "-q", "--no-commit", "side")
+        (self.root / "docs/PREREG.md").write_text("rule 1\n")
+        self.git("add", "--", "docs/PREREG.md")
+        self.git("commit", "-qm", "merge, rule rewritten")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
     def test_prereg_rejects_evidence_in_the_same_commit(self):
         self.git("init", "-q")
         for name in ("docs/PREREG.md", "evidence/fixture.jsonl"):
