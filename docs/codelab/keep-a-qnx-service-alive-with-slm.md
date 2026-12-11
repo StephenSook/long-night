@@ -1,5 +1,5 @@
 id: keep-a-qnx-service-alive-with-slm
-title: Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that proves it
+title: Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that checks it recovered
 summary: Use QNX System Launch and Monitor to start two services in order. Kill one and check that only that service restarts.
 categories: Operating System, Reliability
 tags: intermediate
@@ -9,7 +9,7 @@ status: draft
 authors: Stephen Sookra
 feedback_link: https://github.com/qnx/codelabs/issues
 
-# Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that proves it
+# Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that checks it recovered
 
 ## Overview
 Duration: 2:00
