@@ -23,8 +23,8 @@ $(OUT)/warpd: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto
 $(OUT)/warp-run: warp-run/warp-run.c include/warp_proto.h | $(OUT)
 	$(CC) $(CFLAGS) -pie -o $@ warp-run/warp-run.c
 
-$(OUT)/lnwatch: lnwatch/main.cpp | $(OUT)
-	$(CXX) $(CXXFLAGS) -pie -o $@ lnwatch/main.cpp
+$(OUT)/lnwatch: lnwatch/main.cpp include/ln_breath.h include/ln_slog.h | $(OUT)
+	$(CXX) $(CXXFLAGS) -pie -o $@ lnwatch/main.cpp -lslog2
 
 $(OUT)/lnbridge: lnbridge/main.cpp include/ln_breath.h warpd/sha256.hpp | $(OUT)
 	$(CXX) $(CXXFLAGS) -pie -o $@ lnbridge/main.cpp -lsocket
