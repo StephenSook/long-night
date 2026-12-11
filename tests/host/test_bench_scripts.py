@@ -124,5 +124,20 @@ class StartAgedTest(unittest.TestCase):
         self.assertEqual((self.bench / "aged.runs").read_text().strip(), "2")
 
 
+class SlmConfigTest(unittest.TestCase):
+    def test_the_bench_config_is_well_formed_xml(self):
+        # slm refuses a config that is not well-formed XML (a "--" inside a
+        # comment is enough) and then starts nothing.
+        import xml.parsers.expat
+        xml.parsers.expat.ParserCreate().Parse((ROOT / "config" / "slm" / "longnight.xml").read_text(), True)
+
+    def test_every_component_is_restarted_by_slm(self):
+        text = (ROOT / "config" / "slm" / "longnight.xml").read_text()
+        for name in ("lnwatch", "aged", "ventd-rt", "lnbridge"):
+            start = text.index(f'<SLM:component name="{name}">')
+            block = text[start:text.index("</SLM:component>", start)]
+            self.assertIn("<SLM:repair>restart</SLM:repair>", block, name)
+
+
 if __name__ == "__main__":
     unittest.main()

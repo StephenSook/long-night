@@ -6,7 +6,7 @@
 
      aged runs config/bench/start-aged.sh, which starts warpd and the aged
      ventd together as the counted runs do: warpd admits only that one process
-     (--admit-only), and warp-run drops the copy's abilities. Each start is a
+     (its admit-only option), and warp-run drops the copy's abilities. Each start is a
      fresh run. The planted failure (or WARP LOST) ends the script with status
      1 and SLM restarts the component; the fixed build reaching its horizon is
      a pass and is not restarted. The F key (warpctl swap-fixed) only chooses
