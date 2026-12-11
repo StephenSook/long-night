@@ -1,4 +1,6 @@
 import { mkdirSync } from 'node:fs'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -93,6 +95,7 @@ test.describe('Home', () => {
     await expect(page.locator('#day')).toHaveText('170.67')
     await expect(page.locator('#twins')).toBeHidden()
     await expect(page.locator('#twins-facts')).toHaveText('The twin lines belong to the QNX guest log. Switch back to see both copies.')
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
     await page.locator('.defect-card[data-case="wrap"]').click()
     await expect(receipt).toContainText('248.551348')
     await expect(receipt).toContainText('REFERENCE MODEL, not a QNX run')
@@ -100,6 +103,24 @@ test.describe('Home', () => {
     await page.locator('#source-toggle').click()
     await expect(page.locator('#clock-source')).toHaveText('REPLAY · QNX GUEST LOG')
     await expect(receipt).toContainText('248.551389')
+  })
+
+  test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
+    await openHome(page)
+    await page.locator('#jump').click()
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await expect(page.locator('#clock-status')).toContainText('In the recorded bench, SLM restarted it')
+    await page.locator('#source-toggle').click()
+    await expect(page.locator('#clock-source')).toHaveText('REPLAY · REFERENCE MODEL, not a QNX run')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
+    await page.locator('#jump').click()
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
+    await page.locator('#source-toggle').click()
+    await page.locator('#jump').click()
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
   })
 
   test('has no accessibility violations at the start or on the failure day', async ({ page }) => {
@@ -255,6 +276,63 @@ test('keeps the Setup form on the screen and refuses a public address', async ({
   await page.locator('#bridge-form button').click()
   await expect(page.locator('#setup-error')).toHaveText('Use an HTTP or HTTPS loopback or private IP address.')
   await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+})
+
+test('connects to a live bridge from Setup, shows its frames, and says when the stream is lost', async ({ page }) => {
+  // A stand-in bridge that speaks panel protocol v1, so the live path is tested without a guest.
+  const open: ServerResponse[] = []
+  const frame = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify({ v: 1, ...data })}\n\n`
+  const server = createServer((request, response) => {
+    if (request.url !== '/events') {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+    response.write(frame('hello', { boot_id: 'test-bench', guest_uname: 'QNX test stand-in\n' }))
+    response.write(frame('twin', { twin: 'rt', state: 'ALIVE', pid: 4101, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    response.write(frame('twin', { twin: 'aged', state: 'ALIVE', pid: 4202, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    response.write(frame('watchdog', { state: 'UP' }))
+    open.push(response)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const beat = setInterval(() => { for (const response of open) response.write(frame('heartbeat', {})) }, 300)
+  try {
+    const { port } = server.address() as AddressInfo
+    await page.goto('/panel?source=replay')
+    await page.locator('#panel-setup summary').click()
+    await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
+    await page.locator('#bridge-form button').click()
+    await expect(page.locator('#stream-state')).toHaveText('LIVE')
+    await expect(page.locator('#rt-pid')).toHaveText('4101')
+    await expect(page.locator('#aged-pid')).toHaveText('4202')
+    await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog UP')
+    // Live means live: the recorded bench's steps and record are gone.
+    await expect(page.locator('.panel-step')).toHaveCount(0)
+    await expect(page.locator('#panel-ledger')).toBeHidden()
+    await expect(page.locator('#fault-wait')).toBeVisible()
+
+    for (const response of open) {
+      response.write(frame('fault', { twin: 'aged', defect: 'table', virtual_day: 170.666667, receipt_sha256: null }))
+      response.write(frame('twin', { twin: 'aged', state: 'STOPPED', pid: 4202, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    }
+    await expect(page.locator('#fault-day')).toHaveText('170.666667')
+    await expect(page.locator('#fault-hash')).toHaveText('No receipt hash for this live bench')
+    await expect(page.locator('#aged-state')).toHaveText('STOPPED')
+    await expect(page.locator('#rt-state')).toHaveText('ALIVE')
+
+    clearInterval(beat)
+    for (const response of open) response.destroy()
+    await expect(page.locator('#stream-state')).toHaveText('STREAM LOST')
+    await expect(page.locator('#stream-note')).toHaveText('The bridge went quiet. Showing the last data received.')
+    await expect(page.locator('#panel-reconnect')).toBeVisible()
+    await page.locator('#panel-replay').click()
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#rt-pid')).toHaveText('22147102')
+  } finally {
+    clearInterval(beat)
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
 })
 
 test.describe('Twin panel with reduced motion', () => {
