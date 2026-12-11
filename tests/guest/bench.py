@@ -98,37 +98,54 @@ def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
     return out
 
 
-# Priority with policy and runmask that pidin must show for each bench program,
-# keyed by a fragment of its arguments (config/slm/longnight.xml header).
+# Executable, priority with policy, and runmask that pidin must show for each
+# bench program, keyed by a fragment of its arguments (config/slm/longnight.xml).
 PLACEMENT = {
-    "lnwatch ": ("50f", 0x1),
-    "ventd --defect table --period-ms 100 ": ("45f", 0x2),
-    "lnbridge ": ("35f", 0x4),
-    "warpd ": ("30f", 0x8),
-    "ventd --defect table --period-ms 60000 ": ("10r", 0x8),
+    "lnwatch ": ("lnwatch", "50f", 0x1),
+    "ventd --defect table --period-ms 100 ": ("ventd", "45f", 0x2),
+    "lnbridge ": ("lnbridge", "35f", 0x4),
+    "warpd ": ("warpd", "30f", 0x8),
+    "ventd --defect table --period-ms 60000 ": ("ventd", "10r", 0x8),
 }
 
 
 def placement_problems(text: str) -> list[str]:
-    """Differences between pidin's report (placement.txt) and PLACEMENT."""
-    found = {}
+    """Differences between pidin's report (placement.txt) and PLACEMENT.
+
+    Each block is "pid args", then pidin's row for that pid, then its runmask.
+    A block counts for a program only if the row's pid is the block's pid and
+    the row's executable is the program's; a program seen twice is an error.
+    """
+    found: dict[str, list[tuple[str, str, int]]] = {}
+    problems = []
     for block in text.strip().split("\n\n"):
         lines = block.splitlines()
         if len(lines) < 3:
             continue
-        key = next((k for k in PLACEMENT if (lines[0] + " ").startswith(k)), None)
+        head = lines[0].split(None, 1)
+        if len(head) < 2 or not head[0].isdigit():
+            problems.append(f"a block without a pid: {lines[0][:40]}")
+            continue
+        key = next((k for k in PLACEMENT if (head[1] + " ").startswith(k)), None)
         if key is None:
             continue
         cells = lines[1].split()
         mask = re.search(r"Runmask\s*:\s*0x([0-9a-fA-F]+)", lines[2])
-        found[key] = (cells[3] if len(cells) > 3 else "?", int(mask.group(1), 16) if mask else -1)
-    problems = []
-    for key, (prio, mask) in PLACEMENT.items():
-        name = key.strip()
-        if key not in found:
-            problems.append(f"{name}: not in pidin's report")
-        elif found[key] != (prio, mask):
-            problems.append(f"{name}: pidin shows {found[key][0]} on 0x{found[key][1]:x}, want {prio} on 0x{mask:x}")
+        name = PLACEMENT[key][0]
+        if len(cells) < 4 or cells[0] != head[0] or cells[2].rsplit("/", 1)[-1] != name:
+            problems.append(f"{key.strip()}: pidin's row is not pid {head[0]} running {name}")
+            continue
+        found.setdefault(key, []).append((cells[2], cells[3], int(mask.group(1), 16) if mask else -1))
+    for key, (name, prio, mask) in PLACEMENT.items():
+        label = key.strip()
+        rows = found.get(key, [])
+        if len(rows) > 1:
+            problems.append(f"{label}: {len(rows)} blocks, want 1")
+        elif not rows:
+            if not any(p.startswith(label) for p in problems):
+                problems.append(f"{label}: not in pidin's report")
+        elif rows[0][1:] != (prio, mask):
+            problems.append(f"{label}: pidin shows {rows[0][1]} on 0x{rows[0][2]:x}, want {prio} on 0x{mask:x}")
     return problems
 
 
@@ -175,7 +192,7 @@ def sh(command: str, timeout: float = 120) -> tuple[int, str]:
     return res.returncode, res.stdout
 
 
-def setup(code_sha: str, trial: bool = False) -> dict[str, str]:
+def setup(code_sha: str, trial: bool = False) -> tuple[dict[str, str], dict[str, str]]:
     record_path = ROOT / "build-qnx" / "build-record.json"
     record = json.loads(record_path.read_text()) if record_path.exists() else None
     hashes = {name: sha256(ROOT / rel) for name, rel in BINARIES.items() if (ROOT / rel).exists()}
@@ -193,15 +210,29 @@ def setup(code_sha: str, trial: bool = False) -> dict[str, str]:
     rc, _ = sh(f"rm -rf {B}; rm -f /dev/shmem/ln-breath-rt /dev/shmem/ln-breath-aged; mkdir -p {B}/bin")
     if rc != 0:
         raise SystemExit("bench: could not clear the bench folder")
-    for name, rel in {**BINARIES, **SCRIPTS}.items():
+    for name, rel in BINARIES.items():
         res = guest("push", str(ROOT / rel), f"{B}/bin/{name}", "--exec")
+        if res.returncode != 0:
+            raise SystemExit(f"bench: push of {name} failed")
+    # The SLM config and start scripts are uploaded as the commit holds them
+    # (git show <sha>:<path>), so what the guest runs is what code_sha names
+    # whatever the working tree does meanwhile; their hashes are of those bytes.
+    upload = ROOT / ".private" / "bench-upload"
+    upload.mkdir(parents=True, exist_ok=True)
+    config = {}
+    for name, rel in SCRIPTS.items():
+        data = (ROOT / rel).read_bytes() if trial else subprocess.run(
+            ["git", "show", f"{code_sha}:{rel}"], cwd=ROOT, capture_output=True, check=True).stdout
+        (upload / name).write_bytes(data)
+        config[name] = hashlib.sha256(data).hexdigest()
+        res = guest("push", str(upload / name), f"{B}/bin/{name}", "--exec")
         if res.returncode != 0:
             raise SystemExit(f"bench: push of {name} failed")
     prereg = git("log", "-1", "--format=%H", "--", "docs/PREREG.md")
     rc, _ = sh(f"echo {code_sha} > {B}/code_sha; echo {prereg} > {B}/prereg_sha")
     if rc != 0:
         raise SystemExit("bench: could not write the bench's commit files")
-    return hashes
+    return hashes, config
 
 
 def start() -> None:
@@ -229,7 +260,7 @@ def placement(lines: list[str]) -> str:
         _, first = sh(f"sudo -n pidin -p {pid} | tail -n +2")
         _, masks = sh(f"sudo -n pidin -p {pid} rmasks | grep -i runmask")
         args = " ".join(line.split()[1:]).replace(f"{B}/bin/", "")
-        report.append(f"{args}\n{first.strip()}\n{masks.strip()}\n")
+        report.append(f"{pid} {args}\n{first.strip()}\n{masks.strip()}\n")
     return "\n".join(report)
 
 
@@ -266,14 +297,25 @@ class Stream:
         if self.resp is None:
             raise SystemExit("bench: the bridge never answered on 8091")
         self.frames: list[tuple[str, dict, int]] = []
+        self.aborted = False
 
-    def until(self, done, seconds: float) -> bool:
-        """Reads frames until done(frames) is true or seconds pass; says which."""
+    def until(self, done, seconds: float, abort=None, every: float = 5.0) -> bool:
+        """Reads frames until done(frames) is true or seconds pass; says which.
+
+        abort, if given, is called every `every` seconds; a true result ends the
+        wait at once (a failure the stream itself would never show).
+        """
         deadline = time.monotonic() + seconds
+        next_check = time.monotonic() + every
         event, data, size = None, None, 0
         while time.monotonic() < deadline:
             if done(self.frames):
                 return True
+            if abort is not None and time.monotonic() >= next_check:
+                if abort():
+                    self.aborted = True
+                    return False
+                next_check = time.monotonic() + every
             raw = self.resp.readline()
             if not raw:
                 return False
@@ -297,6 +339,12 @@ def aged_back(frames) -> bool:
     back = next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
                  and d["restarts"] == 1 and d["state"] == "ALIVE"), None)
     return back is not None and sum(1 for e, d, _ in frames[back:] if e == "breath" and d["twin"] == "aged") >= 3
+
+
+def aged_launch_failed() -> bool:
+    """start-aged.sh recorded an end other than the planted failure."""
+    rc, out = sh(f"cat {B}/aged.exits 2>/dev/null; true")
+    return "not the planted failure" in out
 
 
 def watchdog_step(stream: Stream) -> dict:
@@ -375,14 +423,18 @@ def main(argv: list[str]) -> int:
     code_sha = git("rev-parse", "HEAD")
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"bench-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    hashes = setup(code_sha, args.trial)
+    hashes, config = setup(code_sha, args.trial)
     start()
     frames, snapshot = [], {}
     placed = ""
+    launch_failed = False
     watch = {"down": False, "up": False, "misses_counted": False}
     try:
         stream = Stream(args.timeout)
-        stream.until(aged_back, args.timeout)
+        # A launch that fails before the aged copy joins never shows in the
+        # stream: check its exit record as well, and stop at once if it failed.
+        stream.until(aged_back, args.timeout, abort=aged_launch_failed)
+        launch_failed = stream.aborted
         # The watchdog's DOWN path: stop lnwatch, see DOWN, resume it, see UP.
         watch = watchdog_step(stream)
         stream.close()
@@ -429,6 +481,7 @@ def main(argv: list[str]) -> int:
     (out / "placement.txt").write_text(placed)
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
+    checks.append(("the aged copy launched (no exit record before it joined)", not launch_failed))
     checks.append(("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
                    watch["down"] and watch["up"]))
     checks.append(("lnwatch counted the beats it missed while stopped", watch["misses_counted"]))
@@ -459,7 +512,7 @@ def main(argv: list[str]) -> int:
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "binary_sha256": hashes,
                              "checks": [{"name": n, "pass": ok} for n, ok in checks],
-                             "config_sha256": {name: sha256(ROOT / rel) for name, rel in SCRIPTS.items()},
+                             "config_sha256": config,
                              "aged_runs": [{"run_id": r, "status": st} for r, st in statuses],
                              "rc": rc})
     MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")

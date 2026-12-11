@@ -9,13 +9,14 @@ the same list, so the panel, the README and any summary can tell them apart.
 import json
 import re
 import sys
+import time
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from bench import (ENDED, STOPPED_BY_BENCH, classify_aged_runs, dirty_bench_files,  # noqa: E402
+from bench import (ENDED, STOPPED_BY_BENCH, Stream, classify_aged_runs, dirty_bench_files,  # noqa: E402
                    placement_problems, teardown_text)
 
 BENCH = ROOT / "evidence" / "bench"
@@ -53,23 +54,71 @@ class ClassifyTest(unittest.TestCase):
 
 
 class PlacementTest(unittest.TestCase):
-    def committed(self):
-        return (BENCH / "bench-20261211T044959Z" / "placement.txt").read_text()
+    # pidin's report as the bench writes it: "pid args", pidin's row, runmask.
+    GOOD = """12509212 lnwatch --beat /tmp/ln-bench/lnwatch.beat --prio 50 --runmask 1
+12509212   1 tmp/ln-bench/bin/lnwatch      50f RECEIVE        1
+Runmask     : 0x00000001
 
-    def test_the_committed_placement_matches_the_plan(self):
-        self.assertEqual(placement_problems(self.committed()), [])
+12509214 ventd --defect table --period-ms 100 --breath-shm /ln-breath-rt
+12509214   1 tmp/ln-bench/bin/ventd        45f NANOSLEEP
+Runmask     : 0x00000002
+
+12509215 lnbridge --bench /tmp/ln-bench --port 8080 --prio 35 --runmask 4
+12509215   1 tmp/ln-bench/bin/lnbridge     35f SIGWAITINFO
+Runmask     : 0x00000004
+
+12689430 /bin/sh start-warpd.sh
+12689430   1 bin/sh                        10r SIGSUSPEND
+Runmask     : 0x0000000f
+
+12750874 warpd --runmask 8 --prio 30 --log /tmp/ln-bench/x.jsonl --header /tmp/ln-bench/x.hdr --exit-when-empty
+12750874   1 tmp/ln-bench/bin/warpd        30f RUNNING        1
+Runmask     : 0x00000008
+
+12754976 ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged
+12754976   1 tmp/ln-bench/bin/ventd        10r RUNNING        12750874
+Runmask     : 0x00000008
+"""
+
+    def test_the_planned_placement_passes(self):
+        self.assertEqual(placement_problems(self.GOOD), [])
 
     def test_a_wrong_priority_or_runmask_is_reported(self):
-        text = self.committed()
-        wrong_prio = text.replace("tmp/ln-bench/bin/ventd        45f", "tmp/ln-bench/bin/ventd        44f", 1)
+        wrong_prio = self.GOOD.replace("tmp/ln-bench/bin/ventd        45f", "tmp/ln-bench/bin/ventd        44f", 1)
         self.assertEqual(len(placement_problems(wrong_prio)), 1, placement_problems(wrong_prio))
-        wrong_mask = text.replace("Runmask     : 0x00000004", "Runmask     : 0x0000000f", 1)
+        wrong_mask = self.GOOD.replace("Runmask     : 0x00000004", "Runmask     : 0x0000000f", 1)
         self.assertIn("lnbridge", " ".join(placement_problems(wrong_mask)))
 
     def test_a_missing_program_is_reported(self):
-        blocks = self.committed().split("\n\n")
-        without = "\n\n".join(b for b in blocks if not b.startswith("lnwatch"))
+        without = "\n\n".join(b for b in self.GOOD.split("\n\n") if "lnwatch" not in b)
         self.assertIn("lnwatch", " ".join(placement_problems(without)))
+
+    def test_a_row_for_another_pid_or_program_is_reported(self):
+        other_pid = self.GOOD.replace("12509212   1 tmp/ln-bench/bin/lnwatch", "99999   1 tmp/ln-bench/bin/lnwatch", 1)
+        self.assertIn("lnwatch", " ".join(placement_problems(other_pid)))
+        other_exe = self.GOOD.replace("12509212   1 tmp/ln-bench/bin/lnwatch", "12509212   1 tmp/ln-bench/bin/sleep  ", 1)
+        self.assertIn("lnwatch", " ".join(placement_problems(other_exe)))
+
+    def test_a_duplicate_block_is_reported(self):
+        wrong_first = self.GOOD.split("\n\n")[0].replace("50f", "10f") + "\n\n" + self.GOOD
+        self.assertIn("lnwatch", " ".join(placement_problems(wrong_first)))
+
+
+class FailFastTest(unittest.TestCase):
+    def test_an_aged_launch_failure_ends_the_wait_at_once(self):
+        # The stream keeps sending heartbeats, so only the abort check can end a
+        # wait for an aged copy that will never come.
+        class Heartbeats:
+            def readline(self):
+                time.sleep(0.01)
+                return b"event: heartbeat\n" if int(time.monotonic() * 100) % 2 else b"\n"
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted = Heartbeats(), [], False
+        start = time.monotonic()
+        self.assertFalse(stream.until(lambda frames: False, 30, abort=lambda: True, every=0.2))
+        self.assertTrue(stream.aborted)
+        self.assertLess(time.monotonic() - start, 5)
 
 
 class CleanTreeTest(unittest.TestCase):
