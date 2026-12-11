@@ -188,6 +188,43 @@ void finish_and_exit(int code)
     std::exit(code);
 }
 
+// --- unblock requests -----------------------------------------------------
+
+// True if the client behind rcvid has asked to be unblocked: a signal (for
+// example one a virtual timer just delivered) or a cancellation arrived while
+// it was parked. The kernel also queues an unblock pulse, but that pulse can
+// still be waiting in the channel when warpd looks at the group.
+bool unblock_requested(rcvid_t rcvid)
+{
+    struct _msg_info info;
+    std::memset(&info, 0, sizeof info);
+    if (MsgInfo(rcvid, &info) == -1) return true; // the client is gone: nothing to release
+    return (info.flags & _NTO_MI_UNBLOCK_REQ) != 0;
+}
+
+// Answers every park whose client asked to be unblocked with EINTR, so a
+// signal interrupts the park at the virtual instant it was raised, never at
+// the park's own deadline.
+void take_unblocks()
+{
+    for (auto it = parks.begin(); it != parks.end();) {
+        if (!unblock_requested(it->second.rcvid)) {
+            ++it;
+            continue;
+        }
+        parked.erase({it->second.pid, it->second.tid});
+        MsgError(it->second.rcvid, EINTR);
+        it = parks.erase(it); // its heap entry goes stale
+    }
+}
+
+const Park *park_of(pid_t pid, std::int32_t tid)
+{
+    for (auto &[token, p] : parks)
+        if (p.pid == pid && p.tid == tid) return &p;
+    return nullptr;
+}
+
 // --- quiescence -----------------------------------------------------------
 
 // One thread: true if it cannot run until warpd or another member acts.
@@ -195,8 +232,11 @@ bool thread_quiet(const Member &m, const procfs_status &st)
 {
     unsigned s = st.state;
     if (s == STATE_DEAD) return true;
-    if (s == STATE_REPLY)
-        return st.blocked.connect.pid == self_pid && parked.count({m.pid, st.tid}) != 0;
+    if (s == STATE_REPLY) {
+        if (st.blocked.connect.pid != self_pid) return false;
+        const Park *p = park_of(m.pid, st.tid);
+        return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
+    }
     bool timed = (st.timeout & _NTO_TIMEOUT_ACTIVE) != 0;
     switch (s) {
     case STATE_NANOSLEEP:
@@ -297,6 +337,7 @@ bool stale(const Due &d)
 // Releases at most one entry. Returns true if it released one.
 bool release_one()
 {
+    take_unblocks(); // a timer released just before may have signalled a parked thread
     while (!heap.empty() && stale(heap.top())) heap.pop();
     if (heap.empty()) return false;
     if (opt.quiesce_check && !group_quiet()) {
@@ -591,6 +632,9 @@ int on_unblock(resmgr_context_t *ctp, io_pulse_t *msg, RESMGR_OCB_T *ocb)
 {
     for (auto it = parks.begin(); it != parks.end(); ++it) {
         if (it->second.rcvid != ctp->rcvid) continue;
+        // take_unblocks() may already have answered this request, and the
+        // thread may since have parked again under the same rcvid.
+        if (!unblock_requested(ctp->rcvid)) return _RESMGR_NOREPLY;
         parked.erase({it->second.pid, it->second.tid});
         parks.erase(it); // its heap entry goes stale
         MsgError(ctp->rcvid, EINTR);

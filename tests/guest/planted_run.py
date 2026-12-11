@@ -43,13 +43,20 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path | None = None) -> Planted:
+def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path | None = None, *,
+                warpd_args: str = "", admit: bool = False, prog_args: str = "", extra: str = "",
+                also: tuple[str, ...] = ()) -> Planted:
     """Push the engine and build-qnx/tests/<program>, run it, pull the log.
 
-    warpd, when given, replaces build-qnx/engine/warpd for this run.
+    warpd, when given, replaces build-qnx/engine/warpd for this run. The member
+    starts from a launcher subshell; admit adds --admit-from <launcher pid>.
+    extra is shell run once /dev/warp exists, while the member runs; also names
+    more build-qnx/tests programs to push.
     """
     pushes = {name: ROOT / rel for name, rel in ENGINE.items()}
     pushes[program] = ROOT / "build-qnx" / "tests" / program
+    for name in also:
+        pushes[name] = ROOT / "build-qnx" / "tests" / name
     if warpd is not None:
         pushes["warpd"] = warpd
     binaries = {name: sha256(path) for name, path in pushes.items()}
@@ -76,16 +83,23 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
         if guest("push", str(hdr), f"/tmp/ln/{run_id}.hdr").returncode != 0:
             raise SystemExit("planted: header push failed")
     log_remote = f"/tmp/ln/{run_id}.jsonl"
+    wait_dev = "i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done"
+    admit_arg = "--admit-from $L" if admit else ""
     cmd = (f"if [ -e /dev/warp ]; then echo 'planted: /dev/warp busy'; exit 90; fi; "
-           f"sudo -n /tmp/ln/warpd --runmask 8 --log {log_remote} --header /tmp/ln/{run_id}.hdr --exit-when-empty "
-           f"2>/tmp/ln/{run_id}.err & i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; "
-           f"/tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member 0 --events -- /tmp/ln/{program}; "
-           f"echo \"member exit $?\"; wait")
+           f"( {wait_dev}; exec /tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member 0 --events -- "
+           f"/tmp/ln/{program} {prog_args} ) & L=$!; "
+           f"sudo -n /tmp/ln/warpd --runmask 8 {admit_arg} {warpd_args} --log {log_remote} "
+           f"--header /tmp/ln/{run_id}.hdr --exit-when-empty 2>/tmp/ln/{run_id}.err & W=$!; "
+           f"{wait_dev}; {extra} "
+           f"wait $L; echo \"member exit $?\"; wait $W; echo \"warpd exit $?\"")
     res = guest("run", "--timeout", str(int(timeout)), "--", cmd, timeout=timeout)
     out = ROOT / "evidence" / "planted" / f"{run_id}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     if guest("pull", log_remote, str(out)).returncode != 0 or out.stat().st_size == 0:
         raise SystemExit("planted: could not pull the log")
+    err = ROOT / ".private" / "planted" / f"{run_id}.err"
+    err.parent.mkdir(parents=True, exist_ok=True)
+    guest("pull", f"/tmp/ln/{run_id}.err", str(err))
     return Planted(out, res.stdout, run_id, code_sha, binaries)
 
 

@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Planted on-target tests for the engine guarantees warpd must keep.
+
+Each test runs one fixture from tests/guest/ as member 0 of a fresh warpd and
+checks the log. Run it once with an older warpd (--warpd PATH, the red run)
+and once with the current build (the green run); evidence/planted/runs.json
+records which binary each run used.
+
+  signal   a virtual timer signals a thread parked in a long sleep: the sleep
+           ends at the timer's instant with EINTR (planted_signal.c)
+
+Usage: python3 -I tests/guest/planted_fixes.py <test> [--warpd PATH] [--label TEXT]
+Exit status: 0 when every check passes, 1 otherwise.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from planted_run import Planted, finish, run_planted  # noqa: E402
+from tools.verify_evidence import WARPD_MEMBER, read_run  # noqa: E402
+
+NS = 10**9
+HOUR = 3600 * NS
+DAY = 24 * HOUR
+
+
+def load(p: Planted) -> tuple[list[dict], dict]:
+    lines = p.log.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines[1:-1]], json.loads(lines[-1])
+
+
+def verdict(p: Planted) -> str:
+    try:
+        return read_run(p.log).outcome
+    except ValueError as error:
+        return f"unreadable ({error})"
+
+
+def reads(events: list[dict]) -> list[dict]:
+    return [e["detail"] for e in events if e["kind"] == "read" and e["member"] == 0]
+
+
+def t_signal(args) -> int:
+    p = run_planted("planted_signal", "planted-signal-in-park", warpd=args.warpd)
+    events, footer = load(p)
+    r = reads(events)
+    d = r[0] if len(r) == 1 else {}
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("the day-long sleep returned EINTR", d.get("rc") == 4),
+        ("the handler ran one virtual hour in", d.get("handler_after_ns") == HOUR),
+        ("the sleep woke one virtual hour in, with 23 hours left",
+         d.get("woke_after_ns") == HOUR and d.get("left_ns") == DAY - HOUR),
+        ("warpd footer and verifier say NO_FAILURE", footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
+    ]
+    return finish(p, "signal", args.label, checks)
+
+
+TESTS = {"signal": t_signal}
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("test", choices=sorted(TESTS))
+    ap.add_argument("--warpd", type=Path)
+    ap.add_argument("--label", default="")
+    args = ap.parse_args(argv)
+    return TESTS[args.test](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
