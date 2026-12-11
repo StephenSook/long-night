@@ -254,16 +254,42 @@ static int poll_try(void *arg)
     return op->got == 0 ? WOULD_BLOCK : errno;
 }
 
-/* Park with the caller's mask in place, as ppoll and pselect wait with it. */
+/* ppoll and pselect wait under the caller's signal mask. libc installs it
+ * and blocks in one kernel call; libwarp cannot park and change the mask in
+ * one step, so it blocks every signal from the try until the mask is
+ * installed, and ends the wait with EINTR if a signal that mask lets through
+ * arrived after the try. Limit: one that arrives in the instant between that
+ * check and the mask change is handled before the park, and the wait then
+ * runs to its deadline. In the counted shape only warpd's virtual timers send
+ * signals, and warpd delivers them only while the thread is parked. */
 static int timed_masked(const struct timespec *rel, const sigset_t *mask, try_fn attempt, void *arg)
 {
-    sigset_t old;
-    int r = attempt(arg); /* under the caller's mask already, for ppoll and pselect */
-    if (r != WOULD_BLOCK) return r;
-    if (mask != NULL) pthread_sigmask(SIG_SETMASK, mask, &old);
-    r = timed(CLOCK_MONOTONIC, 0, rel, attempt, arg);
-    if (mask != NULL) pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (mask == NULL) return timed(CLOCK_MONOTONIC, 0, rel, attempt, arg);
+    sigset_t all, old, pending;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &old);
+    int r = attempt(arg); /* libc's ppoll or pselect, which installs the caller's mask for the try */
+    if (r == WOULD_BLOCK) {
+        int arrived = 0;
+        sigemptyset(&pending);
+        sigpending(&pending);
+        for (int s = 1; s < NSIG; s++)
+            if (sigismember(&pending, s) == 1 && sigismember(mask, s) == 0) arrived = 1;
+        pthread_sigmask(SIG_SETMASK, mask, NULL); /* a signal that arrived is handled here */
+        r = arrived ? EINTR : timed(CLOCK_MONOTONIC, 0, rel, attempt, arg);
+    }
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
     return r;
+}
+
+/* A timeout libwarp handles: a timespec that is well formed and above zero.
+ * Zero, negative and malformed values go to libc unchanged: they arm no
+ * timeout that runs on real time (an immediate poll, an untimed wait or an
+ * error, as libc decides). */
+static int positive(const struct timespec *ts)
+{
+    return ts != NULL && ts->tv_sec >= 0 && ts->tv_nsec >= 0 && ts->tv_nsec < 1000000000L &&
+           (ts->tv_sec > 0 || ts->tv_nsec > 0);
 }
 
 static int poll_until(struct pollfd *fds, nfds_t n, const struct timespec *rel, const sigset_t *mask)
@@ -292,7 +318,7 @@ WARP_API int poll(struct pollfd *fds, nfds_t n, int timeout_ms)
 WARP_API int ppoll(struct pollfd *fds, nfds_t n, const struct timespec *rel, const sigset_t *mask)
 {
     REAL(ppoll);
-    if (rel == NULL || (rel->tv_sec == 0 && rel->tv_nsec == 0)) return real_ppoll(fds, n, rel, mask);
+    if (!positive(rel)) return real_ppoll(fds, n, rel, mask);
     return poll_until(fds, n, rel, mask);
 }
 #endif
@@ -348,9 +374,9 @@ static int select_until(int nfds, fd_set *r, fd_set *w, fd_set *e, const struct 
 WARP_API int select(int nfds, fd_set *restrict r, fd_set *restrict w, fd_set *restrict e, struct timeval *restrict tv)
 {
     REAL(select);
-    if (tv == NULL || (tv->tv_sec == 0 && tv->tv_usec == 0)) return real_select(nfds, r, w, e, tv);
-    if (tv->tv_sec < 0 || tv->tv_usec < 0 || tv->tv_usec >= 1000000) return fail(EINVAL);
+    if (tv == NULL || tv->tv_usec < 0 || tv->tv_usec >= 1000000) return real_select(nfds, r, w, e, tv);
     struct timespec rel = {.tv_sec = tv->tv_sec, .tv_nsec = (long)tv->tv_usec * 1000L};
+    if (!positive(&rel)) return real_select(nfds, r, w, e, tv);
     return select_until(nfds, r, w, e, &rel, NULL);
 }
 #endif
@@ -360,7 +386,7 @@ WARP_API int pselect(int nfds, fd_set *restrict r, fd_set *restrict w, fd_set *r
                      const struct timespec *restrict ts, const sigset_t *restrict mask)
 {
     REAL(pselect);
-    if (ts == NULL || (ts->tv_sec == 0 && ts->tv_nsec == 0)) return real_pselect(nfds, r, w, e, ts, mask);
+    if (!positive(ts)) return real_pselect(nfds, r, w, e, ts, mask);
     return select_until(nfds, r, w, e, ts, mask);
 }
 #endif
@@ -377,19 +403,31 @@ static clockid_t cond_clock(const pthread_cond_t *cond)
 }
 
 /* No try: a condvar keeps no state to find already set. The mutex is let go
- * for the park and taken again before returning, as a real wait does. */
+ * for the park and taken again before returning, as a real wait does, even
+ * when the deadline has already passed. Cancellation is held off during the
+ * park and acted on once the mutex is held again, so a cancelled waiter's
+ * cleanup runs with the mutex locked, as POSIX requires. Limit: the condvar
+ * itself is not watched, so a pthread_cond_signal from another thread or
+ * process during the park is seen at the deadline (single-thread members,
+ * the counted shape, have no one else to signal). */
 static int cond_until(pthread_cond_t *cond, pthread_mutex_t *mutex, clockid_t clock, const struct timespec *abs)
 {
     uint64_t deadline;
     int r = warp_deadline(clock, 1, abs, &deadline);
     if (r != 0) return r;
-    if (deadline <= warp_elapsed()) return ETIMEDOUT;
     (void)cond;
+    int cancel;
+    pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cancel);
     r = pthread_mutex_unlock(mutex);
-    if (r != 0) return r; /* EPERM: the caller does not hold it */
-    int p = warp_park(deadline);
+    if (r != 0) { /* EPERM: the caller does not hold it */
+        pthread_setcancelstate(cancel, NULL);
+        return r;
+    }
+    int p = deadline > warp_elapsed() ? warp_park(deadline) : 0;
     r = pthread_mutex_lock(mutex);
+    pthread_setcancelstate(cancel, NULL);
     if (r != 0) return r;
+    pthread_testcancel();
     return p == EINTR ? 0 : ETIMEDOUT;
 }
 
