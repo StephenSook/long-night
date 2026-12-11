@@ -37,6 +37,10 @@ COUNTED_MEMBERS = frozenset({0})
 # receipt binds the exact log bytes (SHA-256 of the whole file, header
 # included) to what the runner saw: the guest, the code and the run id.
 RECEIPT_FORMAT = "longnight-receipt/1"
+RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
+# Every run of a case must come from one build on one guest.
+SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 # A counted run counts only if warpd finished normally (exit 0) and ventd
 # exited as its case requires (ventd/ventd.c: 3 = failure detected, 0 = the
 # horizon reached). Anything else, or a missing status, makes the run VOID.
@@ -231,6 +235,14 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
     for key in ("run_id", "case", "code_sha", "guest_uname"):
         if record.get(key) != header.get(key):
             return f"receipt {key} differs from the log header"
+    cmd = header.get("qemu_cmd")
+    cmd_bytes = cmd.encode() if isinstance(cmd, str) else json.dumps(cmd, separators=(",", ":")).encode()
+    if record.get("qemu_cmd_sha256") != hashlib.sha256(cmd_bytes).hexdigest():
+        return "receipt qemu_cmd_sha256 differs from the log header"
+    binaries = record.get("binary_sha256")
+    if (not isinstance(binaries, dict) or sorted(binaries) != sorted(RECEIPT_BINARIES)
+            or not all(isinstance(v, str) and HEX64.fullmatch(v) for v in binaries.values())):
+        return f"receipt binary_sha256 must hash {', '.join(RECEIPT_BINARIES)}"
     if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
         return "receipt outcome or digest differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
@@ -297,6 +309,12 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
         count_ok = len(runs) == RUNS_PER_CASE if counted or len(paths) > 1 else True
         unique = all(ids[run.run_id] == 1 for run in runs)
         group_ok = count_ok and passed == len(runs) and identical and unique
+        if receipts is not None:
+            records = [receipts[path.resolve()] for path, _ in items]
+            for key in SHARED_IN_CASE:
+                if len({json.dumps(r.get(key), sort_keys=True) for r in records}) > 1:
+                    print(f"{case}: FAIL (the runs differ in {key})")
+                    group_ok = False
         window = "in window" if case in WINDOWS else "meet duration rule"
         hashes = ("one hash" if len(runs) == 1 else
                   "hashes identical" if identical else "hashes differ")

@@ -76,7 +76,10 @@ class EvidenceTest(unittest.TestCase):
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
                           normalized_sha256=run.digest, warpd_exit=0,
                           ventd_exit=0 if header["case"] in ("none", "fixed") else 3,
-                          runner_verdict="COUNTED", period_ms=60000)
+                          runner_verdict="COUNTED", period_ms=60000,
+                          qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
+                                                         .encode()).hexdigest(),
+                          binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")})
             record.update(edits)
             for key in drop:
                 record.pop(key)
@@ -114,6 +117,29 @@ class EvidenceTest(unittest.TestCase):
         other = self.write_log("run-x", [event(0, 0), fail])
         result = self.cli("--counted", "--runs", runs, *logs[:4], other)
         self.assertIn("no runner receipt names this log", result.stdout)
+
+    def test_receipts_need_binary_hashes_and_one_build_and_guest_per_case(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        result = self.cli("--counted", "--runs", self.receipts_for(logs, drop=("binary_sha256",)), *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("receipt binary_sha256 must hash warp-run, warpd, libwarp.so, ventd", result.stdout)
+        runs = self.receipts_for(logs)
+        data = json.loads(runs.read_text())
+        data["runs"][3]["binary_sha256"]["warpd"] = "c" * 64
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("table: FAIL (the runs differ in binary_sha256)", result.stdout)
+        # A header and receipt that agree with each other but name another
+        # revision still split the case.
+        logs[2].write_text(logs[2].read_text().replace('"code_sha": "' + "0" * 40, '"code_sha": "' + "1" * 40))
+        result = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("table: FAIL (the runs differ in code_sha)", result.stdout)
+        logs[2].write_text(logs[2].read_text().replace('"qemu-system-x86_64"', '"qemu-system-x86_64", "-s"'))
+        result = self.cli("--counted", "--runs", self.receipts_for(logs, qemu_cmd_sha256="d" * 64), *logs)
+        self.assertIn("receipt qemu_cmd_sha256 differs from the log header", result.stdout)
 
     def test_every_recorded_attempt_of_a_case_must_be_given(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
