@@ -442,10 +442,12 @@ static void on_usr2(int sig)
     usr2_seen++;
 }
 
-/* ppoll and pselect wait under the caller's mask. A virtual timer sends
- * SIGUSR2 at +1 s: a mask that lets it through ends the wait with EINTR then;
- * a mask that blocks it leaves the wait to its deadline, and the signal is
- * handled once the call has put the old mask back. */
+/* ppoll and pselect wait under the caller's mask. The thread's own mask
+ * blocks SIGUSR2 throughout, and a virtual timer sends SIGUSR2 at +1 s. A
+ * caller's mask that lets it through ends the wait with EINTR then, with the
+ * handler run during the call (only the caller's mask could admit it). A
+ * caller's mask that blocks it leaves the wait to its deadline; the signal is
+ * then still pending and unhandled, and is handled once the test unblocks it. */
 static int masked_case(int kind, int fd)
 {
     struct sigaction sa;
@@ -453,6 +455,10 @@ static int masked_case(int kind, int fd)
     sa.sa_handler = on_usr2;
     sigemptyset(&sa.sa_mask);
     if (sigaction(SIGUSR2, &sa, NULL) != 0) broken("sigaction errno %d", errno);
+    sigset_t usr2;
+    sigemptyset(&usr2);
+    sigaddset(&usr2, SIGUSR2);
+    if (pthread_sigmask(SIG_BLOCK, &usr2, NULL) != 0) broken("sigmask failed");
     struct sigevent ev;
     SIGEV_SIGNAL_INIT(&ev, SIGUSR2);
     timer_t t;
@@ -480,10 +486,15 @@ static int masked_case(int kind, int fd)
                 return fail("mask admitting the signal: rc %d errno %d handled %d; want EINTR", r, e, (int)usr2_seen);
             if (at(before + NS)) return 1;
         } else {
-            if (r != 0 || usr2_seen != 1)
-                return fail("mask blocking the signal: rc %d errno %d handled %d; want 0, handled after", r, e,
-                            (int)usr2_seen);
+            sigset_t pending;
+            sigemptyset(&pending);
+            sigpending(&pending);
+            if (r != 0 || usr2_seen != 0 || sigismember(&pending, SIGUSR2) != 1)
+                return fail("mask blocking the signal: rc %d errno %d handled %d pending %d; want 0, unhandled, pending",
+                            r, e, (int)usr2_seen, sigismember(&pending, SIGUSR2));
             if (at(before + 3 * NS)) return 1;
+            pthread_sigmask(SIG_UNBLOCK, &usr2, NULL);
+            if (usr2_seen != 1) return fail("the pending signal was not handled once unblocked (%d)", (int)usr2_seen);
         }
     }
     return 0;
