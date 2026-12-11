@@ -383,11 +383,17 @@ bool thread_quiet(const Member &m, const procfs_status &st, bool only_parks)
         uncovered_wait(m, st);
         return false;
     }
-    if (s == STATE_SEND) return false; // still on its way to a server
-    if (s == STATE_REPLY) {
-        if (st.blocked.connect.pid != self_pid) return false;
-        const Park *p = park_of(m.pid, st.tid);
-        return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
+    if (s == STATE_SEND || s == STATE_REPLY) {
+        pid_t server = st.blocked.connect.pid;
+        if (s == STATE_REPLY && server == self_pid) {
+            const Park *p = park_of(m.pid, st.tid);
+            return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
+        }
+        // With --hold, a message to another member waits on that member, which
+        // is held too: it is quiet like a semaphore wait (QNX message passing
+        // inside the group). A message to warpd is a request warpd has not read
+        // yet, and one to any other server can end on its own: not quiet.
+        return opt.hold && server != self_pid && members.count(server) != 0;
     }
     return !only_parks;
 }
