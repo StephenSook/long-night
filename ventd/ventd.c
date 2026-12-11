@@ -105,7 +105,15 @@ static struct ln_breath_page *breath_open(const char *name)
     __atomic_store_n(&p->gen, 1, __ATOMIC_RELAXED);
     p->magic = LN_BREATH_MAGIC;
     p->version = LN_BREATH_VERSION;
-    p->token = ((uint64_t)getpid() << 32) ^ mono_ns();
+    /* The token must differ between lifetimes even when the pid is reused and
+     * the (virtual) clock starts again at zero, so it comes from /dev/urandom;
+     * the pid and the clock are only a fallback. */
+    uint64_t token = 0;
+    int rnd = open("/dev/urandom", O_RDONLY);
+    if (rnd < 0 || read(rnd, &token, sizeof token) != (ssize_t)sizeof token)
+        token = ((uint64_t)getpid() << 32) ^ mono_ns();
+    if (rnd >= 0) close(rnd);
+    p->token = token;
     p->pid = (uint32_t)getpid();
     p->seq = 0;
     p->app_ms = 0;

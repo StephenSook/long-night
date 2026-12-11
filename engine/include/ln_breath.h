@@ -24,7 +24,7 @@
 struct ln_breath_page {
     uint32_t magic;
     uint32_t version;
-    uint64_t token;     /* one writer lifetime: (pid << 32) ^ its start clock */
+    uint64_t token;     /* one writer lifetime: 8 random bytes from /dev/urandom */
     uint64_t gen;
     uint64_t seq;       /* samples written by this process, from 0 */
     uint64_t app_ms;    /* ventd's own elapsed clock, ms since it started */
