@@ -579,7 +579,6 @@ html.booting .shutter {
 .codelab-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }
 .codelab-row > div { display: grid; gap: 12px; }
 .codelab-row .button { min-height: 60px; padding-inline: 1.6em; font-size: 1.15rem; }
-.codelab-row .todo { padding: .6em 1em; border: var(--stroke) dashed var(--ink); border-radius: var(--radius); background: var(--paper); font-weight: 600; }
 
 @media (max-width: 820px) {
   .hero-grid { grid-template-columns: 1fr; }

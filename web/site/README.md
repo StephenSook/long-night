@@ -76,13 +76,16 @@ reduced motion it fades.
 ## Content files
 
 - `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
-  empty, the pages say the codelab is not published yet. Set it to publish
-  the link on Home, Judge guide and the footers.
+  empty, no page mentions the codelab. Set it to an https link to add the
+  codelab band on Home, the codelab stop on the Judge guide and the footer
+  links. The blocks sit between `<!--codelab:start-->` and
+  `<!--codelab:end-->` in the HTML.
 - [The QNX map](../../docs/QNX-MAP.md) supplies the Home cards and their
   `PLANNED`, `WIRED` or `CUT` status. After editing the map, run
   `python3 -m web.site.scripts.qnx_map` from the repository root to update
   `src/qnx-map.json`. The host tests check that the files agree.
-- `vite.config.ts` fills both into the HTML at build time.
+- `src/site-content.ts` fills both into the HTML at build time. The QNX
+  map is drawn on the evidence page under `#qnx`.
 
 ## Design notes
 

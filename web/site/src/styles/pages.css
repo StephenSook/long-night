@@ -91,7 +91,6 @@
 .real ul { display: grid; gap: 8px; }
 .real li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; }
 .codelab { display: grid; justify-items: start; gap: 12px; scroll-margin-top: 24px; }
-.codelab .todo { padding: .6em 1em; border: var(--stroke) dashed var(--ink); border-radius: var(--radius); background: var(--paper); font-weight: 600; }
 .doc-links { display: flex; flex-wrap: wrap; gap: 10px 28px; font-weight: 700; }
 .doc-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
