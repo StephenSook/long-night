@@ -147,12 +147,25 @@ bool pid_alive(int pid)
     return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
 }
 
-// The first 12 hex digits of the SHA-256 of the process's executable, or ""
-// if it cannot be read. /proc/<pid>/exefile holds the executable's path.
-std::string exe_prefix(int pid)
+// The path of the process's current executable, or "". On QNX
+// /proc/<pid>/exefile holds it; on Linux (host tests) /proc/<pid>/exe links to it.
+std::string exe_path(int pid)
 {
-    std::string path = read_file("/proc/" + std::to_string(pid) + "/exefile");
+    std::string base = "/proc/" + std::to_string(pid);
+#ifdef __QNXNTO__
+    std::string path = read_file(base + "/exefile");
+#else
+    char link[4096];
+    ssize_t n = readlink((base + "/exe").c_str(), link, sizeof link - 1);
+    std::string path = n > 0 ? std::string(link, static_cast<std::size_t>(n)) : std::string();
+#endif
     while (!path.empty() && (path.back() == '\n' || path.back() == '\0')) path.pop_back();
+    return path;
+}
+
+// The first 12 hex digits of the SHA-256 of the file at path, or "".
+std::string exe_prefix(const std::string &path)
+{
     if (path.empty()) return {};
     std::ifstream in(path, std::ios::binary);
     if (!in) return {};
@@ -200,6 +213,7 @@ struct Twin {
     bool alive = false;
     unsigned restarts = 0;
     std::string exe;
+    std::string exe_path; // the executable exe hashes; a launcher's exec changes it
     bool known = false; // a start has been seen
     const ln_breath_page *page = nullptr;
     std::uint64_t token = 0; // the writer lifetime last read
@@ -425,8 +439,18 @@ struct Bench {
             if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
             t.last_seq = UINT64_MAX;
             t.exe.clear();
+            t.exe_path.clear();
         }
-        if (!t.known || pid != t.pid) t.exe = alive ? exe_prefix(pid) : std::string();
+        // A start script records its own pid and then execs the program, so the
+        // executable at that pid can change after the first look: hash it again
+        // whenever its path changes.
+        if (alive) {
+            std::string path = exe_path(pid);
+            if (path != t.exe_path) {
+                t.exe_path = path;
+                t.exe = exe_prefix(path);
+            }
+        }
         t.known = true;
         t.pid = pid;
         t.restarts = restarts;

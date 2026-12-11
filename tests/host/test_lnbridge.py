@@ -90,6 +90,32 @@ class BridgeTestCase(unittest.TestCase):
         self.addCleanup(s.close)
         return s
 
+    def sleeper(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def frames(self, seconds):
+        s = self.connect()
+        s.sendall(b"GET /events HTTP/1.1\r\n\r\n")
+        s.settimeout(0.2)
+        data, end = b"", time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                chunk = s.recv(65536)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            data += chunk
+        s.close()
+        out = []
+        for block in data.split(b"\r\n\r\n", 1)[-1].decode().split("\n\n"):
+            lines = block.strip().splitlines()
+            if len(lines) == 2:
+                out.append((lines[0][7:], json.loads(lines[1][6:])))
+        return out
+
     def exchange(self, request: bytes) -> bytes:
         s = self.connect()
         s.sendall(request)
@@ -173,32 +199,6 @@ class Writer:
 
 
 class BreathTest(BridgeTestCase):
-    def sleeper(self):
-        proc = subprocess.Popen(["sleep", "30"])
-        self.addCleanup(lambda: (proc.kill(), proc.wait()))
-        return proc
-
-    def frames(self, seconds):
-        s = self.connect()
-        s.sendall(b"GET /events HTTP/1.1\r\n\r\n")
-        s.settimeout(0.2)
-        data, end = b"", time.monotonic() + seconds
-        while time.monotonic() < end:
-            try:
-                chunk = s.recv(65536)
-            except socket.timeout:
-                continue
-            if not chunk:
-                break
-            data += chunk
-        s.close()
-        out = []
-        for block in data.split(b"\r\n\r\n", 1)[-1].decode().split("\n\n"):
-            lines = block.strip().splitlines()
-            if len(lines) == 2:
-                out.append((lines[0][7:], json.loads(lines[1][6:])))
-        return out
-
     def test_a_recreated_breath_page_is_picked_up(self):
         first = self.sleeper()
         (self.bench / "rt.starts").write_text(f"{first.pid}\n")
@@ -225,6 +225,37 @@ class BreathTest(BridgeTestCase):
         frames = self.frames(0.8)
         self.assertFalse([d for e, d in frames if e == "breath"])
         self.assertIsNone(self.proc.poll(), "lnbridge died on a short page")
+
+
+class ExeTest(BridgeTestCase):
+    def test_the_twin_hash_follows_exec(self):
+        # A start script records its own pid, then execs the program. The bridge
+        # must not keep the launcher's hash for the rest of the run.
+        # Needs /proc/<pid>/exe naming a child's real program: Linux, not
+        # emulated (under an emulator such as Rosetta a child links to the emulator).
+        sleep = os.path.realpath(shutil.which("sleep"))
+        usable = False
+        if Path("/proc/self/exe").exists():
+            probe = subprocess.Popen(["sleep", "5"])
+            time.sleep(0.2)
+            usable = os.path.realpath(f"/proc/{probe.pid}/exe") == sleep
+            probe.kill()
+            probe.wait()
+        if not usable:
+            if os.environ.get("CI"):
+                raise AssertionError("this test needs a native Linux /proc/<pid>/exe, which CI has")
+            self.skipTest("no native /proc/<pid>/exe on this host")
+        import hashlib
+        want = hashlib.sha256(Path(sleep).read_bytes()).hexdigest()[:12]
+        proc = subprocess.Popen(["sh", "-c", "sleep 0.8; exec sleep 30"])
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        (self.bench / "rt.starts").write_text(f"{proc.pid}\n")
+        self.start()
+        twins = [d for e, d in self.frames(2.0) if e == "twin" and d["twin"] == "rt"]
+        self.assertTrue(twins)
+        self.assertNotEqual(twins[0]["exe_sha256"], want, "the launcher phase was never seen")
+        self.assertEqual(twins[-1]["exe_sha256"], want)
+        self.assertEqual({d["pid"] for d in twins}, {proc.pid})
 
 
 if __name__ == "__main__":
