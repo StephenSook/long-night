@@ -299,9 +299,13 @@ struct LogFollower {
 
     // True when every listed log but the newest `skip` has its fail line or
     // result footer: an aged exit reported now cannot come before its fault.
-    bool settled_except_newest(std::size_t skip) const
+    // True when the first `runs` logs are all listed and each has its fail
+    // line or result footer: the aged copy's first `runs` runs have ended in
+    // the log, so reporting their end now cannot come before their fault.
+    bool settled_first(std::size_t runs) const
     {
-        for (std::size_t i = 0; i + skip < order.size(); i++) {
+        if (order.size() < runs) return false;
+        for (std::size_t i = 0; i < runs; i++) {
             auto it = settled.find(order[i]);
             if (it == settled.end() || !it->second) return false;
         }
@@ -440,6 +444,17 @@ struct Bench {
         return s;
     }
 
+    // Reads every listed aged log to its end and sends any new fault.
+    void poll_faults()
+    {
+        Fault f;
+        if (logs.poll(f)) {
+            fault = f;
+            have_fault = true;
+            broadcast("fault", fault_payload());
+        }
+    }
+
     void sample_twin(Twin &t, std::uint64_t now)
     {
         std::string text = read_file(t.starts);
@@ -460,14 +475,21 @@ struct Bench {
         // line. Hold its STOPPED (up to kHoldNs) until that log settles, so the
         // fault always goes out first: for an exit, the newest log; for a
         // restart (a new pid), every log but the new run's.
-        bool ended = t.known && t.alive && (pid != t.pid || !alive);
-        if (std::strcmp(t.name, "aged") == 0 && ended &&
-            !logs.settled_except_newest(pid != t.pid ? 1 : 0)) {
-            if (t.hold_since == 0) t.hold_since = now;
-            if (now - t.hold_since < kHoldNs) return;
+        // A new start line is a new start even if the pid number was reused.
+        bool replaced = t.known && (pid != t.pid || restarts != t.restarts);
+        bool ended = t.known && t.alive && (replaced || !alive);
+        if (std::strcmp(t.name, "aged") == 0 && ended) {
+            // Read every listed log to its end first, then wait until the logs
+            // of every run that has ended are listed and settled: for an exit,
+            // runs 1 to restarts + 1; for a replacement, runs 1 to restarts.
+            poll_faults();
+            if (!logs.settled_first(replaced ? restarts : restarts + 1)) {
+                if (t.hold_since == 0) t.hold_since = now;
+                if (now - t.hold_since < kHoldNs) return;
+            }
         }
         t.hold_since = 0;
-        if (t.known && pid != t.pid) {
+        if (replaced) {
             if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
             t.alive = false;
             t.last_seq = UINT64_MAX;
@@ -511,12 +533,7 @@ struct Bench {
     {
         // The log first: a fault and the aged copy's exit seen in the same look
         // go out in the order they happened, fault then STOPPED.
-        Fault f;
-        if (logs.poll(f)) {
-            fault = f;
-            have_fault = true;
-            broadcast("fault", fault_payload());
-        }
+        poll_faults();
         for (Twin &t : twins) sample_twin(t, now);
         // The watchdog is UP while its beat file keeps changing and its pid lives.
         std::string beat = read_file(opt.bench + "/lnwatch.beat");

@@ -368,6 +368,30 @@ class OrderTest(BridgeTestCase):
         self.assertLess(order.index("fault"), order.index("STOPPED 0"), order)
         self.assertLess(order.index("fault"), order.index("ALIVE 1"), order)
 
+    def test_a_restart_before_its_new_log_is_listed_still_waits_for_the_fault(self):
+        # The replacement start is visible while only the first run's log is
+        # listed, and that log has no fail line yet.
+        first = self.sleeper()
+        log1 = self.bench / "bench-aged-1-X.jsonl"
+        log1.write_text('{"type":"header"}\n')
+        (self.bench / "aged.logs").write_text(f"{log1}\n")
+        (self.bench / "aged.starts").write_text(f"{first.pid}\n")
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.4)
+        first.kill()
+        first.wait()
+        second = self.sleeper()
+        (self.bench / "aged.starts").write_text(f"{first.pid}\n{second.pid}\n")
+        time.sleep(0.5)
+        with log1.open("a") as f:
+            f.write('{"detail":{"reason":"table"},"kind":"fail","member":0,"seq":1,"tid":0,"type":"event",'
+                    '"vns":14745600000000000}\n{"type":"result"}\n')
+        order = [e if e != "twin" else f'{d["state"]} {d["restarts"]}' for e, d in self.read_for(s, 1.5)
+                 if e == "fault" or (e == "twin" and d["twin"] == "aged")]
+        self.assertIn("fault", order)
+        self.assertLess(order.index("fault"), order.index("STOPPED 0"), order)
+
     def test_stopped_is_not_held_for_ever(self):
         # With no log at all the aged copy's exit is reported anyway.
         proc = self.sleeper()
