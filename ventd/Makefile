@@ -14,8 +14,8 @@ all: $(OUT)/ventd $(PLANTED)
 $(OUT) $(OUT)/planted:
 	mkdir -p $@
 
-$(OUT)/ventd: ventd.c | $(OUT)
-	$(CC) $(CFLAGS) -pie -o $@ ventd.c
+$(OUT)/ventd: ventd.c ../engine/include/ln_breath.h | $(OUT)
+	$(CC) $(CFLAGS) -pie -o $@ ventd.c -lm
 
 $(OUT)/planted/%: planted/%.c | $(OUT)/planted
 	$(CC) $(CFLAGS) -pie -o $@ $<

@@ -18,16 +18,29 @@
  *
  * Events go to standard output, one per line: `kind {json}`. Under warp-run
  * --events that is /dev/warp, and warpd stamps each line with virtual time.
- * Exit status: 0 horizon reached, 3 failure detected, 1 clock error, 2 usage.
+ *
+ *   --breath-shm NAME  (off by default; counted runs never pass it) after every
+ *                   wake, write the sample count, ventd's own elapsed clock in
+ *                   ms and its breath waveform into a shared-memory page
+ *                   (engine/include/ln_breath.h). Memory writes only: no system
+ *                   call per sample and no log line. lnbridge reads the page.
+ *
+ * Exit status: 0 horizon reached, 3 failure detected, 1 clock or shared-memory
+ * error, 2 usage.
  */
 #include <errno.h>
+#include <fcntl.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "../engine/include/ln_breath.h"
 
 #define NS_PER_S 1000000000ULL
 #define TICK_NS 10000000ULL /* 10 ms */
@@ -76,8 +89,42 @@ static long long wrapped_tick(uint64_t ticks)
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: ventd --defect table|wrap|none [--period-ms N] [--days N]\n");
+    fprintf(stderr, "usage: ventd --defect table|wrap|none [--period-ms N] [--days N] [--breath-shm NAME]\n");
     exit(2);
+}
+
+static struct ln_breath_page *breath_open(const char *name)
+{
+    int fd = shm_open(name, O_RDWR | O_CREAT, 0644);
+    if (fd < 0 || ftruncate(fd, sizeof(struct ln_breath_page)) != 0) _exit(1);
+    struct ln_breath_page *p = mmap(NULL, sizeof *p, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (p == MAP_FAILED) _exit(1);
+    __atomic_store_n(&p->gen, 1, __ATOMIC_RELAXED);
+    p->magic = LN_BREATH_MAGIC;
+    p->version = LN_BREATH_VERSION;
+    p->pid = (uint32_t)getpid();
+    p->seq = 0;
+    p->app_ms = 0;
+    p->value_ppm = 0;
+    __atomic_store_n(&p->gen, 2, __ATOMIC_RELEASE);
+    return p;
+}
+
+/* One sample: a sequence-locked write of the breath waveform at the program's
+ * own elapsed time. The waveform is 0.5 - 0.5 cos(2 pi t / cycle). */
+static void breath_write(struct ln_breath_page *p, uint64_t seq, uint64_t elapsed_ns)
+{
+    uint64_t ms = elapsed_ns / 1000000ULL;
+    double phase = (double)(ms % LN_BREATH_CYCLE_MS) / (double)LN_BREATH_CYCLE_MS;
+    uint32_t ppm = (uint32_t)lround(1e6 * (0.5 - 0.5 * cos(6.283185307179586 * phase)));
+    uint64_t gen = __atomic_load_n(&p->gen, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->gen, gen + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&p->seq, seq, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->app_ms, ms, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->value_ppm, ppm, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->gen, gen + 2, __ATOMIC_RELEASE);
 }
 
 int main(int argc, char **argv)
@@ -85,6 +132,7 @@ int main(int argc, char **argv)
     enum defect defect = NONE;
     int have_defect = 0;
     uint64_t period_ms = 10, horizon_days = 3652;
+    const char *breath_name = NULL;
     for (int i = 1; i < argc; i++) {
         if (i + 1 < argc && strcmp(argv[i], "--defect") == 0) {
             const char *d = argv[++i];
@@ -97,6 +145,9 @@ int main(int argc, char **argv)
             period_ms = strtoull(argv[++i], NULL, 10);
         } else if (i + 1 < argc && strcmp(argv[i], "--days") == 0) {
             horizon_days = strtoull(argv[++i], NULL, 10);
+        } else if (i + 1 < argc && strcmp(argv[i], "--breath-shm") == 0) {
+            breath_name = argv[++i];
+            if (breath_name[0] != '/') usage();
         } else {
             usage();
         }
@@ -107,7 +158,9 @@ int main(int argc, char **argv)
     unsigned used = 0;           /* alarm table slots in use */
     unsigned long long next_id = 1;
     uint64_t hours_done = 0, days_done = 0;
+    struct ln_breath_page *breath = breath_name ? breath_open(breath_name) : NULL;
     const uint64_t start = mono_ns();
+    if (breath) breath_write(breath, 0, 0);
 
     if (defect == TABLE) emit("table_used", "{\"used\":0,\"capacity\":%d}", TABLE_SLOTS);
     if (defect == WRAP) emit("read", "{\"tick\":%lld}", 0LL);
@@ -116,6 +169,7 @@ int main(int argc, char **argv)
         sleep_until(start + k * period);
         uint64_t elapsed = mono_ns() - start;
         uint64_t ticks = elapsed / TICK_NS;
+        if (breath) breath_write(breath, k, elapsed);
 
         if (defect == WRAP && wrapped_tick(ticks) < 0) {
             emit("read", "{\"tick\":%lld}", wrapped_tick(ticks));
