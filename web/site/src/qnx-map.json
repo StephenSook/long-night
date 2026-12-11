@@ -1,17 +1,17 @@
 [
   {
     "name": "Message passing: a timed wait becomes a message (devctl(DCMD_WARP_PARK) on /dev/warp, a send that parks at the server; MsgReply in deadline order)",
-    "sentence": "Months pass for the program under test, and its events happen in the same order on every run",
+    "sentence": "Months of virtual time pass for the program under test. The code defers a supported sleep with _RESMGR_NOREPLY and replies with MsgReply when its queued deadline is due. The five counted runs of each ventd case produced the same normalized event hash within that case",
     "status": "WIRED"
   },
   {
     "name": "Event delivery for timers (MsgRegisterEvent, MsgDeliverEvent)",
-    "sentence": "The program's timers fire on the virtual clock",
+    "sentence": "warpd delivers registered timer events on the supported virtual clocks. SIGEV_THREAD timers are refused (ENOTSUP)",
     "status": "WIRED"
   },
   {
     "name": "Clock reads from a read-only clock page",
-    "sentence": "The program reads the virtual date. Trying to set the clock with ClockTime() is refused with EPERM",
+    "sentence": "Clock reads on CLOCK_REALTIME, CLOCK_MONOTONIC and CLOCK_SOFTTIME use the shared virtual clock page; CPU-time clocks go to libc. Setting a supported virtual clock with ClockTime() returns EPERM",
     "status": "WIRED"
   },
   {
@@ -21,32 +21,32 @@
   },
   {
     "name": "Channel flags: fixed priority, disconnect, unblock",
-    "sentence": "If the clock server stops, the program under test prints WARP LOST and the run is marked VOID. It never falls back to real time. Fixed priority is deliberate: warpd runs at 30 and its clients are the aged group at 10, so priority inheritance could only lower warpd to 10 while it serves them; with the flag the clock authority stays at 30. The watchdog runs at 50, above both, and never sends to warpd; the bridge reads warpd's log file, not /dev/warp. Any other process that opens /dev/warp is served at 30. In counted runs warpd refuses a hello from anyone but the admitted pid (--admit-only); the bench starts warpd without it, so there a second process could join, and the bench is never counted",
+    "sentence": "A supported operation that finds the clock server gone prints WARP LOST and exits, and the run is VOID. Fixed priority is deliberate: warpd runs at 30 and its clients are the aged group at 10, so priority inheritance could only lower warpd to 10 while it serves them; with the flag the clock authority stays at 30. The watchdog runs at 50, above both, and never sends to warpd; the bridge reads warpd's log file, not /dev/warp. Any other process that opens /dev/warp is served at 30. In counted runs warpd refuses a hello from anyone but the admitted pid (--admit-only); the bench starts warpd without it, so there a second process could join, and the bench is never counted",
     "status": "WIRED"
   },
   {
     "name": "Thread state from the kernel (devctl with DCMD_PROC_TIDSTATUS)",
-    "sentence": "Time only jumps when every thread of the program is waiting",
+    "sentence": "In counted runs, warpd moves the clock to the next virtual deadline only after the kernel reports that the program's single thread is in a wait warpd accepts. Runs with several processes are development trials",
     "status": "WIRED"
   },
   {
     "name": "Real-time priorities and CPU runmask",
-    "sentence": "The watchdog (50 FIFO, CPU 0), the real-time copy (45 FIFO, CPU 1) and the bridge (35 FIFO, CPU 2) each keep a CPU; warpd (30) and the aged copy (10) share CPU 3. On this guest on -R and SLM refused the masks 0x3 and 0x7 and accepted one CPU or all four (QNX 8 accepts a mask that matches a configured CPU cluster), so each real-time program has one CPU. The priorities and runmasks match pidin, and the bench checks them",
+    "sentence": "The watchdog (50 FIFO, runmask CPU 0), the real-time copy (45 FIFO, CPU 1) and the bridge (35 FIFO, CPU 2) each have a one-CPU runmask; warpd (30) and the aged copy (10) have CPU 3. On this guest on -R and SLM refused the masks 0x3 and 0x7 and accepted one CPU or all four (QNX 8 accepts a mask that matches a configured CPU cluster), so each real-time program has one CPU. The bench checks the priority and CPU affinity of each process with pidin",
     "status": "WIRED"
   },
   {
     "name": "Watchdog with a private pulse timer",
-    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing for three of its periods (at least 1 s, so 1 s at the default 100 ms) or its process dies, UP otherwise. A beat more than one period late counts as a miss; the count stays on the guest",
+    "sentence": "The bridge reports WATCHDOG UP after it sees a fresh heartbeat from a live watchdog process, and DOWN if the heartbeat file stops changing for three of its periods (at least 1 s, so 1 s at the default 100 ms) or the process dies. The watchdog counts timer overruns and late beats on the guest",
     "status": "WIRED"
   },
   {
     "name": "Separate processes: two copies of the same program",
-    "sentence": "Two breath lines from one file: both copies report the same exe_sha256 (the first 12 hex digits of the file's SHA-256). The aged one stops on its failure day; the real-time one keeps going",
+    "sentence": "Two breath lines from one file: both copies report the same exe_sha256 (the first 12 hex digits of the file's SHA-256). In the recorded bench the aged one stopped on its failure day and the real-time one kept going",
     "status": "WIRED"
   },
   {
     "name": "SLM restart of one component",
-    "sentence": "Only the aged copy restarts: its warpd run ends, SLM restarts warpd-aged, and the aged copy comes back through its dependency with restarts = 1 and a new warpd run header. The real-time copy never restarts, and both run the same file",
+    "sentence": "In the recorded bench, SLM restarted warpd-aged and its dependent aged ventd after the planted fault: the warpd run ended, its wrapper exited 1, and the aged copy came back through its dependency with restarts = 1 and a new warpd run header. The real-time ventd kept its PID and reported zero restarts. Both run the same file",
     "status": "WIRED"
   },
   {
@@ -56,7 +56,7 @@
   },
   {
     "name": "Ability drop (procmgr_ability) for the aged group",
-    "sentence": "Nothing from outside can reach into the aged copy; a refused action is logged as EPERM",
+    "sentence": "Planned. Restrict selected abilities of the aged process and test each denied operation",
     "status": "PLANNED"
   },
   {
@@ -66,12 +66,12 @@
   },
   {
     "name": "slog2 logging",
-    "sentence": "Log lines keep real timestamps beside the virtual date, readable with slog2info",
+    "sentence": "Planned. Send Long Night events to slog2. Public evidence would carry virtual event times",
     "status": "PLANNED"
   },
   {
     "name": "io-sock: event stream to the panel",
-    "sentence": "The stream the panel draws, per docs/PANEL-PROTOCOL.md v1: hello, twin, breath, fault, date (busybox date), watchdog and heartbeat frames on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac",
+    "sentence": "The stream the local development panel draws, per docs/PANEL-PROTOCOL.md v1: the twins' state, the planted fault and the restart, on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac",
     "status": "WIRED"
   }
 ]
