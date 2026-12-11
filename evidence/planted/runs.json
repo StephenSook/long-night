@@ -893,6 +893,199 @@
    "rc": 0,
    "run_id": "planted-admit-descendant-20261211T022324Z",
    "test": "spawn"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_short_thread": "a111ad7bdb6430ac9df8be911d6c83f84e952778656ece2025aa283131c941be",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "977232276fa5a63accd099cf4ad2de26eae87ffb6f2a26c3687b5f6acae710f7"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for a request from a second thread",
+     "pass": false
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": false
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "red-no-request-thread-check",
+   "log": "evidence/planted/planted-short-thread-20261211T022624Z.jsonl",
+   "rc": 1,
+   "run_id": "planted-short-thread-20261211T022624Z",
+   "test": "shortthread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_short_thread": "a111ad7bdb6430ac9df8be911d6c83f84e952778656ece2025aa283131c941be",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for a request from a second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "green-request-thread-check",
+   "log": "evidence/planted/planted-short-thread-20261211T022644Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-short-thread-20261211T022644Z",
+   "test": "shortthread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_thread": "42d41a8087b30067c7f95cdef639cff8fb09e61bdb7a2bd3b6ded3a9fc0f1cee",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "green-request-thread-check",
+   "log": "evidence/planted/planted-second-thread-20261211T022706Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-second-thread-20261211T022706Z",
+   "test": "thread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_signal": "87d2228cb61f928720a828b7b78490f5a3514611e9f49fd62e7c37224c121a4b",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the day-long sleep returned EINTR",
+     "pass": true
+    },
+    {
+     "name": "the handler ran one virtual hour in",
+     "pass": true
+    },
+    {
+     "name": "the sleep woke one virtual hour in, with 23 hours left",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "green-request-thread-check",
+   "log": "evidence/planted/planted-signal-in-park-20261211T022726Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-signal-in-park-20261211T022726Z",
+   "test": "signal"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_wait": "ec1168d7e29c9acd20ba722cc769d0e90064f657fdf3098310ea75bf499941c2",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the intruder ran",
+     "pass": true
+    },
+    {
+     "name": "the admitted member logged both steps",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "green-request-thread-check",
+   "log": "evidence/planted/planted-admit-intruder-20261211T022750Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-intruder-20261211T022750Z",
+   "test": "admit"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_deadtimer": "bc4371c824a65dc6274c552a54d4ac1a4a3f43eaf77c1792406cfa4ce10dbba8",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "b3f71303b59839e71278dcc1191622ed26cf2410aed1e57830d41fc49f168713"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the signal reached the process and ended the sleep with EINTR",
+     "pass": true
+    },
+    {
+     "name": "at virtual hour 1",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "9e544b5a9240fc601f1497fa1e81bda882683fd9",
+   "label": "green-request-thread-check",
+   "log": "evidence/planted/planted-dead-timer-thread-20261211T022812Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-dead-timer-thread-20261211T022812Z",
+   "test": "deadtimer-delivery"
   }
  ]
 }
