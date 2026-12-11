@@ -24,6 +24,9 @@
 // - Lines written to /dev/warp by a member become events in an append-only
 //   longnight-evidence/1 log, stamped with the virtual instant of the write.
 // - `cat /dev/warp` prints the current virtual time.
+// - With --next-build FILE, `warpctl swap-fixed` (root, from outside the group)
+//   records which ventd build the aged copy's next start runs. Nothing reaches
+//   the running member; see on_swap().
 //
 // Development and test tool, prototype, not for real-world use.
 
@@ -75,6 +78,7 @@ struct Options {
     const char *path = WARP_PATH;
     const char *log_path = nullptr;
     const char *header_path = nullptr;
+    const char *next_build_path = nullptr; // with --next-build: where a swap request is recorded
     bool exit_when_empty = false;
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
     bool allow_threads = false; // true only for development runs; see second_thread()
@@ -882,13 +886,52 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
     return devctl_reply(ctp, msg, out);
 }
 
+// warpctl swap-fixed (the bench's F key): which ventd build the aged copy's
+// next start runs. The request comes from outside the aged group and never
+// reaches the running member: warpd records the choice in its --next-build
+// file and the bench's start script reads that file when it launches the next
+// run, whose one process warpd admits with --admit-only. A member of the
+// group may not choose its own build, and only root may ask. The request is
+// not an event in the run's log, so the run's event hash stays the hash of
+// the program's own events.
+int on_swap(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
+{
+    if (member_of(ctp->info.pid)) return EPERM;
+    struct _client_info *ci = nullptr;
+    if (iofunc_client_info_ext(ctp, 0, &ci, 0) != EOK || ci == nullptr) return EPERM;
+    bool root = ci->cred.euid == 0;
+    iofunc_client_info_ext_free(&ci);
+    if (!root) return EPERM;
+    if (opt.next_build_path == nullptr) return ENOTSUP;
+    in.swap.build[sizeof in.swap.build - 1] = '\0';
+    std::string build = in.swap.build;
+    if (build != "fixed" && build != "faulty") return EINVAL;
+    std::string tmp = std::string(opt.next_build_path) + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        f << build << "\n";
+        if (!f.flush()) return EIO;
+    }
+    if (std::rename(tmp.c_str(), opt.next_build_path) != 0) return errno;
+    std::uint64_t e = elapsed();
+    std::fprintf(stderr, "warpd: swap: the aged copy's next start runs the %s build (requested at virtual day %" PRIu64
+                         ".%06" PRIu64 ")\n",
+                 build.c_str(), e / kDay, (e % kDay) / (kDay / 1'000'000));
+    union warp_msg out;
+    std::memset(&out, 0, sizeof out);
+    std::memcpy(out.swap.build, build.c_str(), build.size());
+    out.swap.now_ns = e;
+    return devctl_reply(ctp, msg, out);
+}
+
 int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
 {
     int status = iofunc_devctl_default(ctp, msg, ocb);
     if (status != _RESMGR_DEFAULT) return status;
     int dcmd = msg->i.dcmd;
     if (dcmd != DCMD_WARP_HELLO && dcmd != DCMD_WARP_PARK && dcmd != DCMD_WARP_TIMER_NEW &&
-        dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL)
+        dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL &&
+        dcmd != DCMD_WARP_SWAP)
         return ENOTTY;
     if (msg->i.nbytes < sizeof(union warp_msg)) return EINVAL;
     union warp_msg in;
@@ -896,6 +939,7 @@ int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
     switch (dcmd) {
     case DCMD_WARP_HELLO: return on_hello(ctp, msg, ocb, in);
     case DCMD_WARP_PARK: return on_park(ctp, msg, in);
+    case DCMD_WARP_SWAP: return on_swap(ctp, msg, in);
     default: return on_timer(ctp, msg, dcmd, in);
     }
 }
@@ -944,7 +988,7 @@ void on_signal(int) { stop_requested = 1; }
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
-                 "             [--allow-threads] [--admit-only PID] [--selftest-fault]\n");
+                 "             [--allow-threads] [--admit-only PID] [--next-build FILE] [--selftest-fault]\n");
     std::exit(2);
 }
 
@@ -971,6 +1015,7 @@ void parse(int argc, char **argv)
         if (a == "--path") opt.path = next();
         else if (a == "--log") opt.log_path = next();
         else if (a == "--header") opt.header_path = next();
+        else if (a == "--next-build") opt.next_build_path = next();
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;

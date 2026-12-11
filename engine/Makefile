@@ -9,10 +9,13 @@ CXX      := q++ -Vgcc_ntox86_64_cxx
 CFLAGS   := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 
-all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/lnwatch $(OUT)/lnbridge
+all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/warpctl $(OUT)/lnwatch $(OUT)/lnbridge
 
 $(OUT):
 	mkdir -p $(OUT)
+
+$(OUT)/warpctl: warpctl/warpctl.c include/warp_proto.h | $(OUT)
+	$(CC) $(CFLAGS) -pie -o $@ warpctl/warpctl.c
 
 $(OUT)/warpd: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto.h | $(OUT)
 	$(CXX) $(CXXFLAGS) -pie -o $@ warpd/main.cpp
