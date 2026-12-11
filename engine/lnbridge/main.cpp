@@ -8,7 +8,7 @@
 //   <bench>/rt.starts, <bench>/aged.starts  one pid per line, appended by the
 //       twins' start scripts; the last line is the current process, the line
 //       count less one is the restart count since the bench folder was made
-//       (bench.py makes it fresh; /tmp also clears at every boot)
+//       (bench.py makes it fresh; /tmp on this guest image survives a reboot)
 //   /proc/<pid>/exefile, then that file      the twin's executable, hashed
 //   /ln-breath-rt, /ln-breath-aged            ventd's breath pages (shm, read
 //       only; engine/include/ln_breath.h)
