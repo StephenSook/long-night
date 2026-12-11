@@ -1,0 +1,11 @@
+check: ventd-head
+what: ventd at this commit
+built from commit: d77ab69da1b076c5a70d400cdbd525818c59ad87
+file: build-qnx/surface/d77ab69da1b0/ventd/ventd sha256 874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff
+command: python3 -I tools/surface_check.py build-qnx/surface/d77ab69da1b0/ventd/ventd
+expected: every file PASS, exit 0
+exit: 0
+--- output ---
+build-qnx/surface/d77ab69da1b0/ventd/ventd: PASS
+--- end ---
+verdict: as expected

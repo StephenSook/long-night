@@ -1,0 +1,12 @@
+check: planted-nanosleep
+what: planted fixture ventd/planted/nanosleep.c (must be rejected)
+built from commit: d77ab69da1b076c5a70d400cdbd525818c59ad87
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep sha256 895916f4a80d1234fef78bb06908f80e97dd8e5e530072bacc15da9910a26905
+command: python3 -I tools/surface_check.py build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep
+expected: every file FAIL, exit 1
+exit: 1
+--- output ---
+build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep: FAIL
+  time API outside the covered surface: nanosleep
+--- end ---
+verdict: as expected

@@ -1,0 +1,12 @@
+check: ventd-counted
+what: ventd as run in evidence/counted-3 (rebuilt; hash matches the receipts)
+built from commit: 3b3932f529e4ec974fbae6ed2c2e71aa16c5a495
+file: build-qnx/surface/3b3932f529e4/ventd/ventd sha256 ea20409482d0fd9c3a6105a395ff56145f704fd34acef297a10f6f3a8dbfe32c
+counted receipts (evidence/counted-3/runs.json) record ventd sha256 ea20409482d0fd9c3a6105a395ff56145f704fd34acef297a10f6f3a8dbfe32c: match
+command: python3 -I tools/surface_check.py build-qnx/surface/3b3932f529e4/ventd/ventd
+expected: every file PASS, exit 0
+exit: 0
+--- output ---
+build-qnx/surface/3b3932f529e4/ventd/ventd: PASS
+--- end ---
+verdict: as expected

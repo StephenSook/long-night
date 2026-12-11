@@ -1,0 +1,19 @@
+check: planted-all-expect-fail
+what: the three planted fixtures with --expect-fail
+built from commit: d77ab69da1b076c5a70d400cdbd525818c59ad87
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles sha256 0d08c1b4ad4b1da3152273b2af1476efcd7ffd09d7f282ec174836d8bfa79c35
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep sha256 895916f4a80d1234fef78bb06908f80e97dd8e5e530072bacc15da9910a26905
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/thread sha256 308f68d312442ce7be0b98deb2a1d9ec65d108ce7386fd7cd97ff8cd848fcc00
+command: python3 -I tools/surface_check.py build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep build-qnx/surface/d77ab69da1b0/ventd/planted/thread --expect-fail
+expected: every file FAIL, exit 0
+exit: 0
+--- output ---
+build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles: FAIL
+  inline cycle-counter read (0f 31) in an executable segment
+build-qnx/surface/d77ab69da1b0/ventd/planted/nanosleep: FAIL
+  time API outside the covered surface: nanosleep
+build-qnx/surface/d77ab69da1b0/ventd/planted/thread: FAIL
+  thread API: pthread_create
+  thread API: pthread_join
+--- end ---
+verdict: as expected
