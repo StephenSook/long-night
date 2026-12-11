@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine.run_counted import git, guest  # noqa: E402
 from tools.elfsyms import read_symbols  # noqa: E402
+from tools.verify_evidence import coverage_arm  # noqa: E402
 
 WRAPPERS = ["clock_gettime", "time", "gettimeofday", "ClockTime", "ClockTime_r", "clock_nanosleep", "nanosleep",
             "sleep", "usleep", "timer_create", "timer_settime", "timer_gettime", "timer_getoverrun", "timer_delete"]
@@ -72,22 +73,25 @@ def imports(path: Path, name: str) -> bool:
 
 
 def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha: str) -> tuple[Path, bool]:
+    """Run one arm on the guest and judge it with tools/verify_evidence.coverage_arm.
+
+    The checker that later reads the transcript is the one that decides here,
+    so the harness cannot accept a transcript the checker would refuse (a
+    failed guest command, a missing or repeated status line).
+    """
     cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}"
     res = guest("run", "--timeout", "120", "--", cmd, timeout=120)
-    m = re.search(r"wraptest exit (\d+)", res.stdout)
-    code = int(m.group(1)) if m else None
-    passed = code == 0 and f"PASS {wrapper}" in res.stdout
-    failed = code == 1 and f"FAIL {wrapper}" in res.stdout
-    ok = passed if kind == "green" else failed
-    out = COV / f"{wrapper}-{kind}.txt"
-    out.write_text(
+    body = (
         f"wrapper: {wrapper}\nrun: {kind} ({'expects PASS' if kind == 'green' else 'expects FAIL'})\n"
         f"code_sha: {code_sha}\nlibrary: {lib_local.relative_to(ROOT / 'build-qnx').as_posix()} "
         f"sha256 {sha(lib_local)}\nwarpd sha256 {sha(ROOT / 'build-qnx' / 'engine' / 'warpd')}\n"
         f"wraptest sha256 {sha(ROOT / 'build-qnx' / 'tests' / 'wraptest')}\n"
         f"guest command: {cmd}\nguest exit: {res.returncode}\n"
-        f"--- guest output ---\n{res.stdout.strip()}\n--- end ---\nverdict: {'as expected' if ok else 'NOT as expected'}\n")
-    return out, ok
+        f"--- guest output ---\n{res.stdout.strip()}\n--- end ---\n")
+    problem, _ = coverage_arm(body + "verdict: as expected\n", wrapper, kind)
+    out = COV / f"{wrapper}-{kind}.txt"
+    out.write_text(body + ("verdict: as expected\n" if problem is None else f"verdict: NOT as expected ({problem})\n"))
+    return out, problem is None
 
 
 def main(argv: list[str]) -> int:
