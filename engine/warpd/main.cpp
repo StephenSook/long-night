@@ -1327,6 +1327,13 @@ void parse(int argc, char **argv)
                 usage();
             }
     real_clock_ties_flag = opt.real_clock_ties;
+    // Without --hold a group of several members is quiet only when every
+    // thread is parked on warpd, so a deadlock between members would never be
+    // seen as a stall.
+    if (opt.closed_group && !opt.hold) {
+        std::fprintf(stderr, "warpd: --closed-group needs --hold\n");
+        usage();
+    }
 }
 
 std::string read_header(const char *path)
