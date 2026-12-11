@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_DIRS = {"src", "libwarp", "tests"}
+# Every folder of C or C++ that runs on the guest. tools/ is left out: it
+# holds the patterns themselves, and its Python never runs on the guest.
+SOURCE_DIRS = {"src", "libwarp", "tests", "engine", "ventd", "probes"}
 EVIDENCE_DIRS = {"docs", "evidence"}
 BANNED = {
     "APS": re.compile(r"\bSchedCtl\s*\(\s*SCHED_APS\w*\b"),

@@ -94,6 +94,14 @@ class GuardsTest(unittest.TestCase):
         self.write("Makefile", "CXXFLAGS += -std=gnu" + "++20\n")
         self.assertEqual(len(scan(self.root)), 12)
 
+    def test_guest_source_folders_are_scanned(self):
+        for folder in ("engine/warpd", "ventd", "probes", "libwarp", "tests/guest"):
+            self.write(f"{folder}/fixture.c", "Interrupt" + "Attach(1);")
+        self.write("tools/fixture.py", "Interrupt" + "Attach(1)")
+        found = scan(self.root)
+        self.assertEqual(len(found), 5, found)
+        self.assertFalse(any(f.startswith("tools/") for f in found))
+
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
         self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")
