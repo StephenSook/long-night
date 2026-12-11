@@ -49,3 +49,7 @@ jobs:
         run: npm run test
       - name: Build
         run: npm run build
+      - name: Install test browsers
+        run: npx playwright install --with-deps chromium webkit
+      - name: Browser tests (axe, Chromium and WebKit, 1440 and 390 px, reduced motion)
+        run: npm run e2e
