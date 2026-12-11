@@ -52,6 +52,9 @@
 #ifdef __QNXNTO__
 #include <sys/neutrino.h>
 #endif
+#ifdef __APPLE__
+#include <libproc.h>
+#endif
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -160,8 +163,12 @@ bool pid_alive(int pid)
 std::string exe_path(int pid)
 {
     std::string base = "/proc/" + std::to_string(pid);
-#ifdef __QNXNTO__
+#if defined(__QNXNTO__)
     std::string path = read_file(base + "/exefile");
+#elif defined(__APPLE__)
+    char link[PROC_PIDPATHINFO_MAXSIZE];
+    int n = proc_pidpath(pid, link, sizeof link);
+    std::string path = n > 0 ? std::string(link, static_cast<std::size_t>(n)) : std::string();
 #else
     char link[4096];
     ssize_t n = readlink((base + "/exe").c_str(), link, sizeof link - 1);
@@ -504,7 +511,8 @@ struct Bench {
         if (alive) {
             std::string path = exe_path(pid);
             std::string base = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
-            if (!path.empty() && base != opt.twin_exe) return;
+            // An unknown path is not the program: nothing is reported for it.
+            if (path.empty() || base != opt.twin_exe) return;
             if (path != t.exe_path) {
                 t.exe_path = path;
                 t.exe = exe_prefix(path);
@@ -880,6 +888,13 @@ int main(int argc, char **argv)
                 c.out.clear();
             }
             if ((fds[i].revents & POLLIN) && !c.closing) {
+                // The deadline is checked again at every read, so a request
+                // that completes after it never gets an answer.
+                if (!c.streaming && now_ns() - c.accepted_ns > deadline_ns) {
+                    c.closing = true;
+                    c.out.clear();
+                    continue;
+                }
                 char buf[4096];
                 ssize_t n = read(c.fd, buf, sizeof buf);
                 if (n <= 0) {
