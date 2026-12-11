@@ -95,9 +95,9 @@ export function twinsView(): View & { setBench(bench: Bench): void; unavailable(
       agedChip.textContent = frame.fallen ? '× STOPPED' : '● ALIVE'
       agedChip.dataset.state = frame.fallen ? 'STOPPED' : 'ALIVE'
       stamp.classList.toggle('show', frame.fallen)
-      if (frame.fallen && !wasFallen) {
-        status.textContent += ' The aged copy stopped. In the recorded bench, SLM restarted it and the real-time copy kept going.'
-      }
+      const told = ' The aged copy stopped. In the recorded bench, SLM restarted it and the real-time copy kept going.'
+      // Said once per arrival at the failure day, after the clock's own line.
+      if (frame.fallen && !wasFallen && !status.textContent?.endsWith(told)) status.textContent += told
       wasFallen = frame.fallen
     },
   }
