@@ -7,6 +7,7 @@
  *        mp_group threads both <tag> <rounds>          one process, two threads
  *        mp_group refuse lead|follow <tag> <rounds>    two processes, one escapes
  *        mp_group stall a|b <tag>                      two processes that deadlock
+ *        mp_group msg server|client <tag> <rounds>     two processes, QNX messages
  *
  * ties and threads: in each round k (S = one virtual second)
  *   lead    sleeps until base + k*S, logs `tick`, posts the shared semaphore,
@@ -29,6 +30,13 @@
  * would post. Nothing is due and nothing can run: warpd --closed-group must
  * report a stall at virtual second 2.
  *
+ * msg: QNX message passing inside the group. In round k (t = (k-1) * 1.5 S)
+ * the client logs `send` and MsgSends k to the server's channel; the server
+ * logs `got`, sleeps until t + S/2 while the client waits for its reply,
+ * logs `reply` and replies 10k; the client checks the value, logs `back` and
+ * sleeps until t + 1.5 S. The client is REPLY-blocked on another member while
+ * the server sleeps, which warpd --hold counts as quiet.
+ *
  * Exit status: 0, or 2 for usage, 3 for shared memory, 4 for the partner never
  * starting, 5 for a failed wait or sleep.
  */
@@ -43,6 +51,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/neutrino.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -52,6 +61,7 @@ struct shared {
     int state; /* 0 new, 1 being set up, 2 ready */
     int mapped;
     sem_t go, sa, sb;
+    int server_pid, server_chid; /* msg: published by the server */
 };
 
 static struct shared *sh;
@@ -72,7 +82,10 @@ static int open_shared(const char *tag, int processes)
         if (sem_init(&sh->go, 1, 0) || sem_init(&sh->sa, 1, 0) || sem_init(&sh->sb, 1, 0)) return 3;
         __atomic_store_n(&sh->state, 2, __ATOMIC_RELEASE);
     }
-    while (__atomic_load_n(&sh->state, __ATOMIC_ACQUIRE) != 2) sched_yield();
+    for (long i = 0; __atomic_load_n(&sh->state, __ATOMIC_ACQUIRE) != 2; i++) {
+        if (i > 200000000L) return 3; /* the other process never finished setting it up */
+        sched_yield();
+    }
     /* The last process to map the object removes its name; the mappings stay. */
     if (__atomic_add_fetch(&sh->mapped, 1, __ATOMIC_ACQ_REL) == processes) shm_unlink(name);
     for (long i = 0; __atomic_load_n(&sh->mapped, __ATOMIC_ACQUIRE) < processes; i++) {
@@ -160,6 +173,43 @@ static void *run_role(void *arg)
     return NULL;
 }
 
+static int msg(const char *who, int rounds)
+{
+    if (strcmp(who, "server") == 0) {
+        int chid = ChannelCreate(0);
+        if (chid == -1) return 5;
+        __atomic_store_n(&sh->server_chid, chid, __ATOMIC_RELEASE);
+        __atomic_store_n(&sh->server_pid, (int)getpid(), __ATOMIC_RELEASE);
+        for (int k = 1; k <= rounds; k++) {
+            int value = 0;
+            int rcvid = MsgReceive(chid, &value, sizeof value, NULL);
+            if (rcvid <= 0 || value != k) return 5;
+            emit("got", k, "server");
+            if (sleep_until(base + (k - 1) * (3 * S / 2) + S / 2) != 0) return 5;
+            emit("reply", k, "server");
+            int answer = 10 * k;
+            if (MsgReply(rcvid, 0, &answer, sizeof answer) == -1) return 5;
+        }
+        return 0;
+    }
+    if (strcmp(who, "client") != 0) return 2;
+    for (long i = 0; __atomic_load_n(&sh->server_pid, __ATOMIC_ACQUIRE) == 0; i++) {
+        if (i > 200000000L) return 4;
+        sched_yield();
+    }
+    int coid = ConnectAttach(0, __atomic_load_n(&sh->server_pid, __ATOMIC_ACQUIRE),
+                             __atomic_load_n(&sh->server_chid, __ATOMIC_ACQUIRE), _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) return 5;
+    for (int k = 1; k <= rounds; k++) {
+        emit("send", k, "client");
+        int answer = 0;
+        if (MsgSend(coid, &k, sizeof k, &answer, sizeof answer) == -1 || answer != 10 * k) return 5;
+        emit("back", k, "client");
+        if (k < rounds && sleep_until(base + k * (3 * S / 2)) != 0) return 5;
+    }
+    return 0;
+}
+
 static int stall(const char *who)
 {
     int a = strcmp(who, "a") == 0;
@@ -185,6 +235,7 @@ int main(int argc, char **argv)
     base = now_ns() / S * S;
     uint64_t seed = (uint64_t)getpid() * 2654435761ULL;
     if (strcmp(mode, "stall") == 0) return stall(who);
+    if (strcmp(mode, "msg") == 0) return msg(who, rounds);
     if (threads) {
         struct role lead = {"lead", 1, rounds, 0, seed, 0}, follow = {"follow", 0, rounds, 0, seed ^ 0x9e3779b9ULL, 0};
         pthread_t t;
