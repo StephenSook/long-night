@@ -56,6 +56,13 @@ PROSE_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
 FIELD_DIRS = {"config", "web"}
 FIELD = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|\b[a-zA-Z_]\w*)\s*[:=]""")
 ESCAPED_FIELD = re.compile(r'\\"([a-zA-Z_]\w*)\\"\s*:')
+# Keys that are not written as `key:` or `key =`: a subscript read or write
+# (payload["speedup"] = 3, j["ratio"]), a computed object key ({["ratio"]: 1}),
+# a setter call (m.set("ratio", 1), setattr(o, "ratio", 1)).
+QUOTED = r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|`[^`\n]*`)"""
+KEY_FORMS = [re.compile(r"\[\s*" + QUOTED + r"\s*\]"),
+             re.compile(r"\.(?:set|setdefault|put|insert)\(\s*" + QUOTED),
+             re.compile(r"(?:setattr|Reflect\.set)\(\s*[^,()]+,\s*" + QUOTED)]
 
 
 def is_build_file(path: Path) -> bool:
@@ -82,6 +89,17 @@ def private_fields(text: str, prose: bool = False):
     for match in ESCAPED_FIELD.finditer(text):
         if match[1] in names:
             yield match[1], match.start()
+    if prose:
+        return
+    for form in KEY_FORMS:
+        for match in form.finditer(text):
+            key = match[1]
+            try:
+                key = json.loads(key) if key.startswith('"') else key[1:-1]
+            except ValueError:
+                continue
+            if key in names:
+                yield key, match.start()
 
 
 def scan(root: Path) -> list[str]:

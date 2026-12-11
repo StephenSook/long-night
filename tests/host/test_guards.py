@@ -151,6 +151,23 @@ class GuardsTest(unittest.TestCase):
         self.assertTrue(any(f.startswith("web/panel/fixture.js:1") for f in found))
         self.assertTrue(any(f.startswith("config/fixture.json:1") for f in found))
 
+    def test_clock_comparison_keys_in_subscripts_and_setters_are_refused(self):
+        sp = "speed" + "up"
+        forms = {
+            "tests/guest/sub.py": f'payload["{sp}"] = 3\n',
+            "web/panel/sub.js": "frame['rat" + "io'] = 1\n",
+            "web/panel/computed.js": "const f = {[`x_fast" + "er`]: 2}\n",
+            "web/panel/map.js": f'm.set("{sp}", 4)\n',
+            "tests/guest/attr.py": f'setattr(o, "{sp}", 1)\n',
+            "engine/lnbridge/sub.cpp": 'j["days_per_min' + 'ute"] = x;\n',
+            "web/panel/read.ts": f'const v = frame["{sp}"]\n',
+        }
+        for path, text in forms.items():
+            self.write(path, text)
+        self.write("web/panel/fine.js", 'frame["value"] = 1; if (k == "ratio") {}\n')
+        found = scan(self.root)
+        self.assertEqual(sorted(f.split(":")[0] for f in found), sorted(forms), found)
+
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
         self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")
