@@ -11,6 +11,7 @@ shift 4
 B=/tmp/ln
 if [ -e /dev/warp ]; then echo "run1: /dev/warp already exists; another warpd is running"; exit 90; fi
 ( i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
   exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd --defect "$D" --period-ms "$P" "$@" ) &
 VP=$!
 sudo -n $B/warpd --runmask 8 --admit-from $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
