@@ -247,6 +247,21 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("ventd_argv is not checked", result.stdout)
 
+    def test_ventd_with_the_breath_page_logs_what_counted_2_logged(self):
+        # From 36ec565 ventd can write a breath page (--breath-shm, off by
+        # default). Run with the counted arguments, the new file must log the
+        # same events: the same normalized hash as every counted-2 run.
+        check = sorted((ROOT / "evidence/ventd-breath-check").glob("*.jsonl"))
+        self.assertEqual(len(check), 2)
+        for path in check:
+            run = read_run(path)
+            pinned = {read_run(log).digest for log in (ROOT / "evidence/counted-2" / run.case).glob("*.jsonl")}
+            self.assertEqual(len(pinned), 1)
+            self.assertEqual({run.digest}, pinned, path.name)
+            self.assertEqual(run.outcome, "FAIL_DETECTED")
+        headers = [json.loads(path.read_text().splitlines()[0]) for path in check]
+        self.assertEqual({h["code_sha"][:7] for h in headers}, {"da3c343"})
+
     def verdict_matches_exit(self, result):
         last = result.stdout.strip().splitlines()[-1]
         self.assertEqual(last, "verdict: PASS" if result.returncode == 0 else "verdict: FAIL", result.stdout)
