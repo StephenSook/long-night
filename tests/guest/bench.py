@@ -355,6 +355,9 @@ def main(argv: list[str]) -> int:
         capture_output=True, text=True).returncode == 0
     checks.append(("the first aged run's log passes tools/verify_evidence.py", verified))
     exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
+    ventd_ends = re.findall(r"^ventd-aged pid \d+ (.*)$", exits, re.M)
+    checks.append(("every aged ventd ended with the planted failure (exit 3) or was stopped by the bench",
+                   bool(ventd_ends) and all(e in ("exit 3", "stopped by bench") for e in ventd_ends)))
     statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
     (out / "teardown.txt").write_text(teardown_text(statuses))
     checks.append(("teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",

@@ -6,9 +6,9 @@
 # (config/slm/longnight.xml). When SLM or the bench's teardown stops it,
 # it stops warpd too and records the run as stopped by bench.
 # Prototype, not for real-world use.
-B=/tmp/ln-bench
+B=${LN_BENCH:-/tmp/ln-bench}
 # This image has no date binary; busybox carries the date applet.
-PATH=/usr/bin:/proc/boot; export PATH
+PATH=/usr/bin:/proc/boot:$PATH; export PATH
 n=$(( $(cat $B/aged.runs 2>/dev/null || echo 0) + 1 ))
 echo $n > $B/aged.runs
 id="bench-aged-$n-$(busybox date -u +%Y%m%dT%H%M%SZ)"
