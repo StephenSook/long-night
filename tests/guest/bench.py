@@ -143,8 +143,9 @@ def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
             raise ValueError(f"not an aged run id: {run_id}")
         n = m.group(1)
         stopped = re.search(rf"^warpd run {n} stopped by bench$", exits, re.M)
-        ended = re.search(rf"^warpd run {n} exit \d+$", exits, re.M)
-        forced = re.search(rf"^warpd run {n} forced stop$", exits, re.M)
+        ended = re.search(rf"^warpd run {n} exit 0$", exits, re.M)
+        # A forced stop, or a warpd that exited with another status: not a result.
+        forced = re.search(rf"^warpd run {n} (forced stop|exit [1-9]\d*)$", exits, re.M)
         out.append((run_id, STOPPED_BY_BENCH if stopped or not (ended or forced) else FORCED if forced else ENDED))
     return out
 
@@ -399,8 +400,12 @@ def install_state(aged_build: str) -> None:
         raise SystemExit("bench: the state folder or the swap token on the guest is not root-only")
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.unlink(missing_ok=True)
-    rc, _ = sh(f"umask 077; rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok 2>/dev/null; mkdir -m 700 /tmp/ln-tok && "
-               f"sudo -n cat {KEY} > /tmp/ln-tok/k")
+    # Made empty with mode 0600 first: the pull then writes into it and keeps the mode.
+    os.close(os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    # In a subshell: a umask set in the console's own shell would outlive this
+    # step and make every file SLM's programs create unreadable to the bench.
+    rc, _ = sh(f"(umask 077; rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok 2>/dev/null; mkdir -m 700 /tmp/ln-tok && "
+               f"sudo -n cat {KEY} > /tmp/ln-tok/k)")
     pulled = rc == 0 and guest("pull", "/tmp/ln-tok/k", str(TOKEN_FILE)).returncode == 0
     sh("rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok")
     if TOKEN_FILE.exists():
@@ -416,7 +421,7 @@ def token() -> str:
 
 def start() -> None:
     # slm puts itself in the background and returns once its node exists.
-    rc, out = sh(f"sudo -n /proc/boot/slm -n {NODE} -V {B}/bin/longnight.xml > {B}/slm.log 2>&1; "
+    rc, out = sh(f"umask 022; sudo -n /proc/boot/slm -n {NODE} -V {B}/bin/longnight.xml > {B}/slm.log 2>&1; "
                  f"[ -e {NODE} ] && echo started")
     if rc != 0 or "started" not in out:
         raise SystemExit("bench: SLM did not start")
@@ -757,12 +762,12 @@ def run_bench(args) -> int:
     hashes, config, stopped_boot = setup(code_sha, args.trial, "faulty", None)
     start()
     frames, snapshot, placed, slog2, swap, admitted_pid, slog_first = [], {}, "", "", {}, "", ""
-    launch_failed, silences, planted = False, 0, []
+    launch_failed, silences, planted, came_up = False, 0, [], False
     watch = {"down": False, "up": False, "misses_counted": False}
     heart, intruder, admit_line = {}, {}, ""
     try:
         stream = Stream(120)
-        stream.until(both_alive, 300, abort=aged_launch_failed)
+        came_up = stream.until(both_alive, 300, abort=aged_launch_failed)
         if fkey and both_alive(stream.frames):
             swap = post_swap(token())
         # The first run fails on its day and SLM restarts the copy. slogger2
@@ -841,6 +846,7 @@ def run_bench(args) -> int:
     card = faults[-1] if faults else {}
     aged_pid_now = admitted_pid.strip() or None
     checks = [
+        ("the bench came up: both copies ALIVE and the watchdog UP", came_up),
         ("the stream starts with exactly one hello", order[:1] == ["hello"] and order.count("hello") == 1),
         ("every frame is v1 JSON of at most 16 KiB", all(d.get("v") == 1 and n <= 16384 for _, d, n in frames)),
         ("hello names the QNX guest", bool(frames) and frames[0][1].get("guest_uname", "").startswith("QNX ")),
@@ -953,10 +959,10 @@ def run_fault(args) -> int:
     hashes, config, stopped_boot = setup(code_sha, args.trial, "fixed", component if args.repair_none else None)
     start()
     frames, before, after, post = [], {}, {}, []
-    back = killed = False
+    back = killed = came_up = False
     try:
         stream = Stream(120)
-        stream.until(both_alive, 300, abort=aged_launch_failed)
+        came_up = stream.until(both_alive, 300, abort=aged_launch_failed)
         stream.until(lambda f: False, 3)  # a few breaths of both copies first
         procs = bench_processes()
         bridge = [p.split()[0] for p in procs if "/bin/lnbridge " in p]
@@ -966,14 +972,16 @@ def run_fault(args) -> int:
         before = {"rt": rt_pid, "aged": aged_pid, "lnwatch": fields[2] if len(fields) > 2 else None,
                   "lnbridge": bridge[0] if bridge else None}
         mark = len(stream.frames)
-        victim = before[target] if before[target] and str(before[target]).isdigit() else None
+        victim = before[target] if before[target] and str(before[target]).isdigit() and int(before[target]) > 0 \
+            else None
         killed = False
         if victim:
             _, kill_text = sh(f"sudo -n kill -0 {victim} && echo was-alive; sudo -n kill -KILL {victim}; "
-                              f"echo kill-status=$?; sleep 1; sudo -n kill -0 {victim} 2>/dev/null; echo after=$?")
-            # kill -0 by root fails only for a process that is gone (no permission problem).
+                              f"echo kill-status=$?; sleep 1; sudo -n kill -0 {victim} 2>&1; echo after=$?")
+            # Gone means root's kill -0 failed with "No such process", not any other error.
             killed = ("was-alive" in kill_text and "kill-status=0" in kill_text
-                      and re.search(r"^after=[1-9]\d*$", kill_text, re.M) is not None)
+                      and re.search(r"^after=1$", kill_text, re.M) is not None
+                      and f"No such process ({victim})" in kill_text)
         if target == "lnbridge":
             time.sleep(1)
             frames = list(stream.frames)
@@ -1036,7 +1044,8 @@ def run_fault(args) -> int:
         unaffected.append(("the real-time copy kept its pid and was not restarted",
                            after.get("rt") == before.get("rt") and f"alive {before.get('rt')}" in alive_now
                            and rt_restarts <= {0} and len(starts.get("rt", [])) == 1))
-    checks = [(f"the SIGKILL reached a live {target} and that process ended", killed)]
+    checks = [("the bench came up: both copies ALIVE and the watchdog UP", came_up),
+              (f"the SIGKILL reached a live {target} and that process ended", killed)]
     if args.repair_none:
         checks += [(f"red: with repair none, {target} stayed down after SIGKILL", not new_pid and not back)]
     else:

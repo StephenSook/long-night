@@ -46,6 +46,10 @@ class ClassifyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             classify_aged_runs(["not-an-aged-run"], exits)
 
+    def test_a_warpd_exit_other_than_zero_is_not_a_result(self):
+        self.assertEqual(classify_aged_runs(["bench-aged-1-X"], "warpd run 1 exit 143\n"),
+                         [("bench-aged-1-X", FORCED)])
+
     def test_a_forced_stop_is_not_a_result(self):
         runs = ["bench-aged-1-X"]
         self.assertEqual(classify_aged_runs(runs, "warpd run 1 forced stop\n"), [("bench-aged-1-X", FORCED)])
