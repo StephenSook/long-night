@@ -47,7 +47,7 @@ See the [panel protocol](docs/PANEL-PROTOCOL.md).
 
 QNX SDP 8.0 has Linux and Windows host tools only. Create a Linux x86_64 Docker container named `qnx-dev` with QNX SDP 8.0 installed at `~/qnx800` for its build user; `engine/build.py` builds there. Nothing from the SDP, no QNX binary and no image is in this repo (QNX licence).
 
-1. Host checks (no QNX needed). The second command re-checks the published counted runs from their logs, and the fourth the on-target forecast runs:
+1. Host checks (no QNX needed). Run them in a `git clone` of this repository, not a ZIP download: 4 host tests call git and fail without a repository. The second command re-checks the published counted runs from their logs, and the fourth the on-target forecast runs:
 
    ```sh
    python3 -m unittest discover -s tests/host -v
