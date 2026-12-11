@@ -16,7 +16,12 @@ VP=$!
 sudo -n $B/warpd --runmask 8 --admit-from $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
 WP=$!
 wait $VP
-echo "ventd exit $?"
+VS=$?
+echo "ventd exit $VS"
 wait $WP
-echo "warpd exit $?"
+WS=$?
+echo "warpd exit $WS"
 cat "$L.warpd.err"
+# The host runner reads both statuses and decides whether the run counts; this
+# script's own status only says whether warpd finished normally.
+[ "$WS" -eq 0 ]

@@ -74,7 +74,8 @@ class EvidenceTest(unittest.TestCase):
             record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
                           code_sha=header["code_sha"], guest_uname=header["guest_uname"],
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
-                          normalized_sha256=run.digest)
+                          normalized_sha256=run.digest, warpd_exit=0, ventd_exit=3,
+                          runner_verdict="COUNTED")
             record.update(edits)
             runs.append(record)
         path = self.root / "runs.json"
@@ -96,7 +97,12 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("log bytes differ from the runner receipt", result.stdout)
         logs[1].write_text(text)
         for edits, message in [({"code_sha": "1" * 40}, "receipt code_sha differs"),
-                               ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs")]:
+                               ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs"),
+                               ({"ventd_exit": 0}, "VOID by exit status: warpd 0 (want 0), ventd 0 (want 3)"),
+                               ({"ventd_exit": None}, "ventd None (want 3)"),
+                               ({"warpd_exit": 1}, "warpd 1 (want 0)"),
+                               ({"runner_verdict": "VOID", "runner_note": "timed out"},
+                                "runner verdict 'VOID': timed out")]:
             with self.subTest(message=message):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1)

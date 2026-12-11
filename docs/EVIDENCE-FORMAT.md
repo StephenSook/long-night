@@ -121,6 +121,11 @@ receipt byte for byte, and its header and footer must agree with it. The
 first set, `evidence/counted/`, was made before receipts existed: verify it
 with `--no-receipts`, which checks the logs alone and says so.
 
+A run counts only if warpd exited 0 and ventd exited with the status its
+case requires (3 for `table` and `wrap`, failure detected; 0 for `none`,
+horizon reached). The runner records the run as `VOID` otherwise, with the
+reason, and the verifier applies the same rule to the receipt.
+
 What a passing check shows:
 
 - Each log is internally consistent: schema, order, the event digest, the

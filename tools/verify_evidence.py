@@ -37,6 +37,10 @@ COUNTED_MEMBERS = frozenset({0})
 # receipt binds the exact log bytes (SHA-256 of the whole file, header
 # included) to what the runner saw: the guest, the code and the run id.
 RECEIPT_FORMAT = "longnight-receipt/1"
+# A counted run counts only if warpd finished normally (exit 0) and ventd
+# exited as its case requires (ventd/ventd.c: 3 = failure detected, 0 = the
+# horizon reached). Anything else, or a missing status, makes the run VOID.
+EXPECTED_VENTD_EXIT = {"table": 3, "wrap": 3, "none": 0}
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -223,6 +227,12 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
             return f"receipt {key} differs from the log header"
     if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
         return "receipt outcome or digest differs from the log"
+    expected = EXPECTED_VENTD_EXIT.get(header.get("case"))
+    if record.get("warpd_exit") != 0 or record.get("ventd_exit") != expected:
+        return (f"VOID by exit status: warpd {record.get('warpd_exit')} (want 0), "
+                f"ventd {record.get('ventd_exit')} (want {expected})")
+    if record.get("runner_verdict") != "COUNTED":
+        return f"runner verdict {record.get('runner_verdict')!r}: {record.get('runner_note', '')}"
     return None
 
 

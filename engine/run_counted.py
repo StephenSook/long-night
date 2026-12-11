@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
-from tools.verify_evidence import RECEIPT_FORMAT, WARPD_MEMBER, canonical_event  # noqa: E402
+from tools.verify_evidence import EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, WARPD_MEMBER, canonical_event  # noqa: E402
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -151,7 +151,16 @@ def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
     (ROOT / ".private" / "timing" / f"{run_id}.txt").write_text(
         f"real_s={real_s:.1f}\nguest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
-    ventd_rc = re.search(r"ventd exit (\d+)", res.stdout)
+    ventd_rc = re.search(r"^ventd exit (\d+)$", res.stdout, re.M)
+    warpd_rc = re.search(r"^warpd exit (\d+)$", res.stdout, re.M)
+    ventd_exit = int(ventd_rc.group(1)) if ventd_rc else None
+    warpd_exit = int(warpd_rc.group(1)) if warpd_rc else None
+    # The run counts only with normal warpd completion and the ventd status its
+    # case requires; tools/verify_evidence.py --runs applies the same rule.
+    why_void = [w for w in (note,
+                            f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
+                            f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}"
+                            if ventd_exit != EXPECTED_VENTD_EXIT[case] else "") if w]
     footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(log)],
                             capture_output=True, text=True)
@@ -162,7 +171,8 @@ def one_run(case: str, spec: dict, period_ms: int, index: int, uname: str, qemu_
         "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
         "log_sha256": sha256(log), "guest_uname": uname,
         "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
-        "ventd_exit": int(ventd_rc.group(1)) if ventd_rc else None,
+        "ventd_exit": ventd_exit, "warpd_exit": warpd_exit,
+        "runner_verdict": "VOID" if why_void else "COUNTED", "runner_note": "; ".join(why_void),
         "verify": verify.stdout.strip().splitlines()[-1] if verify.stdout.strip() else verify.stderr.strip(),
         "verify_rc": verify.returncode,
     }
