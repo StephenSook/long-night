@@ -1,4 +1,5 @@
 """tools/libc_chains.py: which libwarp wrappers libc's own version of a call reaches."""
+import importlib.util
 import json
 import subprocess
 import sys
@@ -98,12 +99,27 @@ class LibcChainsTest(unittest.TestCase):
 
 
 class CommittedChainsTest(unittest.TestCase):
-    """libwarp/chains.mk is rendered from docs/coverage-chains.json."""
+    """docs/coverage-chains.json, libwarp/chains.mk, the Makefile and the coverage harness agree."""
 
     def test_chains_mk_is_rendered_from_the_json(self):
         from tools.libc_chains import render_make
         doc = json.loads((ROOT / "docs/coverage-chains.json").read_text())
         self.assertEqual((ROOT / "libwarp/chains.mk").read_text(), render_make(doc))
+
+    def test_every_wrapper_has_a_chain_that_starts_with_itself(self):
+        import re
+        doc = json.loads((ROOT / "docs/coverage-chains.json").read_text())
+        make = (ROOT / "libwarp/Makefile").read_text()
+        block = re.search(r"^WRAPPERS := (.*?)\nMUTANTS", make, re.S | re.M).group(1)
+        wrappers = block.replace("\\", " ").split()
+        self.assertEqual(sorted(wrappers), sorted(doc["chains"]))
+        for w, chain in doc["chains"].items():
+            self.assertEqual(chain[0], w)
+            self.assertLessEqual(set(chain), set(wrappers), w)
+        spec = importlib.util.spec_from_file_location("coverage_harness", ROOT / "tests/guest/coverage.py")
+        harness = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(harness)
+        self.assertEqual(sorted(harness.WRAPPERS), sorted(wrappers))
 
 
 if __name__ == "__main__":

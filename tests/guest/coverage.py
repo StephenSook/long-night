@@ -3,15 +3,20 @@
 
 For every wrapper libwarp.so carries, three pieces of evidence:
   green   tests/guest/wraptest.c passes with libwarp.so preloaded
-          (evidence/coverage/<wrapper>-green.txt);
-  red     the same test fails with the mutant library that leaves that one
-          wrapper out (evidence/coverage/<wrapper>-red.txt);
-  static  libwarp.so exports the wrapper, the mutant does not, and wraptest
-          imports it (evidence/coverage/static/<wrapper>.txt).
+          (evidence/coverage-2/<wrapper>-green.txt);
+  red     the same test fails with the mutant library that leaves out the
+          wrapper and every libwarp wrapper libc's own version of the call
+          reaches (docs/coverage-chains.json, docs/PREREG.md 2026-12-11)
+          (evidence/coverage-2/<wrapper>-red.txt);
+  static  libwarp.so exports the wrapper and the rest of its chain, the mutant
+          exports none of them, and wraptest imports the wrapper
+          (evidence/coverage-2/static/<wrapper>.txt).
 A row is COVERED only when all three hold (docs/PREREG.md); otherwise it is
 UNCOVERED. Time paths libwarp does not wrap are listed as UNCOVERED with the
 reason. Run engine/build.py (no arguments) first; the code must be committed,
 and build-qnx/build-record.json must name this commit and every binary used.
+The files in evidence/coverage/ are the first register's and are kept as they
+are; this script never writes there.
 
 Usage: python3 -I tests/guest/coverage.py [wrapper ...]
 """
@@ -30,14 +35,38 @@ from engine.run_counted import build_record_problem, git, guest  # noqa: E402
 from tools.elfsyms import read_symbols  # noqa: E402
 from tools.verify_evidence import coverage_arm  # noqa: E402
 
-WRAPPERS = ["clock_gettime", "time", "gettimeofday", "ClockTime", "ClockTime_r", "clock_nanosleep", "nanosleep",
-            "sleep", "usleep", "timer_create", "timer_settime", "timer_gettime", "timer_getoverrun", "timer_delete"]
+# Each wrapper and the libwarp source file that holds it.
+FILES = {
+    "warp_clock.c": ["clock_gettime", "time", "gettimeofday", "ClockTime", "ClockTime_r"],
+    "warp_sleep.c": ["clock_nanosleep", "nanosleep", "sleep", "usleep", "delay"],
+    "warp_timer.c": ["timer_create", "timer_settime", "timer_gettime", "timer_getoverrun", "timer_delete"],
+    "warp_tt.c": ["TimerTimeout", "TimerTimeout_r"],
+    "warp_wait.c": ["sem_timedwait", "sem_clockwait", "sem_timedwait_np", "sem_timedwait_monotonic",
+                    "mq_timedreceive", "mq_clockreceive", "mq_timedreceive_monotonic", "mq_timedsend",
+                    "mq_clocksend", "mq_timedsend_monotonic", "poll", "ppoll", "select", "pselect",
+                    "pthread_cond_timedwait", "pthread_cond_clockwait"],
+}
+WRAPPERS = [w for names in FILES.values() for w in names]
+FILE_OF = {w: f for f, names in FILES.items() for w in names}
+# Rows added on 2026-12-11 run with warpd --epoch in the past, so a red run's
+# real-time absolute deadline has already passed and the run ends at once.
+# The tests read the clock, so they hold for any epoch.
+PAST_EPOCH = "1000000000"
+NEW_ROWS = {"delay"} | set(FILES["warp_tt.c"]) | set(FILES["warp_wait.c"])
+UNWRAPPED_TIMED = ("not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still "
+                   "in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd "
+                   "voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md).")
 UNCOVERED = [
-    ("TimerTimeout", "not wrapped yet. libc's timed waits (sem_timedwait, sem_clockwait, pthread_cond_timedwait, "
-                     "pthread_cond_clockwait, pthread_mutex_timedlock, mq_timedreceive, poll, select, sigtimedwait) "
-                     "arm a real kernel timeout through it (probe P3). warpd sees such a wait as a thread blocked with "
-                     "a timeout, logs an uncovered event and makes the run VOID instead of advancing past it."),
-    ("TimerTimeout_r", "not wrapped yet; same paths as TimerTimeout (condition-variable waits use the _r form)."),
+    ("TimerTimeout, a future timeout on another kernel call",
+     "TimerTimeout and TimerTimeout_r keep only the sleep form (_NTO_TIMEOUT_NANOSLEEP) and an immediate or "
+     "already-passed timeout on virtual time (rows above). A timeout still in the future on the next kernel call "
+     "(MsgSend, MsgReceive, SyncMutexLock and the like) is passed to the kernel unchanged: making it virtual would "
+     "need that next kernel call itself. warpd voids the run if a scan sees the armed kernel timeout."),
+    ("pthread_mutex_timedlock, its _np, _monotonic and clocklock forms, mtx_timedlock", UNWRAPPED_TIMED),
+    ("pthread_rwlock_timedrdlock, timedwrlock, clockrdlock, clockwrlock", UNWRAPPED_TIMED),
+    ("pthread_timedjoin, pthread_timedjoin_np, pthread_timedjoin_monotonic", UNWRAPPED_TIMED),
+    ("sigtimedwait", UNWRAPPED_TIMED),
+    ("cnd_timedwait, __pthread_cond_timedwait, pthread_sleepon_timedwait, intr_timed_wait", UNWRAPPED_TIMED),
     ("ClockCycles", "inline rdtsc, cannot be interposed. tools/surface_check.py rejects it in the demo target."),
     ("clock_gettime_mon_ns", "QNX libc extra, not wrapped. surface_check rejects it in the demo target."),
     ("clock_gettime_rt_ns", "QNX libc extra, not wrapped. surface_check rejects it in the demo target."),
@@ -50,15 +79,17 @@ UNCOVERED = [
                           "see real time; log lines carry virtual time only in their text."),
     ("static binaries", "LD_PRELOAD cannot reach a statically linked program."),
 ]
-# Why a mutant can pass when its wrapper is left out: the libc call it falls
-# back to reaches another wrapper. The row still stays UNCOVERED (the rule
-# needs a red run), with this as the reason.
-NOT_RED = {
-    "usleep": "QNX 8.0 libc's usleep calls nanosleep through its PLT (objdump -R and -d of the SDP libc.so), "
-              "so with the usleep wrapper left out the call still lands in libwarp's nanosleep and the "
-              "exact-value test passes. The red run cannot show that this wrapper is needed.",
-}
-COV = ROOT / "evidence" / "coverage"
+COV = ROOT / "evidence" / "coverage-2"
+CHAINS = ROOT / "docs" / "coverage-chains.json"
+
+
+def load_chains() -> dict[str, list[str]]:
+    """Each wrapper's chain: the wrapper first, then what libc's version reaches."""
+    chains = json.loads(CHAINS.read_text())["chains"]
+    for w in WRAPPERS:
+        if not chains.get(w) or chains[w][0] != w or not set(chains[w]) <= set(WRAPPERS):
+            raise SystemExit(f"coverage: docs/coverage-chains.json has no valid chain for {w}")
+    return chains
 
 
 def sha(path: Path) -> str:
@@ -80,7 +111,7 @@ def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha
     so the harness cannot accept a transcript the checker would refuse (a
     failed guest command, a missing or repeated status line).
     """
-    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}"
+    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}" + (f" {PAST_EPOCH}" if wrapper in NEW_ROWS else "")
     res = guest("run", "--timeout", "120", "--", cmd, timeout=120)
     body = (
         f"wrapper: {wrapper}\nrun: {kind} ({'expects PASS' if kind == 'green' else 'expects FAIL'})\n"
@@ -105,9 +136,13 @@ def binaries_problem(code_sha: str, built: dict[str, str]) -> str | None:
 
 def main(argv: list[str]) -> int:
     wanted = argv or WRAPPERS
-    if git("status", "--porcelain", "--", "libwarp", "tests/guest", "engine"):
-        print("coverage: commit libwarp, engine and tests/guest first so code_sha is true")
+    if not set(wanted) <= set(WRAPPERS):
+        print(f"coverage: unknown wrapper(s): {sorted(set(wanted) - set(WRAPPERS))}")
         return 2
+    if git("status", "--porcelain", "--", "libwarp", "tests/guest", "engine", "docs/coverage-chains.json"):
+        print("coverage: commit libwarp, engine, tests/guest and docs/coverage-chains.json first so code_sha is true")
+        return 2
+    chains = load_chains()
     code_sha = git("rev-parse", "HEAD")
     lib = ROOT / "build-qnx" / "libwarp" / "libwarp.so"
     test = ROOT / "build-qnx" / "tests" / "wraptest"
@@ -131,34 +166,45 @@ def main(argv: list[str]) -> int:
         mutant = ROOT / "build-qnx" / "libwarp" / "mutants" / f"libwarp-no-{w}.so"
         green, g_ok = run_case("/tmp/ln/libwarp.so", lib, w, "green", code_sha)
         red, r_ok = run_case(f"/tmp/ln/mutants/libwarp-no-{w}.so", mutant, w, "red", code_sha)
-        hit = exports(lib, w) and not exports(mutant, w) and imports(test, w)
+        chain = chains[w]
+        lib_all = all(exports(lib, c) for c in chain)
+        mutant_none = not any(exports(mutant, c) for c in chain)
+        hit = exports(lib, w) and not exports(mutant, w) and imports(test, w) and lib_all and mutant_none
         static = COV / "static" / f"{w}.txt"
         static.write_text(
             f"wrapper: {w}\ncode_sha: {code_sha}\n"
             f"libwarp.so exports {w}: {'yes' if exports(lib, w) else 'no'} (sha256 {sha(lib)})\n"
             f"libwarp-no-{w}.so exports {w}: {'yes' if exports(mutant, w) else 'no'} (sha256 {sha(mutant)})\n"
             f"wraptest imports {w}: {'yes' if imports(test, w) else 'no'} (sha256 {sha(test)})\n"
+            f"mutant leaves out (docs/coverage-chains.json): {' '.join(chain)}\n"
+            f"libwarp.so exports all of them: {'yes' if lib_all else 'no'}\n"
+            f"libwarp-no-{w}.so exports none of them: {'yes' if mutant_none else 'no'}\n"
             f"static hit: {'yes' if hit else 'no'}\n")
         covered = g_ok and r_ok and hit
-        row = {"wrapper": w, "status": "COVERED" if covered else "UNCOVERED",
-               "file": "libwarp/" + ("warp_clock.c" if w in WRAPPERS[:5] else
-                                    "warp_sleep.c" if w in WRAPPERS[5:9] else "warp_timer.c"),
+        row = {"wrapper": w, "status": "COVERED" if covered else "UNCOVERED", "file": f"libwarp/{FILE_OF[w]}",
                "green_log": green.relative_to(ROOT).as_posix(), "red_mutant_log": red.relative_to(ROOT).as_posix(),
-               "static_hit": static.relative_to(ROOT).as_posix()}
+               "static_hit": static.relative_to(ROOT).as_posix(), "mutant_leaves_out": chain}
+        if len(chain) > 1:
+            row["note"] = (f"libc's own {w} reaches {', '.join(chain[1:])} through its PLT, so the red run's mutant "
+                           f"leaves those out too. The red run shows the test fails on libc's real-time path; it does "
+                           f"not show that the {w} wrapper alone is needed.")
         if not covered:
-            row["note"] = f"green {'ok' if g_ok else 'failed'}, red {'ok' if r_ok else 'did not fail'}, " \
-                          f"static hit {'yes' if hit else 'no'}"
-            if g_ok and hit and not r_ok and w in NOT_RED:
-                row["note"] += ". " + NOT_RED[w]
+            row["note"] = (f"green {'ok' if g_ok else 'failed'}, red {'ok' if r_ok else 'did not fail'}, "
+                           f"static hit {'yes' if hit else 'no'}") + (". " + row["note"] if "note" in row else "")
         rows.append(row)
         print(f"{w}: green {'PASS' if g_ok else 'FAIL'}, red {'FAIL as expected' if r_ok else 'NOT red'}, "
               f"static {'yes' if hit else 'no'} -> {row['status']}", flush=True)
+    if argv:
+        print("coverage: partial run; docs/coverage.json not written (run with no arguments for the register)")
+        return 0 if all(r["status"] == "COVERED" for r in rows) else 1
     for name, why in UNCOVERED:
         rows.append({"wrapper": name, "status": "UNCOVERED", "note": why})
     doc = {
         "format": "longnight-coverage/1",
-        "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with the mutant library "
-                 "that leaves the wrapper out, and a static hit (docs/PREREG.md). Built by tests/guest/coverage.py.",
+        "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with a mutant library "
+                 "that leaves out the wrapper and every libwarp wrapper libc's own version of the call reaches "
+                 "(docs/coverage-chains.json), and a static hit (docs/PREREG.md, 2026-12-11 amendment). "
+                 "Built by tests/guest/coverage.py.",
         "code_sha": code_sha,
         "wrappers": rows,
     }
