@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONTAINER = "qnx-dev"
 REMOTE = "lnb"  # under the container user's home
-SOURCES = ["engine", "libwarp", "ventd", "tests/target"]
+SOURCES = ["engine", "libwarp", "ventd", "tests/guest"]
 SKIP_PARTS = {"__pycache__", "build-qnx"}
 
 
