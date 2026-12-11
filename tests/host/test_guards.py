@@ -168,6 +168,16 @@ class GuardsTest(unittest.TestCase):
         found = scan(self.root)
         self.assertEqual(sorted(f.split(":")[0] for f in found), sorted(forms), found)
 
+    def test_attribution_lines_are_refused_and_sentences_pass(self):
+        from tools.check_trailers import offending
+        co, gen = "Co-" + "Authored-By", "Gene" + "rated with"
+        bad = [("a", f"Fix\n\n{co}: Someone <x@y>"), ("b", f"Fix\n\n{co.lower()}: s"),
+               ("c", f"PR\n\n\U0001F916 {gen} [Tool](https://example.com)"), ("d", f"Fix\n\n- {gen} a tool"),
+               ("g", f"Body\n\n{gen} [Claude Code](https://claude.com/claude-code)")]
+        good = [("e", "Merge\n\nweb/site/src/qnx-map.json is re" + gen.lower() + " the script"),
+                ("f", "Explain how attribution is checked")]
+        self.assertEqual(offending(bad + good), ["a", "b", "c", "d", "g"])
+
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
         self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")

@@ -19,14 +19,7 @@ jobs:
       - name: Check unsupported APIs and private timing fields
         run: python3 tools/check_banned_api.py
       - name: No AI co-author trailers in history
-        run: |
-          python3 - <<'PY'
-          import subprocess, sys
-          log = subprocess.run(["git", "log", "--format=%H%x00%B%x01"], capture_output=True, text=True, check=True).stdout
-          bad = [c.split("\0")[0][:12] for c in log.split("\x01") if "co-authored-by" in c.lower() or "generated with" in c.lower()]
-          print(f"commits with AI trailers: {len(bad)} {bad[:5]}")
-          sys.exit(1 if bad else 0)
-          PY
+        run: python3 tools/check_trailers.py
   host-python:
     runs-on: ubuntu-24.04
     steps:
