@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
-import { fillPage, type Piece, type SiteConfig } from './src/site-content'
+import { fillPage, robotsTxt, type Piece, type SiteConfig } from './src/site-content'
 
 const here = import.meta.dirname
 const fonts = ['@fontsource-variable/bricolage-grotesque', '@fontsource/ibm-plex-mono', '@fontsource-variable/inter']
@@ -36,6 +36,8 @@ export default defineConfig({
     name: 'asset-notices',
     apply: 'build',
     generateBundle() {
+      // Until submission day robots.txt disallows every crawler. Flip "indexable" in site.config.json.
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsTxt(site) })
       this.emitFile({ type: 'asset', fileName: 'licenses/gsap.txt', source: gsapNotice })
       for (const font of fonts) {
         this.emitFile({

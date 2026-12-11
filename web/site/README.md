@@ -87,6 +87,16 @@ reduced motion it fades.
 - `src/site-content.ts` fills both into the HTML at build time. The QNX
   map is drawn on the evidence page under `#qnx`.
 
+## Search engines
+
+Until submission day the site stays out of search. With `"indexable": false`
+in `site.config.json`, every page carries
+`<meta name="robots" content="noindex, nofollow">` and the build writes a
+`robots.txt` that disallows all crawlers. To open the site, set
+`"indexable": true`, update the test that pins it to false in
+`tests/site-content.test.ts`, rebuild and redeploy. The tags go and
+`robots.txt` allows all.
+
 ## Design notes
 
 - Layout: `src/styles/base.css` (tokens, type, shared parts),

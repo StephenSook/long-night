@@ -2,6 +2,8 @@
 export interface SiteConfig {
   repoUrl: string
   codelabUrl: string
+  /** False keeps search engines out: a noindex tag on every page and a robots.txt that disallows all. */
+  indexable: boolean
 }
 export interface Piece {
   name: string
@@ -26,11 +28,21 @@ export function qnxList(pieces: Piece[]): string {
   }).join('\n')
 }
 
+function requireSwitch(site: SiteConfig) {
+  if (typeof site.indexable !== 'boolean') throw new Error('site.config.json needs "indexable": true or false')
+}
+
+export function robotsTxt(site: SiteConfig): string {
+  requireSwitch(site)
+  return `User-agent: *\n${site.indexable ? 'Allow' : 'Disallow'}: /\n`
+}
+
 /**
  * Codelab blocks sit between <!--codelab:start--> and <!--codelab:end-->. Until the
  * codelab link is published they are left out, so no page points at something unfinished.
  */
 export function fillPage(html: string, site: SiteConfig, pieces: Piece[]): string {
+  requireSwitch(site)
   if (site.codelabUrl && !/^https:\/\/[^\s"'<>]+$/.test(site.codelabUrl)) {
     throw new Error('codelabUrl must be an https URL or empty')
   }
@@ -38,6 +50,7 @@ export function fillPage(html: string, site: SiteConfig, pieces: Piece[]): strin
   const filled = html
     .replaceAll('__REPO_URL__', escapeHtml(site.repoUrl))
     .replace('<!--qnx-map-->', qnxList(pieces))
+    .replace('</head>', site.indexable ? '</head>' : '  <meta name="robots" content="noindex, nofollow">\n</head>')
   if (!codelab) {
     return filled.replace(/<!--codelab:start-->[\s\S]*?<!--codelab:end-->\n?/g, '').replaceAll('<!--codelab-footer-->', '')
   }

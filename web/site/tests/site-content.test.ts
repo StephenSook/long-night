@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { fillPage, qnxList, type Piece, type SiteConfig } from '../src/site-content'
+import { fillPage, qnxList, robotsTxt, type Piece, type SiteConfig } from '../src/site-content'
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const pages = ['index.html', 'evidence.html', 'judge.html', 'panel.html']
 const pieces: Piece[] = JSON.parse(read('src/qnx-map.json'))
 const repo = 'https://github.com/example/long-night'
-const site = (codelabUrl = ''): SiteConfig => ({ repoUrl: repo, codelabUrl })
+const site = (codelabUrl = '', indexable = false): SiteConfig => ({ repoUrl: repo, codelabUrl, indexable })
 
 describe.each(pages)('%s', (file) => {
   it('leaves no template marker behind', () => {
@@ -14,6 +14,12 @@ describe.each(pages)('%s', (file) => {
       const html = fillPage(read(file), config, pieces)
       expect(html).not.toMatch(/__REPO_URL__|<!--(?:qnx-map|codelab[^>]*)-->/)
     }
+  })
+
+  it('asks search engines to stay away until the site is switched to indexable', () => {
+    const robots = /<meta name="robots" content="noindex, nofollow">/g
+    expect(fillPage(read(file), site(), pieces).match(robots)).toHaveLength(1)
+    expect(fillPage(read(file), site('', true), pieces)).not.toMatch(/name="robots"/)
   })
 
   it('says nothing about a codelab until its link is published', () => {
@@ -44,4 +50,20 @@ it('draws the QNX map on the evidence page only, with a word beside every status
   expect(list).toContain('x &#38; y')
   expect(list).toContain('&#x2713;</span> Wired')
   expect(() => qnxList([{ name: 'A', sentence: 'B', status: 'DONE' as Piece['status'] }])).toThrow(/Unknown status/)
+})
+
+it('writes a robots.txt that blocks every crawler until the site is indexable', () => {
+  expect(robotsTxt(site())).toBe('User-agent: *\nDisallow: /\n')
+  expect(robotsTxt(site('', true))).toBe('User-agent: *\nAllow: /\n')
+})
+
+it('refuses a config without a true or false indexable switch', () => {
+  const missing = { repoUrl: repo, codelabUrl: '' } as SiteConfig
+  expect(() => fillPage(read('index.html'), missing, pieces)).toThrow(/indexable/)
+  expect(() => robotsTxt(missing)).toThrow(/indexable/)
+})
+
+it('ships the site closed to search engines until submission day', () => {
+  const config: SiteConfig = JSON.parse(read('site.config.json'))
+  expect(config.indexable).toBe(false)
 })
