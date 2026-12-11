@@ -588,7 +588,23 @@ class CardTest(BridgeTestCase):
 
 
 class SwapTest(BridgeTestCase):
-    """POST /swap-fixed, the F key: it runs warpctl swap-fixed and reports how it ended."""
+    """POST /swap-fixed, the F key: it runs warpctl swap-fixed and reports how it ended.
+
+    It needs both the host's forward (the peer address) and the bench's
+    secret token. Here the client is the host itself, 127.0.0.1; on the guest
+    the host's forward arrives from 10.0.2.2, the default.
+    """
+
+    TOKEN = "5f" * 32
+
+    def token_file(self, mode=0o600, token=TOKEN):
+        path = self.bench / "swap.key"
+        path.write_text(token + "\n")
+        path.chmod(mode)
+        return path
+
+    def start(self, *extra, peer="127.0.0.1", mode=0o600):
+        super().start("--swap-peer", peer, "--swap-token-file", str(self.token_file(mode)), *extra)
 
     def warpctl(self, status, delay=0.0):
         ctl = self.bench / "warpctl"
@@ -597,7 +613,9 @@ class SwapTest(BridgeTestCase):
         ctl.chmod(0o755)
         return ctl
 
-    def post(self, *headers):
+    def post(self, *headers, token=TOKEN):
+        if token is not None:
+            headers = (f"X-Swap-Token: {token}", *headers)
         raw = self.exchange(b"POST /swap-fixed HTTP/1.1\r\n" + b"".join(h.encode() + b"\r\n" for h in headers)
                             + b"\r\n")
         head, _, body = raw.partition(b"\r\n\r\n")
@@ -607,22 +625,32 @@ class SwapTest(BridgeTestCase):
         f = self.bench / "warpctl.calls"
         return f.read_text().splitlines() if f.exists() else []
 
-    def start(self, *extra):
-        # Here the client is the host itself (127.0.0.1); on the guest the
-        # host's forward arrives from 10.0.2.2, the default.
-        super().start("--swap-peer", "127.0.0.1", *extra)
-
-    def test_a_client_inside_the_guest_may_not_press_f(self):
-        BridgeTestCase.start(self, "--warpctl", str(self.warpctl(0)))  # default peer 10.0.2.2
-        self.assertEqual(self.post()[0], "403")
-        self.assertEqual(self.calls(), [])
-
     def test_a_recorded_swap_is_200_and_runs_warpctl_swap_fixed(self):
         self.start("--warpctl", str(self.warpctl(0)))
         status, body = self.post("Content-Length: 0")
         self.assertEqual(status, "200")
         self.assertEqual((body["swap"], body["warpctl_exit"], body["message"]), ("fixed", 0, "warpctl: recorded"))
         self.assertEqual(self.calls(), ["swap-fixed"])
+
+    def test_no_token_or_a_wrong_token_is_refused(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        self.assertEqual(self.post(token=None)[0], "403")
+        self.assertEqual(self.post(token="5f" * 31 + "5e")[0], "403")
+        self.assertEqual(self.post(token=self.TOKEN[:-2])[0], "403")
+        self.assertEqual(self.calls(), [])
+
+    def test_the_right_token_from_inside_the_guest_is_refused(self):
+        self.start("--warpctl", str(self.warpctl(0)), peer="10.0.2.2")  # this client is 127.0.0.1
+        status, body = self.post()
+        self.assertEqual(status, "403")
+        self.assertIn("forward", body["error"])
+        self.assertEqual(self.calls(), [])
+
+    def test_a_token_file_others_can_read_is_not_loaded(self):
+        self.start("--warpctl", str(self.warpctl(0)), mode=0o644)
+        self.assertEqual(self.post()[0], "403")
+        self.assertIn("swap token NOT loaded", self.err.read_text())
+        self.assertEqual(self.calls(), [])
 
     def test_a_refusal_and_a_missing_warpd_are_reported(self):
         self.start("--warpctl", str(self.warpctl(1)))
@@ -631,15 +659,15 @@ class SwapTest(BridgeTestCase):
         self.start("--warpctl", str(self.warpctl(86)))
         self.assertEqual(self.post()[0], "503")
 
-    def test_only_this_mac_or_our_site_may_press_f(self):
+    def test_only_this_mac_may_press_f_from_a_browser(self):
         self.start("--warpctl", str(self.warpctl(0)))
         for origin in ("https://evil.example", "http://127.0.0.1.evil.example", "http://localhost:80x",
-                       "https://long-night-web.vercel.app.evil.example"):
+                       "https://long-night-web.vercel.app"):
             self.assertEqual(self.post(f"Origin: {origin}")[0], "403", origin)
         self.assertEqual(self.calls(), [])
-        for origin in ("http://127.0.0.1:5173", "http://localhost", "https://long-night-web.vercel.app"):
+        for origin in ("http://127.0.0.1:5173", "http://localhost"):
             self.assertEqual(self.post(f"Origin: {origin}")[0], "200", origin)
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 2)
 
     def test_a_request_with_a_body_is_refused(self):
         self.start("--warpctl", str(self.warpctl(0)))

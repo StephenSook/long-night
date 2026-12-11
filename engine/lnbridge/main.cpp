@@ -4,7 +4,8 @@
 // /snapshot.json. QEMU forwards the port to 127.0.0.1 on the Mac. It takes
 // one command, POST /swap-fixed (the panel's F key): it runs `warpctl
 // swap-fixed`, which asks warpd to start the aged copy's next run on the fixed
-// build. Nothing reaches the running aged copy (engine/warpctl/warpctl.c).
+// build. Nothing reaches the running aged copy (engine/warpctl/warpctl.c). It
+// is taken only from the host's forward and with the bench's secret token.
 // Anything else gets 404 and is closed.
 //
 // What it reads, all on the guest, all read-only:
@@ -93,6 +94,11 @@ struct Options {
     // host forward arrives from 10.0.2.2, so a process inside the guest cannot
     // ask the bridge (which runs as root) to swap for it.
     std::string swap_peer = "10.0.2.2";
+    // And it needs the bench's secret token in an X-Swap-Token header. The
+    // token is read once at start from --swap-token-file, a regular file owned
+    // by the bridge's own user with no group or other access; without one, no
+    // request may press F.
+    std::string swap_token_file;
     // This image has no date binary; busybox's date applet is the guest's date.
     std::string date_command = "/usr/bin/busybox date";
 };
@@ -122,7 +128,8 @@ constexpr std::uint64_t kDayNs = 86'400'000'000'000ULL;
     std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--shm-prefix NAME]\n"
                          "                [--max-clients N] [--request-deadline-ms N] [--twin-exe NAME]\n"
                          "                [--date-command \"PATH ARGS\"] [--warpctl PATH] [--forecast-helper PATH]\n"
-                         "                [--python PATH] [--forecast-cutoff-day N] [--swap-peer IPV4]\n");
+                         "                [--python PATH] [--forecast-cutoff-day N] [--swap-peer IPV4]\n"
+                         "                [--swap-token-file PATH]\n");
     std::exit(2);
 }
 
@@ -976,11 +983,45 @@ bool header_value(const std::string &head, const char *name, std::string &value)
     return false;
 }
 
-// A page on this Mac (http://127.0.0.1 or http://localhost, any port) or our
-// own site may press F. Any other page open in a browser on the Mac may not.
+std::string swap_token; // empty: no token configured, F is refused
+
+// Reads the token file; returns "" (and says why on stderr) unless it is a
+// regular file of the bridge's own user, unreadable by anyone else, holding at
+// least 32 characters of hex.
+std::string load_swap_token(const std::string &path)
+{
+    if (path.empty()) return {};
+    int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    std::string token;
+    if (fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+        (st.st_mode & 077) == 0) {
+        char buf[129];
+        ssize_t n = read(fd, buf, sizeof buf - 1);
+        if (n > 0) token.assign(buf, static_cast<std::size_t>(n));
+        while (!token.empty() && (token.back() == '\n' || token.back() == '\r')) token.pop_back();
+        if (token.size() < 32 || token.find_first_not_of("0123456789abcdef") != std::string::npos) token.clear();
+    }
+    if (fd >= 0) close(fd);
+    std::fprintf(stderr, "lnbridge: swap token %s\n", token.empty() ? "NOT loaded: F is refused" : "loaded");
+    return token;
+}
+
+// Equal strings in time that does not depend on where they differ.
+bool same_token(const std::string &a, const std::string &b)
+{
+    unsigned char diff = a.size() == b.size() ? 0 : 1;
+    std::size_t n = std::max(a.size(), b.size());
+    for (std::size_t i = 0; i < n; i++)
+        diff |= static_cast<unsigned char>((i < a.size() ? a[i] : 0) ^ (i < b.size() ? b[i] : 0));
+    return diff == 0;
+}
+
+// A page on this Mac (http://127.0.0.1 or http://localhost, any port) may
+// press F. Any other page open in a browser on the Mac may not; the public
+// site never sends F.
 bool allowed_origin(const std::string &origin)
 {
-    if (origin == "https://long-night-web.vercel.app") return true;
     for (const char *host : {"http://127.0.0.1", "http://localhost"}) {
         std::size_t n = std::strlen(host);
         if (origin.compare(0, n, host) != 0) continue;
@@ -1001,13 +1042,17 @@ void answer(Client &c, const char *status, const std::string &body)
 
 void start_swap(Client &c, const std::string &head)
 {
-    std::string origin, length;
+    std::string origin, length, token;
     if (header_value(head, "content-length", length) && length != "0") {
         answer(c, "400 Bad Request", "{\"v\":1,\"error\":\"POST /swap-fixed takes no body\"}");
         return;
     }
-    if (c.peer != opt.swap_peer) {
-        answer(c, "403 Forbidden", "{\"v\":1,\"error\":\"only the host's forward may press F\"}");
+    // Both conditions, always: the host's forward, and the bench's token.
+    bool from_host = c.peer == opt.swap_peer;
+    bool has_token = header_value(head, "x-swap-token", token) && !swap_token.empty() && same_token(token, swap_token);
+    if (!from_host || !has_token) {
+        answer(c, "403 Forbidden", from_host ? "{\"v\":1,\"error\":\"a missing or wrong swap token\"}"
+                                             : "{\"v\":1,\"error\":\"only the host's forward may press F\"}");
         return;
     }
     if (header_value(head, "origin", origin) && !allowed_origin(origin)) {
@@ -1126,6 +1171,11 @@ Options parse(int argc, char **argv)
             o.swap_peer = v;
             continue;
         }
+        if (a == "--swap-token-file") {
+            if (v[0] != '/') usage();
+            o.swap_token_file = v;
+            continue;
+        }
         if (a == "--warpctl" || a == "--forecast-helper" || a == "--python") {
             if (a != "--python" && v[0] != '/') usage();
             (a == "--warpctl" ? o.warpctl : a == "--python" ? o.python : o.forecast_helper) = v;
@@ -1172,6 +1222,7 @@ int main(int argc, char **argv)
         die("pthread_setschedparam");
     }
 #endif // a host build (tests/host/test_lnbridge.py) keeps the default scheduling
+    swap_token = load_swap_token(opt.swap_token_file);
     bench.twins[0].starts = opt.bench + "/rt.starts";
     bench.twins[1].starts = opt.bench + "/aged.starts";
     bench.twins[0].shm = opt.shm_prefix + "-rt";
