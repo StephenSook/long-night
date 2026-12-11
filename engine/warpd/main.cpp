@@ -385,12 +385,12 @@ bool release_one()
     for (auto &[key, t] : timers) {
         if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
         if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
-            // The rcvid saved with the timer belongs to the thread that last
-            // armed it; if that thread has exited the event cannot be
-            // delivered, and the member never hears its timer. That expiry is
-            // lost, so the run is VOID. (Single-thread members, the only kind
-            // a counted run allows, cannot reach this: their one thread lives
-            // as long as the process and its timers.)
+            // If delivery fails the expiry is lost and the member never hears
+            // its timer, so the run is VOID. On QNX 8.0 delivery through the
+            // saved rcvid still works after the thread that armed the timer
+            // has exited (tests/guest/planted_fixes.py deadtimer), so no
+            // on-target test reaches this path; it guards failures we have
+            // not produced.
             int e = errno;
             std::fprintf(stderr, "warpd: MsgDeliverEvent for timer %d failed: %s\n", key.second, std::strerror(e));
             if (!elog.voided()) {

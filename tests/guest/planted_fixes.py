@@ -7,11 +7,16 @@ and once with the current build (the green run); evidence/planted/runs.json
 records which binary each run used.
 
   signal   a virtual timer signals a thread parked in a long sleep: the sleep
-           ends at the timer's instant with EINTR (planted_signal.c)
+           ends at the timer's instant with EINTR (planted_signal.c). The red
+           run on the warpd before the unblock fix passes too: that warpd read
+           the signalled thread as not quiet and waited for the unblock
+           pulse, so the explicit _NTO_MI_UNBLOCK_REQ check is a guard.
   thread   a member starts a second thread: the run is VOID (planted_thread.c)
-  deadtimer a timer armed by a thread that has since exited cannot be
-           delivered: the run is VOID (planted_deadtimer.c, warpd --allow-threads
-           so the thread check does not void it first)
+  deadtimer a timer armed by a thread that has since exited still reaches the
+           process at its virtual instant (planted_deadtimer.c, warpd
+           --allow-threads so the thread check does not void it first). The
+           first two runs expected a delivery failure and a VOID; they show
+           delivery works, so warpd's void-on-failure path has no target test.
 
 Usage: python3 -I tests/guest/planted_fixes.py <test> [--warpd PATH] [--label TEXT]
 Exit status: 0 when every check passes, 1 otherwise.
@@ -85,14 +90,18 @@ def t_deadtimer(args) -> int:
     extra = "" if args.warpd else "--allow-threads"
     p = run_planted("planted_deadtimer", "planted-dead-timer-thread", warpd=args.warpd, warpd_args=extra)
     events, footer = load(p)
-    voids = warpd_voids(events)
+    r = reads(events)
+    d = r[0] if len(r) == 1 else {}
+    at_hour = [e["vns"] for e in events if e["kind"] == "read" and e["member"] == 0] == [HOUR]
     checks = [
         ("member exited 0", "member exit 0" in p.stdout),
-        ("one void event under the warpd slot says the timer event could not be delivered",
-         len(voids) == 1 and voids[0].get("reason") == "virtual timer event could not be delivered"),
-        ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+        ("the signal reached the process and ended the sleep with EINTR",
+         d.get("rc") == 4 and d.get("signalled") == 1),
+        ("at virtual hour 1", at_hour),
+        ("no void event", not warpd_voids(events)),
+        ("warpd footer and verifier say NO_FAILURE", footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
     ]
-    return finish(p, "deadtimer", args.label, checks)
+    return finish(p, "deadtimer-delivery", args.label, checks)
 
 
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer}

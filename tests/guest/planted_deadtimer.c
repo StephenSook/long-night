@@ -1,9 +1,10 @@
 /* PLANTED: a timer whose creating thread has exited.
  *
  * A worker thread creates and arms a one-hour SIGUSR1 timer, then exits. Main
- * then sleeps two hours through libwarp. When the timer expires, warpd can no
- * longer deliver the event through the worker's rcvid; that failure must make
- * the run VOID rather than vanish. Run with warpd --allow-threads by
+ * then sleeps two hours through libwarp. warpd delivers the event through the
+ * rcvid saved from the worker's last timer message. The test records whether
+ * that delivery still reaches the process (it does on QNX 8.0: the sleep ends
+ * at the hour with EINTR). Run with warpd --allow-threads by
  * tests/guest/planted_fixes.py. Test fixture only.
  */
 #include <pthread.h>
