@@ -1,83 +1,5 @@
-# GREEN. Unit tests of the site (vitest). Lane ln-web, 2026-12-11T18:28:06Z. Command: npx vitest run --reporter=verbose (in web/site). Exit 0. Durations removed.
+# GREEN. Unit tests of the site (vitest). Lane ln-web, 2026-12-11T18:42:07Z. Command: npx vitest run --reporter=verbose (in web/site). Exit 0. Durations removed.
  RUN  v4.1.12 web/site
- ✓ tests/how-diagram.test.ts > diagram label slm > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label aged > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label warpd > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label rt > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label watch > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label bridge > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label panel > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label verify > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label park > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label reply > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label restart > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label log > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label beat > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label breath > names something the repository holds
- ✓ tests/how-diagram.test.ts > diagram label events > names something the repository holds
- ✓ tests/how-diagram.test.ts > fails a label whose proof is not in the code
- ✓ tests/how-diagram.test.ts > draws every part and every link in both layouts
- ✓ tests/how-diagram.test.ts > keeps every word of each part, whatever the wrapping
- ✓ tests/how-diagram.test.ts > says only what the SLM file says about restarts
- ✓ tests/panel.test.ts > panel v1 event parser > reads hello with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads twin with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads twin with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads fault with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads fault with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads date with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads watchdog with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > reads heartbeat with its protocol fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid unknown fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid hello fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid hello fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid twin fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid watchdog fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid fault fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid fault fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid heartbeat fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid date fields
- ✓ tests/panel.test.ts > panel v1 event parser > rejects duplicate fields and nonfinite values
- ✓ tests/panel.test.ts > panel link > counts from startup through the first byte deadline
- ✓ tests/panel.test.ts > panel link > counts any body bytes even without a complete frame
- ✓ tests/panel.test.ts > panel link > accepts UTF-8 and CRLF split at arbitrary byte boundaries, plus multiple frames per read
- ✓ tests/panel.test.ts > panel link > keeps the replay source consistent for the entire stream
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
- ✓ tests/panel.test.ts > panel link > rejects a non-hello payload at startup
- ✓ tests/panel.test.ts > bridge address > accepts http://localhost:8091
- ✓ tests/panel.test.ts > bridge address > accepts http://127.0.0.1:8091
- ✓ tests/panel.test.ts > bridge address > accepts https://10.1.0.1
- ✓ tests/panel.test.ts > bridge address > accepts http://172.31.255.254
- ✓ tests/panel.test.ts > bridge address > accepts http://192.168.1.222
- ✓ tests/panel.test.ts > bridge address > accepts http://[::1]:8080
- ✓ tests/panel.test.ts > bridge address > accepts http://[fd12::1]
- ✓ tests/panel.test.ts > bridge address > rejects https://example.org
- ✓ tests/panel.test.ts > bridge address > rejects http://8.8.8.8
- ✓ tests/panel.test.ts > bridge address > rejects http://172.32.0.1
- ✓ tests/panel.test.ts > bridge address > rejects http://[2001:db8::1]
- ✓ tests/panel.test.ts > bridge address > rejects http://127.0.0.1@example.org
- ✓ tests/panel.test.ts > bridge address > rejects http://localhost/events
- ✓ tests/panel.test.ts > bridge address > rejects http://127.0.0.1?next=bad
- ✓ tests/panel.test.ts > bridge address > rejects http://127.1
- ✓ tests/panel.test.ts > bridge address > rejects http://0x7f000001
- ✓ tests/panel.test.ts > bridge address > rejects file:///127.0.0.1
- ✓ tests/panel.test.ts > bridge address > rejects http://localhost:99999
- ✓ tests/panel.test.ts > fault hash row > names a replayed hash as the normalized event hash
- ✓ tests/panel.test.ts > fault hash row > says the live bench sends no receipt hash instead of showing Pending
- ✓ tests/panel.test.ts > fault hash row > shows a live receipt hash when one arrives
- ✓ tests/panel.test.ts > guest date > is shown in LIVE mode on the local machine
- ✓ tests/panel.test.ts > guest date > is not rendered in replay mode, even locally
- ✓ tests/panel.test.ts > guest date > is not rendered on the deployed site, even if a live stream reaches it
- ✓ tests/panel.test.ts > guest date > is not rendered before a date arrives or once the stream ends
  ✓ tests/pages.test.ts > index.html states no run timing
  ✓ tests/pages.test.ts > evidence.html states no run timing
  ✓ tests/pages.test.ts > judge.html states no run timing
@@ -156,15 +78,27 @@
  ✓ tests/pages.test.ts > uses plain punctuation: no em dash, en dash or curly quote on any page or in any script
  ✓ tests/pages.test.ts > says what the browser check covers and points to the Python verifier
  ✓ tests/pages.test.ts > ships the panel with no guest date element or placeholder
- ✓ tests/bench.test.ts > recorded twin benches > reads the committed frames with the live protocol parser, the watchdog bench first
- ✓ tests/bench.test.ts > recorded twin benches > tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged
- ✓ tests/bench.test.ts > recorded twin benches > tells the film take the same way with its own PIDs
- ✓ tests/bench.test.ts > recorded twin benches > walks the bench in recorded order
- ✓ tests/bench.test.ts > recorded twin benches > does not claim a restart the frames do not show
- ✓ tests/bench.test.ts > recorded twin benches > refuses a guest date frame, a frame that breaks the protocol, and a guest that is not QNX
- ✓ tests/bench.test.ts > where the panel starts > opens a public page on the recorded bench and calls no local address
- ✓ tests/bench.test.ts > where the panel starts > tries the live bridge on the bench machine, or when asked
- ✓ tests/bench.test.ts > where the panel starts > says a recorded bench sent no receipt hash, and shows one when a bench sends it
+ ✓ tests/how-diagram.test.ts > diagram label slm > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label aged > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label warpd > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label rt > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label watch > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label bridge > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label panel > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label verify > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label park > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label reply > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label restart > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label log > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label beat > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label breath > names something the repository holds
+ ✓ tests/how-diagram.test.ts > diagram label events > names something the repository holds
+ ✓ tests/how-diagram.test.ts > fails a label whose proof is not in the code
+ ✓ tests/how-diagram.test.ts > draws every part and every link in both layouts
+ ✓ tests/how-diagram.test.ts > keeps every word of each part, whatever the wrapping
+ ✓ tests/how-diagram.test.ts > says only what the SLM file says about restarts
+ ✓ tests/how-diagram.test.ts > draws every edge once in each layout, from the part that sends to the part that receives
+ ✓ tests/how-diagram.test.ts > names both breath pages and both start scripts where the edges say they come from
  ✓ tests/site-content.test.ts > index.html > leaves no template marker behind
  ✓ tests/site-content.test.ts > index.html > asks search engines to stay away until the site is switched to indexable
  ✓ tests/site-content.test.ts > index.html > says nothing about a codelab until its link is published
@@ -199,6 +133,74 @@
  ✓ tests/site-content.test.ts > shows one or two sentences on a QNX card and folds the rest under More
  ✓ tests/site-content.test.ts > keeps the on -R command as code on the evidence page
  ✓ tests/site-content.test.ts > draws the how-it-works diagram into Home at build time, in a wide and a tall layout
+ ✓ tests/panel.test.ts > panel v1 event parser > reads hello with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads twin with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads twin with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads fault with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads fault with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads date with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads watchdog with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > reads heartbeat with its protocol fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid unknown fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid hello fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid hello fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid breath fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid twin fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid watchdog fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid fault fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid fault fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid heartbeat fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects invalid date fields
+ ✓ tests/panel.test.ts > panel v1 event parser > rejects duplicate fields and nonfinite values
+ ✓ tests/panel.test.ts > panel link > counts from startup through the first byte deadline
+ ✓ tests/panel.test.ts > panel link > counts any body bytes even without a complete frame
+ ✓ tests/panel.test.ts > panel link > accepts UTF-8 and CRLF split at arbitrary byte boundaries, plus multiple frames per read
+ ✓ tests/panel.test.ts > panel link > keeps the replay source consistent for the entire stream
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > latches an invalid frame until a new connection
+ ✓ tests/panel.test.ts > panel link > rejects a non-hello payload at startup
+ ✓ tests/panel.test.ts > bridge address > accepts http://localhost:8091
+ ✓ tests/panel.test.ts > bridge address > accepts http://127.0.0.1:8091
+ ✓ tests/panel.test.ts > bridge address > accepts https://10.1.0.1
+ ✓ tests/panel.test.ts > bridge address > accepts http://172.31.255.254
+ ✓ tests/panel.test.ts > bridge address > accepts http://192.168.1.222
+ ✓ tests/panel.test.ts > bridge address > accepts http://[::1]:8080
+ ✓ tests/panel.test.ts > bridge address > accepts http://[fd12::1]
+ ✓ tests/panel.test.ts > bridge address > rejects https://example.org
+ ✓ tests/panel.test.ts > bridge address > rejects http://8.8.8.8
+ ✓ tests/panel.test.ts > bridge address > rejects http://172.32.0.1
+ ✓ tests/panel.test.ts > bridge address > rejects http://[2001:db8::1]
+ ✓ tests/panel.test.ts > bridge address > rejects http://127.0.0.1@example.org
+ ✓ tests/panel.test.ts > bridge address > rejects http://localhost/events
+ ✓ tests/panel.test.ts > bridge address > rejects http://127.0.0.1?next=bad
+ ✓ tests/panel.test.ts > bridge address > rejects http://127.1
+ ✓ tests/panel.test.ts > bridge address > rejects http://0x7f000001
+ ✓ tests/panel.test.ts > bridge address > rejects file:///127.0.0.1
+ ✓ tests/panel.test.ts > bridge address > rejects http://localhost:99999
+ ✓ tests/panel.test.ts > fault hash row > names a replayed hash as the normalized event hash
+ ✓ tests/panel.test.ts > fault hash row > says the live bench sends no receipt hash instead of showing Pending
+ ✓ tests/panel.test.ts > fault hash row > shows a live receipt hash when one arrives
+ ✓ tests/panel.test.ts > guest date > is shown in LIVE mode on the local machine
+ ✓ tests/panel.test.ts > guest date > is not rendered in replay mode, even locally
+ ✓ tests/panel.test.ts > guest date > is not rendered on the deployed site, even if a live stream reaches it
+ ✓ tests/panel.test.ts > guest date > is not rendered before a date arrives or once the stream ends
+ ✓ tests/bench.test.ts > recorded twin benches > reads the committed frames with the live protocol parser, the watchdog bench first
+ ✓ tests/bench.test.ts > recorded twin benches > tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged
+ ✓ tests/bench.test.ts > recorded twin benches > tells the film take the same way with its own PIDs
+ ✓ tests/bench.test.ts > recorded twin benches > walks the bench in recorded order
+ ✓ tests/bench.test.ts > recorded twin benches > does not claim a restart the frames do not show
+ ✓ tests/bench.test.ts > recorded twin benches > refuses a guest date frame, a frame that breaks the protocol, and a guest that is not QNX
+ ✓ tests/bench.test.ts > where the panel starts > opens a public page on the recorded bench and calls no local address
+ ✓ tests/bench.test.ts > where the panel starts > tries the live bridge on the bench machine, or when asked
+ ✓ tests/bench.test.ts > where the panel starts > says a recorded bench sent no receipt hash, and shows one when a bench sends it
  ✓ tests/receipt.test.ts > receipt checks > names the host model only after its log matched
  ✓ tests/receipt.test.ts > receipt checks > claims no shared hash when the runs differ, and nothing about the guest for a model run
  ✓ tests/player.test.ts > opens on the recorded failure under reduced motion, never on a frozen start
@@ -228,5 +230,7 @@
  ✓ tests/evidence.test.ts > counted QNX guest pack > fails a run whose header changed, and a whole case whose events changed
  ✓ tests/evidence.test.ts > counted QNX guest pack > fails a run whose receipt hash was edited, and refuses a path outside the counted folder
  ✓ tests/evidence.test.ts > counted QNX guest pack > reports a missing body as a transfer failure and keeps the other case
+ ✓ tests/evidence.test.ts > an incomplete guest pack > is refused when a case is missing, so 10 of 10 can never read as a full pass
+ ✓ tests/evidence.test.ts > an incomplete guest pack > is refused when a case holds fewer than five runs, or lists one log twice
  Test Files  9 passed (9)
-      Tests  228 passed (228)
+      Tests  232 passed (232)

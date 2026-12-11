@@ -18,11 +18,18 @@ medical device.
   run's header line (`index.json`). Before writing, the script checks each log:
   its SHA-256 equals `log_sha256` on the runner's receipt, `tools/verify_evidence.py`
   reads it and its day rule passes, and its body equals the case body byte for
-  byte. `--check` fails if the committed pack is stale.
+  byte. It first runs the full counted check, the command in JUDGES.md.
+  `--check` fails if the committed pack is stale.
 - **Browser check.** `web/site/src/evidence.ts` `loadGuestPack()` rebuilds each
   log as header + newline + body, checks the SHA-256 of those bytes against the
   receipt, and recomputes the normalized event hash (`readBody()`), the same
-  hash the Python verifier checks. A failed check fails that run's row.
+  hash the Python verifier checks. A failed check fails that run's row. A pack
+  with a missing case, or with fewer than five runs in a case, is refused, so a
+  short pack cannot read as a full pass.
+- **Limit of the browser check.** The receipt hashes the browser checks
+  against ship with the site, in the pack. Someone who could change the site
+  could change both. The evidence page says so, and points to the Python check,
+  which reads the receipts from the repository.
 - **Home.** `web/site/src/home.ts` `start()` loads the guest logs first and
   replays run 1 of each planted case. The label reads `REPLAY · QNX GUEST LOG`.
   `#source-toggle` switches to the host model, labelled
@@ -34,7 +41,7 @@ medical device.
   `b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb` is the
   same on all 5 guest runs and on the model log. The site says so on the
   receipt and on `/evidence`. The signed-counter (wrap) case gets no same-hash
-  claim: the guest logs fail on day 248.551389 and the model log on day
+  claim with the model: the guest logs fail on day 248.551389 and the model log on day
   248.551348. `/evidence` says why (`evidence-page.ts` `compare()`): the guest
   program checks its counter each time it wakes, one virtual minute apart
   (`ventd/ventd.c` main loop; counted runs use `--period-ms 60000`), and the
@@ -84,11 +91,17 @@ medical device.
   real-time line always moves. The aged line moves with the playhead and goes
   flat on the failure day, then "SLM restarted it" lands. The states come from
   the recorded bench, and `match()` shows them only for a run that fails with
-  that bench's defect on that bench's virtual day. For the signed-counter case
-  the strip is hidden and a line says the bench ran the alarm-table defect.
+  that bench's defect on that bench's virtual day, and only when the QNX guest
+  log is the source. For the signed-counter case, and for the host model, the
+  strip is hidden and a line says why.
+- The defect cards and the failure milestone show the failure day to six
+  places (248.551389 for the guest, 248.551348 for the model). The large clock
+  digits stay at two places.
 - How it works is an inline SVG diagram built at build time
   (`web/site/src/how-diagram.ts`), wide and tall. Every label lists where the
-  code holds it; `web/site/tests/how-diagram.test.ts` greps each one.
+  code holds it; `web/site/tests/how-diagram.test.ts` greps each one. Each edge
+  names the part it leaves and the part it reaches, and the build fails if a
+  layout draws it from another box.
 - The red failure milestone reads "× Failed here", not "✓ Reached"
   (`home/clock.ts`). "The real long soak still runs for sign-off" appears once.
 - The days stack shows an outline for every week before it plays
@@ -134,7 +147,7 @@ panel. The model is named only as the second source.
 | What | Red | Green |
 |---|---|---|
 | Guest pack and bench frames match the committed evidence | `evidence/ln-web/pack-red.txt` (3 planted changes, each refused) | `evidence/ln-web/pack-green.txt` |
-| Browser tests, axe included | `evidence/ln-web/e2e-red-chromium-1440.txt`, `evidence/ln-web/e2e-red-phone-overflow.txt` | `evidence/ln-web/e2e-green.txt` (52 passed) |
+| Browser tests, axe included | `evidence/ln-web/e2e-red-chromium-1440.txt`, `evidence/ln-web/e2e-red-phone-overflow.txt` | `evidence/ln-web/e2e-green.txt` (52 passed), and the same job green in CI |
 | Unit tests, with the tamper cases for the pack loader and the bench reader | the cases named "fails a run whose header changed", "refuses a guest date frame" and "fails a label whose proof is not in the code" assert the refusals | `evidence/ln-web/unit-green.txt` |
 | Lighthouse | not applicable | `evidence/ln-web/lighthouse.txt` |
 
@@ -142,6 +155,25 @@ Lighthouse ran headless from the command line with the Chromium that
 Playwright installs: accessibility 100 and best practices 100 on all four pages
 at desk and phone profiles. SEO reads 69 because the site still asks search
 engines to stay away (`indexable: false`).
+
+## Second-model review
+
+One adversarial pass by a second model family over `88eb10d..71b7743` found
+eight items. Fixed: a short pack passing as complete; bench states shown beside
+the host model; the phone diagram drawing the breath pages from the watchdog;
+the link preview image not saying the line shapes are illustrative; a fallback
+test that could pass without the bridge being tried. Changed in part: the
+failure day now shows to six places on the defect cards and the failure
+milestone. Kept as is, with the reason:
+
+- "Same event hash on 5 of 5 guest runs" stays for the signed-counter case. It
+  is a claim about the five guest runs only, the browser checks it, and the
+  Python verifier prints the same. The claim the site does not make for that
+  case is a hash shared with the model.
+- `?live=1` still connects without a click. It is the documented way to point
+  a public copy of the panel at a bench.
+- The watchdog row of the QNX map names its own period and limit. That text
+  comes from `docs/QNX-MAP.md`, which this branch does not edit.
 
 ## Not done, and why
 

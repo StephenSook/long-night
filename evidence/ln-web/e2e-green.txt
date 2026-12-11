@@ -1,64 +1,64 @@
 # GREEN. Browser tests on the built site: axe on every page, Chromium and WebKit, 1440x900 and 390x844, reduced motion.
-# Lane ln-web, 2026-12-11T18:28:06Z. Command: npm run e2e (in web/site, after npm run build). Exit 0. Test durations removed.
+# Lane ln-web, 2026-12-11T18:42:07Z. Command: npm run e2e (in web/site, after npm run build). Exit 0. Test durations removed.
 # The 4 skipped tests are the link preview image writer, which runs only with OG_WRITE=1.
 > e2e
 > playwright test
 Running 56 tests using 7 workers
   -   1 [chromium-1440] › e2e/og.e2e.ts:12:1 › writes the link preview image from real frames
-  ✓   8 [chromium-1440] › e2e/site.e2e.ts:163:3 › Evidence › lands on the run a receipt links to
-  ✓   6 [chromium-1440] › e2e/site.e2e.ts:74:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
-  ✓   3 [chromium-1440] › e2e/site.e2e.ts:124:3 › Home with reduced motion › opens on the final reading with the twins already told
-  ✓  11 [chromium-1440] › e2e/site.e2e.ts:230:1 › keeps the Setup form on the screen and refuses a public address
-  ✓   9 [chromium-1440] › e2e/site.e2e.ts:172:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
-  ✓  12 [chromium-1440] › e2e/site.e2e.ts:246:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
-  ✓   4 [chromium-1440] › e2e/site.e2e.ts:137:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
-  ✓  13 [chromium-1440] › e2e/site.e2e.ts:257:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
-  ✓  14 [chromium-1440] › e2e/site.e2e.ts:272:1 › every page carries its link preview tags and the image exists
-  -  15 [webkit-1440] › e2e/og.e2e.ts:12:1 › writes the link preview image from real frames
-  ✓   5 [chromium-1440] › e2e/site.e2e.ts:107:3 › Home › draws the diagram that fits the screen, and every section
-  ✓  17 [webkit-1440] › e2e/site.e2e.ts:74:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
-  ✓   2 [chromium-1440] › e2e/site.e2e.ts:95:3 › Home › has no accessibility violations at the start or on the failure day
-  ✓   7 [chromium-1440] › e2e/site.e2e.ts:41:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
-  ✓  19 [webkit-1440] › e2e/site.e2e.ts:124:3 › Home with reduced motion › opens on the final reading with the twins already told
-  ✓  22 [webkit-1440] › e2e/site.e2e.ts:163:3 › Evidence › lands on the run a receipt links to
-  ✓  16 [webkit-1440] › e2e/site.e2e.ts:41:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
-  ✓  23 [webkit-1440] › e2e/site.e2e.ts:172:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
-  ✓  21 [webkit-1440] › e2e/site.e2e.ts:137:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
-  ✓  25 [webkit-1440] › e2e/site.e2e.ts:230:1 › keeps the Setup form on the screen and refuses a public address
-  ✓  18 [webkit-1440] › e2e/site.e2e.ts:95:3 › Home › has no accessibility violations at the start or on the failure day
-  ✓  26 [webkit-1440] › e2e/site.e2e.ts:246:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
-  ✓  28 [webkit-1440] › e2e/site.e2e.ts:272:1 › every page carries its link preview tags and the image exists
-  ✓  27 [webkit-1440] › e2e/site.e2e.ts:257:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✓   8 [chromium-1440] › e2e/site.e2e.ts:173:3 › Evidence › lands on the run a receipt links to
+  ✓   4 [chromium-1440] › e2e/site.e2e.ts:75:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
+  ✓   5 [chromium-1440] › e2e/site.e2e.ts:134:3 › Home with reduced motion › opens on the final reading with the twins already told
+  ✓  11 [chromium-1440] › e2e/site.e2e.ts:246:1 › keeps the Setup form on the screen and refuses a public address
+  ✓   9 [chromium-1440] › e2e/site.e2e.ts:182:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
+  ✓  12 [chromium-1440] › e2e/site.e2e.ts:262:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
+  ✓   3 [chromium-1440] › e2e/site.e2e.ts:147:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
+  ✓  13 [chromium-1440] › e2e/site.e2e.ts:273:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✓  14 [chromium-1440] › e2e/site.e2e.ts:288:1 › every page carries its link preview tags and the image exists
+  ✓   6 [chromium-1440] › e2e/site.e2e.ts:42:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
+  ✓   2 [chromium-1440] › e2e/site.e2e.ts:117:3 › Home › draws the diagram that fits the screen, and every section
+  -  16 [webkit-1440] › e2e/og.e2e.ts:12:1 › writes the link preview image from real frames
+  ✓   7 [chromium-1440] › e2e/site.e2e.ts:105:3 › Home › has no accessibility violations at the start or on the failure day
+  ✓  17 [webkit-1440] › e2e/site.e2e.ts:75:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
+  ✓  21 [webkit-1440] › e2e/site.e2e.ts:173:3 › Evidence › lands on the run a receipt links to
+  ✓  15 [webkit-1440] › e2e/site.e2e.ts:42:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
+  ✓  10 [chromium-1440] › e2e/site.e2e.ts:230:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
+  ✓  20 [webkit-1440] › e2e/site.e2e.ts:134:3 › Home with reduced motion › opens on the final reading with the twins already told
+  ✓  19 [webkit-1440] › e2e/site.e2e.ts:117:3 › Home › draws the diagram that fits the screen, and every section
+  ✓  24 [webkit-1440] › e2e/site.e2e.ts:262:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
+  ✓  22 [webkit-1440] › e2e/site.e2e.ts:182:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
+  ✓  26 [webkit-1440] › e2e/site.e2e.ts:273:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✓  18 [webkit-1440] › e2e/site.e2e.ts:105:3 › Home › has no accessibility violations at the start or on the failure day
+  ✓  27 [webkit-1440] › e2e/site.e2e.ts:288:1 › every page carries its link preview tags and the image exists
   -  29 [chromium-390] › e2e/og.e2e.ts:12:1 › writes the link preview image from real frames
-  ✓  20 [webkit-1440] › e2e/site.e2e.ts:107:3 › Home › draws the diagram that fits the screen, and every section
-  ✓  32 [chromium-390] › e2e/site.e2e.ts:74:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
-  ✓  34 [chromium-390] › e2e/site.e2e.ts:124:3 › Home with reduced motion › opens on the final reading with the twins already told
-  ✓  10 [chromium-1440] › e2e/site.e2e.ts:220:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
-  ✓  36 [chromium-390] › e2e/site.e2e.ts:163:3 › Evidence › lands on the run a receipt links to
-  ✓  35 [chromium-390] › e2e/site.e2e.ts:137:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
-  ✓  38 [chromium-390] › e2e/site.e2e.ts:172:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
-  ✓  39 [chromium-390] › e2e/site.e2e.ts:230:1 › keeps the Setup form on the screen and refuses a public address
-  ✓  31 [chromium-390] › e2e/site.e2e.ts:107:3 › Home › draws the diagram that fits the screen, and every section
-  ✓  40 [chromium-390] › e2e/site.e2e.ts:246:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
-  ✓  30 [chromium-390] › e2e/site.e2e.ts:41:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
-  ✓  41 [chromium-390] › e2e/site.e2e.ts:257:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
-  ✓  33 [chromium-390] › e2e/site.e2e.ts:95:3 › Home › has no accessibility violations at the start or on the failure day
-  ✓  42 [chromium-390] › e2e/site.e2e.ts:272:1 › every page carries its link preview tags and the image exists
+  ✓  28 [webkit-1440] › e2e/site.e2e.ts:246:1 › keeps the Setup form on the screen and refuses a public address
+  ✓  23 [webkit-1440] › e2e/site.e2e.ts:230:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
+  ✓  25 [webkit-1440] › e2e/site.e2e.ts:147:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
+  ✓  33 [chromium-390] › e2e/site.e2e.ts:75:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
+  ✓  31 [chromium-390] › e2e/site.e2e.ts:117:3 › Home › draws the diagram that fits the screen, and every section
+  ✓  30 [chromium-390] › e2e/site.e2e.ts:42:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
+  ✓  39 [chromium-390] › e2e/site.e2e.ts:246:1 › keeps the Setup form on the screen and refuses a public address
+  ✓  37 [chromium-390] › e2e/site.e2e.ts:173:3 › Evidence › lands on the run a receipt links to
+  ✓  35 [chromium-390] › e2e/site.e2e.ts:134:3 › Home with reduced motion › opens on the final reading with the twins already told
+  ✓  34 [chromium-390] › e2e/site.e2e.ts:182:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
+  ✓  32 [chromium-390] › e2e/site.e2e.ts:105:3 › Home › has no accessibility violations at the start or on the failure day
+  ✓  40 [chromium-390] › e2e/site.e2e.ts:262:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
+  ✓  42 [chromium-390] › e2e/site.e2e.ts:288:1 › every page carries its link preview tags and the image exists
+  ✓  41 [chromium-390] › e2e/site.e2e.ts:273:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✓  36 [chromium-390] › e2e/site.e2e.ts:147:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
   -  43 [webkit-390] › e2e/og.e2e.ts:12:1 › writes the link preview image from real frames
-  ✓  45 [webkit-390] › e2e/site.e2e.ts:74:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
-  ✓  48 [webkit-390] › e2e/site.e2e.ts:124:3 › Home with reduced motion › opens on the final reading with the twins already told
-  ✓  24 [webkit-1440] › e2e/site.e2e.ts:220:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
-  ✓  50 [webkit-390] › e2e/site.e2e.ts:163:3 › Evidence › lands on the run a receipt links to
-  ✓  44 [webkit-390] › e2e/site.e2e.ts:41:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
-  ✓  49 [webkit-390] › e2e/site.e2e.ts:137:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
-  ✓  47 [webkit-390] › e2e/site.e2e.ts:107:3 › Home › draws the diagram that fits the screen, and every section
-  ✓  53 [webkit-390] › e2e/site.e2e.ts:230:1 › keeps the Setup form on the screen and refuses a public address
-  ✓  46 [webkit-390] › e2e/site.e2e.ts:95:3 › Home › has no accessibility violations at the start or on the failure day
-  ✓  52 [webkit-390] › e2e/site.e2e.ts:172:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
-  ✓  56 [webkit-390] › e2e/site.e2e.ts:272:1 › every page carries its link preview tags and the image exists
-  ✓  54 [webkit-390] › e2e/site.e2e.ts:246:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
-  ✓  55 [webkit-390] › e2e/site.e2e.ts:257:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
-  ✓  37 [chromium-390] › e2e/site.e2e.ts:220:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
-  ✓  51 [webkit-390] › e2e/site.e2e.ts:220:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
+  ✓  38 [chromium-390] › e2e/site.e2e.ts:230:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
+  ✓  46 [webkit-390] › e2e/site.e2e.ts:75:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
+  ✓  49 [webkit-390] › e2e/site.e2e.ts:134:3 › Home with reduced motion › opens on the final reading with the twins already told
+  ✓  44 [webkit-390] › e2e/site.e2e.ts:42:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
+  ✓  53 [webkit-390] › e2e/site.e2e.ts:246:1 › keeps the Setup form on the screen and refuses a public address
+  ✓  47 [webkit-390] › e2e/site.e2e.ts:117:3 › Home › draws the diagram that fits the screen, and every section
+  ✓  52 [webkit-390] › e2e/site.e2e.ts:173:3 › Evidence › lands on the run a receipt links to
+  ✓  48 [webkit-390] › e2e/site.e2e.ts:147:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
+  ✓  50 [webkit-390] › e2e/site.e2e.ts:182:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
+  ✓  45 [webkit-390] › e2e/site.e2e.ts:105:3 › Home › has no accessibility violations at the start or on the failure day
+  ✓  56 [webkit-390] › e2e/site.e2e.ts:288:1 › every page carries its link preview tags and the image exists
+  ✓  55 [webkit-390] › e2e/site.e2e.ts:273:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✓  54 [webkit-390] › e2e/site.e2e.ts:262:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
+  ✓  51 [webkit-390] › e2e/site.e2e.ts:230:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
   4 skipped
   52 passed
