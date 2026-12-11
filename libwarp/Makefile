@@ -13,7 +13,7 @@ CFLAGS  := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIC -fvisibility=h
 SRCS    := warp_core.c warp_clock.c warp_sleep.c warp_timer.c
 HDRS    := warp_internal.h ../engine/include/warp_proto.h chains.mk
 WRAPPERS := clock_gettime time gettimeofday ClockTime ClockTime_r \
-            clock_nanosleep nanosleep sleep usleep \
+            clock_nanosleep nanosleep sleep usleep delay \
             timer_create timer_settime timer_gettime timer_getoverrun timer_delete
 MUTANTS := $(foreach w,$(WRAPPERS),$(OUT)/mutants/libwarp-no-$(w).so)
 
