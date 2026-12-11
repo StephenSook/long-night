@@ -160,8 +160,8 @@ Save the `test-restart.sh` block from **Test the repair rule** next to your C an
 
 <!-- dry-run: build -->
 ```bash
-qcc -Vgcc_ntox86_64 -std=c11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o heartbeatd heartbeatd.c -lslog2
-qcc -Vgcc_ntox86_64 -std=c11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o reporterd reporterd.c
+qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o heartbeatd heartbeatd.c -lslog2
+qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o reporterd reporterd.c
 ```
 
 Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging directory on the guest. Open a root shell on the guest. Set `staging` to the absolute path of your staging directory, then run this block.
