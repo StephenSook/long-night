@@ -114,7 +114,7 @@ it('opens Home on a poster line, names who it is for, and keeps the long sentenc
 it('says which waits count, when a run is VOID, and that a short wait can slip between scans, on the evidence page', () => {
   const evidence = read('evidence.html')
   expect(evidence).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
-  expect(evidence).toContain('In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.')
+  expect(evidence).toContain('In the 15 counted ventd runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. In the counted runs with several processes or threads, warpd first stops every member, then reads all their threads. Other runs with several members are development trials.')
   expect(evidence).toContain('The twin bench under SLM is a development run. It is not one of the counted runs.')
   // Home keeps the plain story. The engine words live one click away.
   expect(read('index.html')).not.toMatch(/warpd observes|marks the run VOID/)
