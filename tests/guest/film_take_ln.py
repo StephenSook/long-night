@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -46,11 +47,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
 
 import bench as B  # noqa: E402
-import script_rec as SR  # noqa: E402
 from engine.run_counted import git, guest  # noqa: E402
+
+# By path, never by putting tools/ on sys.path: tools/numbers.py would shadow
+# the standard library's numbers module (decimal then fails to import, and
+# Pillow can no longer save a PNG).
+_spec = importlib.util.spec_from_file_location("script_rec", ROOT / "tools" / "script_rec.py")
+SR = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(SR)
 
 WEB_PORT = 4193
 PIDIN = "sudo -n pidin -p ventd -F '%a %b %N %p'"

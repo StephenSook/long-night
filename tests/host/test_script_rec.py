@@ -1,14 +1,17 @@
 """tools/script_rec.py: reading a macOS `script -r` recording for a film take."""
 from __future__ import annotations
 
-import sys
+import importlib.util
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
-
-import script_rec as SR  # noqa: E402
+# By path, never by putting tools/ on sys.path: tools/numbers.py would shadow
+# the standard library's numbers module (decimal then fails to import, and
+# Pillow can no longer save a PNG).
+_spec = importlib.util.spec_from_file_location("script_rec", ROOT / "tools" / "script_rec.py")
+SR = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(SR)
 
 
 def rec(*records: tuple[float, str, bytes]) -> bytes:
@@ -76,6 +79,15 @@ class PlanTest(unittest.TestCase):
     def test_wrapping_keeps_every_character(self):
         self.assertEqual(SR.wrap("abcdefg", 3), ["abc", "def", "g"])
         self.assertEqual(SR.wrap("", 3), [""])
+
+
+class TakeScriptTest(unittest.TestCase):
+    def test_tools_is_never_put_on_sys_path(self):
+        # The first LN-T3 run failed this way: with tools/ first on sys.path,
+        # `import numbers` found tools/numbers.py and Pillow lost its PNG writer.
+        src = (ROOT / "tests" / "guest" / "film_take_ln.py").read_text()
+        self.assertNotIn('ROOT / "tools"))', src)
+        self.assertIn('spec_from_file_location("script_rec"', src)
 
 
 if __name__ == "__main__":
