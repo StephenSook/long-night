@@ -1,0 +1,27 @@
+lnwatch.5599254 ready: pid 5599254 at priority 50, watching /ln-breath-rt and /ln-breath-aged
+lnwatch.5599254 rt copy heartbeat ABSENT -> FRESH (pid 5607440)
+warpd.5718044 reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd.5718044 ready: /dev/warp attached by pid 5718044 at priority 30; only pid 5718041 may join
+warpd.5718044 member slot 0 joined: pid 5718041
+lnwatch.5599254 aged copy heartbeat ABSENT -> FRESH (pid 5718041)
+warpd.5718044 member slot 0 logged fail {"reason":"table"} at virtual day 170.666667
+warpd.5718044 member pid 5718041 left at virtual day 170.666667
+warpd.5718044 run ended: outcome FAIL_DETECTED, 8194 events, at virtual day 170.666667
+lnwatch.5599254 aged copy heartbeat FRESH -> STALE (pid 5718041)
+warpd.5881884 reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd.5881884 ready: /dev/warp attached by pid 5881884 at priority 30; only pid 5881881 may join
+lnwatch.5599254 aged copy heartbeat STALE -> ABSENT (pid 5718041)
+warpd.5881884 member slot 0 joined: pid 5881881
+lnwatch.5599254 aged copy heartbeat ABSENT -> FRESH (pid 5881881)
+lnwatch.5599254 rt copy heartbeat FRESH -> STALE (pid 5607440)
+lnwatch.5599254 rt copy heartbeat STALE -> FRESH (pid 5607440)
+warpd.5881884 refused a hello from pid 6094884: only pid 5881881 may join this run
+warpd.5881884 member slot 0 logged fail {"reason":"table"} at virtual day 170.666667
+warpd.5881884 member pid 5881881 left at virtual day 170.666667
+warpd.5881884 run ended: outcome FAIL_DETECTED, 8194 events, at virtual day 170.666667
+lnwatch.5599254 aged copy heartbeat FRESH -> STALE (pid 5881881)
+lnwatch.5599254 aged copy heartbeat STALE -> ABSENT (pid 5881881)
+warpd.6594588 reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd.6594588 ready: /dev/warp attached by pid 6594588 at priority 30; only pid 6594585 may join
+warpd.6594588 member slot 0 joined: pid 6594585
+lnwatch.5599254 aged copy heartbeat ABSENT -> FRESH (pid 6594585)

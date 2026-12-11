@@ -1,0 +1,73 @@
+{
+ "aged_ring_after": "FRESH",
+ "binary_sha256": {
+  "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+  "lnbridge": "132aa7300da1876184ae25e800b19ba709b15420013ff5df20f16aad7d9fd33e",
+  "lnwatch": "35b837aa64dab8680086573b2d1cd7e1e4588eab65a2de3dc61e3c5ee3ca04db",
+  "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+  "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+  "ventd-fixed": "bef66bcd220dc99e5c56d1deb667fc447cf8bd2ccca195a5f5461f9cd9e4e90d",
+  "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+  "warpctl": "a1ffeb107e0134c9d1c1a6fa142136366d0cc46cdbedc873c2b5f314c66163e9",
+  "warpd": "9052fc5ea3f022df11fd034c67a1552a03f39efd42e2b25bb44c9f09e7eacc5d"
+ },
+ "checks": [
+  {
+   "name": "the bench came up: both copies ALIVE and the watchdog UP",
+   "pass": true
+  },
+  {
+   "name": "the SIGKILL reached a live lnbridge and that process ended",
+   "pass": true
+  },
+  {
+   "name": "red: with repair none, lnbridge stayed down after SIGKILL",
+   "pass": true
+  },
+  {
+   "name": "the aged copy kept its pid and was not restarted",
+   "pass": true
+  },
+  {
+   "name": "the aged copy kept breathing after the kill",
+   "pass": true
+  },
+  {
+   "name": "the real-time copy kept its pid and was not restarted",
+   "pass": true
+  },
+  {
+   "name": "no bench process was left running after SLM stopped",
+   "pass": true
+  }
+ ],
+ "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+ "component": "lnbridge",
+ "config_sha256": {
+  "forecast.py": "ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418",
+  "ln_forecast.py": "90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b",
+  "longnight.xml": "7af04e53c878a60d5d8f034a3a3adad5fc8733226187a9d7999616d26542679a",
+  "refmodel.py": "f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0",
+  "start-aged.sh": "4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa",
+  "start-lnbridge.sh": "be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f",
+  "start-lnwatch.sh": "2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b",
+  "start-rt.sh": "c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992",
+  "swap_probe.py": "e8898d436d939a1e58e917960710984d0c4cc1ee8841faa0235daf85c7ae56d3"
+ },
+ "pids_after": {
+  "aged": "11096081",
+  "lnbridge": null,
+  "lnwatch": "10977302",
+  "rt": "10977305"
+ },
+ "pids_before": {
+  "aged": "11096081",
+  "lnbridge": "10985488",
+  "lnwatch": "10977302",
+  "rt": "10977305"
+ },
+ "rc": 0,
+ "repair": "none",
+ "run_id": "fault-lnbridge-red-20261211T193157Z",
+ "target": "lnbridge"
+}

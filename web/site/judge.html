@@ -14,7 +14,8 @@
     <div class="frame header-row">
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a href="/">Home</a>
+        <a href="/" class="nav-home">Home</a>
+        <a href="/panel">Twin panel</a>
         <a href="/evidence">Evidence</a>
         <a href="/judge" aria-current="page">Judge guide</a>
       </nav>
@@ -24,21 +25,40 @@
     <section class="doc-hero frame" aria-labelledby="judge-heading">
       <p class="pill pill-ink">Judge guide</p>
       <h1 id="judge-heading">Take the short tour</h1>
-      <p class="lede">Three stops. Each link opens the page at the right place.</p>
+      <p class="lede">Five stops. The first two show the QNX guest. Each link opens the page at the right place.</p>
     </section>
     <section class="doc-body frame" aria-label="Tour">
       <ol class="stops">
         <li class="stop">
           <span class="stop-num" aria-hidden="true">1</span>
           <div class="stop-body">
-            <p class="pill">Opens Home</p>
-            <h2><a href="/#run">Watch the clock</a></h2>
-            <p>Press Play to see the model clock reach the planted failure day.</p>
-            <p><strong>Look for:</strong> the failure day on the screen, with the label that says where the run came from.</p>
+            <p class="pill">Opens Evidence</p>
+            <h2><a href="/evidence#guest">Check the QNX guest logs</a></h2>
+            <p>Your browser rebuilds all 15 counted logs, checks each against the SHA-256 on its receipt, and recomputes its event hash.</p>
+            <p id="judge-check" class="judge-check mono" role="status">Checking the QNX guest logs in this browser.</p>
+            <p><strong>Look for:</strong> 5 of 5 PASS on each card, and one hash across the five runs.</p>
           </div>
         </li>
         <li class="stop">
           <span class="stop-num" aria-hidden="true">2</span>
+          <div class="stop-body">
+            <p class="pill">Opens Twin panel</p>
+            <h2><a href="/panel">Watch the twins</a></h2>
+            <p>A recorded bench on the QNX guest replays. The aged copy hits its planted fault and SLM restarts it.</p>
+            <p><strong>Look for:</strong> a new PID on ventd-aged, and the same PID on ventd-rt from start to end.</p>
+          </div>
+        </li>
+        <li class="stop">
+          <span class="stop-num" aria-hidden="true">3</span>
+          <div class="stop-body">
+            <p class="pill">Opens Home</p>
+            <h2><a href="/#run">Watch the clock</a></h2>
+            <p>Press Play to see a QNX guest log reach the planted failure day.</p>
+            <p><strong>Look for:</strong> the failure day on the screen, and the label that says where the run came from.</p>
+          </div>
+        </li>
+        <li class="stop">
+          <span class="stop-num" aria-hidden="true">4</span>
           <div class="stop-body">
             <p class="pill">Opens Home</p>
             <h2><a href="/#defects">Pick the other defect</a></h2>
@@ -47,19 +67,19 @@
           </div>
         </li>
         <li class="stop">
-          <span class="stop-num" aria-hidden="true">3</span>
+          <span class="stop-num" aria-hidden="true">5</span>
           <div class="stop-body">
-            <p class="pill">Opens Evidence</p>
-            <h2><a href="/evidence">Verify the evidence</a></h2>
+            <p class="pill">In your terminal</p>
+            <h2><a href="/evidence#counted-command">Run the full check</a></h2>
             <p>The browser recomputes the normalized event hash and checks the displayed day rule. Use the Python verifier for the full check.</p>
-            <p><strong>Look for:</strong> one hash on both the receipt and the evidence card, then PASS in your terminal.</p>
+            <p><strong>Look for:</strong> 5/5 on each of the three lines, then verdict: PASS.</p>
           </div>
         </li>
       </ol>
       <aside class="real" aria-labelledby="real-heading">
         <h2 id="real-heading">What these runs are</h2>
         <p id="judge-source" role="status">Loading the evidence list.</p>
-        <noscript><p><a href="/evidence/manifest.json">Open the evidence manifest</a> to see the source of each log.</p></noscript>
+        <noscript><p><a href="__REPO_URL__/tree/main/evidence/counted-3">Open the counted guest logs</a> in the repository.</p></noscript>
         <p>Each defect is planted in our own ventilator-style test program and is labelled planted. That program is not a medical device.</p>
       </aside>
       <!--codelab:start-->
@@ -77,6 +97,7 @@
       <p class="footer-note"><strong>Prototype, not for real-world use.</strong> Long Night is a development and test tool. Its ventilator-style test program is not a medical device.</p>
       <nav class="footer-links" aria-label="Footer">
         <a href="/">Home</a>
+        <a href="/panel">Twin panel</a>
         <a href="/evidence">Evidence</a>
         <a href="__REPO_URL__">Source code</a>
       </nav>

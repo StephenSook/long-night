@@ -1,0 +1,7 @@
+$ /proc/boot/longnight check
+longnight check: image: ours (code 92eb9bb64046, 18 files match /proc/boot/ln-image.txt)
+longnight check: warp: /dev/warp is up (the boot bench's clock server)
+longnight check: wait: a private warpd parked this process and answered at exactly +60 s of virtual time (60000000000 ns)
+longnight check: threads: REPLY-blocked on our own channel and a condvar wait with a kernel timeout read back right through DCMD_PROC_TIDSTATUS
+longnight check: PASS
+exit status 0

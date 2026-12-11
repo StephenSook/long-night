@@ -1,0 +1,65 @@
+{
+ "binary_sha256": {
+  "ability_probe": "b4e0a1a16d00b61ee0e6baeabef5d173e3ad05a0285020907894f5af45569aa7",
+  "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+  "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+  "warpd": "9052fc5ea3f022df11fd034c67a1552a03f39efd42e2b25bb44c9f09e7eacc5d"
+ },
+ "checks": [
+  {
+   "name": "red: without the drop the probe ran as root",
+   "pass": true
+  },
+  {
+   "name": "red: the allowed wait worked",
+   "pass": true
+  },
+  {
+   "name": "red: without the drop, resmgr_attach on a second clock path worked",
+   "pass": true
+  },
+  {
+   "name": "red: without the drop, raising the thread limit worked",
+   "pass": true
+  },
+  {
+   "name": "red: the probe exited 1 and warpd 0",
+   "pass": true
+  },
+  {
+   "name": "green: the probe ran as root",
+   "pass": true
+  },
+  {
+   "name": "green: warp-run dropped and locked the abilities and checked the effect before exec",
+   "pass": true
+  },
+  {
+   "name": "green: the allowed wait still worked, exact in virtual time",
+   "pass": true
+  },
+  {
+   "name": "green: resmgr_attach on a second clock path refused with EPERM",
+   "pass": true
+  },
+  {
+   "name": "green: still refused with EPERM after asking for PATHSPACE back",
+   "pass": true
+  },
+  {
+   "name": "green: raising the thread limit refused with EPERM",
+   "pass": true
+  },
+  {
+   "name": "green: the probe exited 0 and warpd 0",
+   "pass": true
+  }
+ ],
+ "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+ "green": "warp-run --drop-abilities (green.txt)",
+ "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+ "rc": 0,
+ "red": "warp-run without --drop-abilities (red.txt)",
+ "run_id": "ability-20261211T191428Z",
+ "script_sha256": "1a615d661bcc15fecf686d4456174ede3f2992f0cc13a21f60f66441f222404d"
+}

@@ -1,0 +1,65 @@
+probe: P11 (probes/p11_hold.c, run by probes/run_p11.sh 2000)
+code_sha: a760d4516790630a1a2c9e6bb743082345491499
+p11_hold sha256: 701dbd0452c90ef9b0185cd8ef15b81dd8478964f38c2a466117805e3019ebc3
+guest: QNX 8.0 quickstart image in QEMU (guest ln); prober as root, subject as qnxuser pinned to CPU 3
+states, counts and yes/no answers only; no durations (QNX licence 4.6(i))
+---
+QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+PROBER uid=0 ready shm=/p11-34099222
+OPEN /proc/<subject>/ctl O_RDWR -> ok
+before tid=1 (main) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+before tid=2 (A) state=REPLY timeout_active=0 debug_stopped=0 syscall=11
+before tid=3 (B) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+before tid=4 (C) state=CONDVAR timeout_active=0 debug_stopped=0 syscall=82
+before tid=5 (D) state=RUNNING timeout_active=0 debug_stopped=0 syscall=-1
+before tid=6 (E) state=NANOSLEEP timeout_active=1 debug_stopped=0 syscall=75
+before busy counter moving: yes
+before unblock request on A: 0
+DCMD_PROC_STOP rc=0 (EOK)
+held busy counter moving right after stop returned: no
+held tid=1 (main) state=SEM timeout_active=0 debug_stopped=1 syscall=85
+held tid=2 (A) state=REPLY timeout_active=0 debug_stopped=1 syscall=11
+held tid=3 (B) state=SEM timeout_active=0 debug_stopped=1 syscall=85
+held tid=4 (C) state=CONDVAR timeout_active=0 debug_stopped=1 syscall=82
+held tid=5 (D) state=STOPPED timeout_active=0 debug_stopped=1 syscall=-1
+held tid=6 (E) state=NANOSLEEP timeout_active=1 debug_stopped=1 syscall=75
+held unblock request on A: 0
+held after sem_post: B state=RUNNING
+held B ran: no
+DCMD_PROC_RUN rc=0 (EOK)
+after tid=1 (main) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+after tid=2 (A) state=REPLY timeout_active=0 debug_stopped=0 syscall=11
+after tid=3 (B) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+after tid=4 (C) state=CONDVAR timeout_active=0 debug_stopped=0 syscall=82
+after tid=5 (D) state=RUNNING timeout_active=0 debug_stopped=0 syscall=-1
+after tid=6 (E) state=NANOSLEEP timeout_active=1 debug_stopped=0 syscall=75
+after busy counter moving: yes
+after B woke once: yes (wake_b=1)
+after unblock request on A: 0
+CYCLES 2000
+cycles stop failed: 0
+cycles run failed: 0
+cycles busy counter moved after stop returned: 0
+cycles unblock request on A while held: 0
+cycles A not REPLY: 0
+cycles C not CONDVAR: 0
+cycles E not NANOSLEEP: 0
+cycles main not SEM: 0
+cycles B read SEM while held: 1175
+cycles B still read SEM after sem_post while held: 0
+B wakes counted by the subject: 1176
+final unblock request on A: 0
+final tid=1 (main) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+final tid=2 (A) state=REPLY timeout_active=0 debug_stopped=0 syscall=11
+final tid=3 (B) state=SEM timeout_active=0 debug_stopped=0 syscall=85
+final tid=4 (C) state=CONDVAR timeout_active=0 debug_stopped=0 syscall=82
+final tid=5 (D) state=RUNNING timeout_active=0 debug_stopped=0 syscall=-1
+final tid=6 (E) state=NANOSLEEP timeout_active=1 debug_stopped=0 syscall=75
+second O_RDWR open while the first is open -> Resource busy
+DCMD_PROC_SET_FLAG RLC rc=0 (EOK)
+rlc stop rc=0; busy counter moving while held: no
+rlc after the holding handle closed, busy counter moving: yes
+exit: stop rc=0 (EOK), info rc=0, terminating=1, run rc=0 (EOK), after several stop and run cycles
+exit: subject gone afterwards: yes
+SUBJECT eintr=0 spurious=0 wake_b=1176 replied=1
+prober exit 0 subject exit 0

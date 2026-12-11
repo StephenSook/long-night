@@ -1,18 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { fillPage, qnxList, robotsTxt, type Piece, type SiteConfig } from '../src/site-content'
+import { fillPage, qnxList, robotsTxt, sentences, socialTags, withCode, type Piece, type SiteConfig } from '../src/site-content'
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const pages = ['index.html', 'evidence.html', 'judge.html', 'panel.html']
 const pieces: Piece[] = JSON.parse(read('src/qnx-map.json'))
 const repo = 'https://github.com/example/long-night'
-const site = (codelabUrl = '', indexable = false): SiteConfig => ({ repoUrl: repo, codelabUrl, indexable })
+const site = (codelabUrl = '', indexable = false): SiteConfig =>
+  ({ repoUrl: repo, siteUrl: 'https://long-night.example', codelabUrl, indexable })
 
 describe.each(pages)('%s', (file) => {
   it('leaves no template marker behind', () => {
     for (const config of [site(), site('https://codelab.example/long-night')]) {
       const html = fillPage(read(file), config, pieces)
-      expect(html).not.toMatch(/__REPO_URL__|<!--(?:qnx-map|codelab[^>]*)-->/)
+      expect(html).not.toMatch(/__REPO_URL__|<!--(?:qnx-map|how-diagram|codelab[^>]*)-->/)
     }
   })
 
@@ -51,7 +52,7 @@ it('refuses a codelab link that is not https', () => {
 it('draws the QNX map on the evidence page only, with a word beside every status icon', () => {
   expect(fillPage(read('index.html'), site(), pieces)).not.toContain('qnx-list')
   const html = fillPage(read('evidence.html'), site(), pieces)
-  expect(html.match(/<li><strong>/g)).toHaveLength(pieces.length)
+  expect(html.match(/<li data-status="[A-Z]+"><strong>/g)).toHaveLength(pieces.length)
   const list = qnxList([{ name: 'A <b>', sentence: 'x & y', status: 'WIRED' }])
   expect(list).toContain('A &#60;b&#62;')
   expect(list).toContain('x &#38; y')
@@ -65,7 +66,7 @@ it('writes a robots.txt that blocks every crawler until the site is indexable', 
 })
 
 it('refuses a config without a true or false indexable switch', () => {
-  const missing = { repoUrl: repo, codelabUrl: '' } as SiteConfig
+  const missing = { repoUrl: repo, siteUrl: 'https://long-night.example', codelabUrl: '' } as SiteConfig
   expect(() => fillPage(read('index.html'), missing, pieces)).toThrow(/indexable/)
   expect(() => robotsTxt(missing)).toThrow(/indexable/)
 })
@@ -73,4 +74,67 @@ it('refuses a config without a true or false indexable switch', () => {
 it('ships the site closed to search engines until submission day', () => {
   const config: SiteConfig = JSON.parse(read('site.config.json'))
   expect(config.indexable).toBe(false)
+})
+
+describe.each(pages)('%s link preview', (file) => {
+  const path = file === 'index.html' ? '/' : `/${file.replace('.html', '')}`
+  const html = fillPage(read(file), site(), pieces, path)
+
+  it('carries Open Graph and Twitter card tags with absolute addresses', () => {
+    expect(html).toContain(`<meta property="og:url" content="https://long-night.example${path}">`)
+    expect(html).toContain('<meta property="og:image" content="https://long-night.example/art/og.png">')
+    expect(html).toContain('<meta property="og:image:width" content="1200">')
+    expect(html).toContain('<meta property="og:image:height" content="630">')
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
+    expect(html).toContain('<meta name="twitter:image" content="https://long-night.example/art/og.png">')
+    expect(html.match(/property="og:title"/g)).toHaveLength(1)
+  })
+
+  it('uses the page title and description, which say prototype and not a medical device', () => {
+    const title = /<title>([^<]+)<\/title>/.exec(html)?.[1] ?? ''
+    expect(html).toContain(`<meta property="og:title" content="${title}">`)
+    expect(/property="og:description" content="([^"]+)"/.exec(html)?.[1]).toMatch(/Prototype, not for real-world use\..*[Nn]ot a medical device\./)
+  })
+})
+
+it('ships the link preview image at the size the tags state', () => {
+  const png = readFileSync(new URL('../public/art/og.png', import.meta.url))
+  expect(png.subarray(1, 4).toString('latin1')).toBe('PNG')
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630])
+})
+
+it('refuses a site address that is not a bare https origin', () => {
+  const bad = { ...site(), siteUrl: 'http://long-night.example/' }
+  expect(() => socialTags(read('index.html'), bad, '/')).toThrow(/siteUrl/)
+})
+
+it('draws backtick spans as code and escapes the rest', () => {
+  expect(withCode('On this guest `on -R` and <SLM> refused')).toBe('On this guest <code>on -R</code> and &#60;SLM&#62; refused')
+})
+
+it('splits sentences outside code spans only', () => {
+  expect(sentences('Planned. Send events to `slog2. Info`. Then stop')).toEqual(['Planned.', 'Send events to `slog2. Info`.', 'Then stop'])
+  expect(sentences('Clocks v1: the 0x3 mask (QNX 8 accepts one) stays')).toHaveLength(1)
+})
+
+it('shows one or two sentences on a QNX card and folds the rest under More', () => {
+  const [short] = [qnxList([{ name: 'A', sentence: 'The first sentence is long enough. Second. Third', status: 'WIRED' }])]
+  expect(short).toContain('<p>The first sentence is long enough.</p><details><summary>More</summary><p>Second. Third.</p></details>')
+  const planned = qnxList([{ name: 'B', sentence: 'Planned. Send events to `slog2`. Later text', status: 'PLANNED' }])
+  expect(planned).toContain('<li data-status="PLANNED">')
+  expect(planned).toContain('<p>Planned. Send events to <code>slog2</code>.</p><details>')
+  expect(qnxList([{ name: 'C', sentence: 'Only one', status: 'WIRED' }])).not.toContain('<details>')
+})
+
+it('keeps the on -R command as code on the evidence page', () => {
+  const html = fillPage(read('evidence.html'), site(), pieces, '/evidence')
+  expect(html).toContain('<code>on -R</code>')
+  expect(html).not.toMatch(/guest on -R and SLM/)
+})
+
+it('draws the how-it-works diagram into Home at build time, in a wide and a tall layout', () => {
+  const html = fillPage(read('index.html'), site(), pieces)
+  expect(html.match(/<svg class="how-diagram/g)).toHaveLength(2)
+  expect(html).toContain('class="how-diagram how-wide"')
+  expect(html).toContain('class="how-diagram how-tall"')
 })

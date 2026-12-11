@@ -4,7 +4,7 @@ import { readRun, type Entry } from '../src/evidence'
 import { Player, type Frame, type RenderOptions, type Replay } from '../src/home/player'
 import { stopTime } from '../src/replay-model'
 
-const entry: Entry = { file: 'model-wrap.jsonl', source: 'reference-model', replay: true }
+const entry: Entry = { file: 'model-wrap.jsonl', source: 'reference-model', replay: true, repo: 'web/site/public/evidence/model-wrap.jsonl' }
 
 async function replay(): Promise<Replay> {
   const run = await readRun(readFileSync(new URL('../public/evidence/model-wrap.jsonl', import.meta.url), 'utf8'))

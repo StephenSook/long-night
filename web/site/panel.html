@@ -14,21 +14,27 @@
     <div class="frame header-row">
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
       <nav class="site-nav" aria-label="Main navigation">
+        <a href="/" class="nav-home">Home</a>
+        <a href="/panel" aria-current="page">Twin panel</a>
         <a href="/evidence">Evidence</a>
         <a href="/judge">Judge guide</a>
       </nav>
     </div>
   </header>
-  <main id="main" class="frame panel-main" tabindex="-1">
+  <main id="main" class="frame panel-main" tabindex="-1" data-repo="__REPO_URL__">
     <div class="panel-heading">
-      <h1>Twin panel</h1>
+      <div>
+        <h1>Twin panel</h1>
+        <p class="panel-lede">One copy lives months of virtual time and hits its planted fault. SLM brings it back. The real-time copy never stops.</p>
+      </div>
       <details id="panel-setup">
         <summary class="button button-small">Setup</summary>
         <form id="bridge-form">
+          <p class="setup-note">For a bench on this machine. The panel only reads; it sends nothing to the guest.</p>
           <label for="bridge-address">Bridge address</label>
           <input id="bridge-address" type="text" inputmode="url" spellcheck="false" autocomplete="off"
             aria-describedby="setup-error" value="http://127.0.0.1:8091">
-          <button class="button button-lamp button-small" type="submit">Connect</button>
+          <button class="button button-lamp button-small" type="submit">Connect live</button>
           <p id="setup-error" role="alert"></p>
         </form>
       </details>
@@ -36,14 +42,21 @@
 
     <section class="panel-link" aria-label="Stream">
       <div id="stream-status" class="panel-link-status" role="status">
-        <strong id="stream-state" class="pill pill-lamp" data-state="CONNECTING">CONNECTING</strong>
-        <span id="stream-note">Waiting for the guest.</span>
+        <strong id="stream-state" class="pill pill-lamp" data-state="REPLAY">REPLAY</strong>
+        <span id="stream-note">Loading the recorded bench.</span>
       </div>
       <div class="panel-actions">
-        <button id="panel-replay" class="button button-lamp button-small" type="button" hidden>Replay the reference model</button>
+        <button id="panel-replay" class="button button-lamp button-small" type="button">Replay again</button>
         <button id="panel-reconnect" class="button button-small" type="button" hidden>Reconnect</button>
       </div>
       <p id="replay-file" class="mono" hidden></p>
+    </section>
+
+    <section id="panel-story" class="panel-story" aria-labelledby="story-title">
+      <h2 id="story-title" class="sr-only">Steps of the recorded bench</h2>
+      <div id="bench-picker" class="bench-picker" role="group" aria-label="Recorded bench" hidden></div>
+      <ol id="panel-steps" class="panel-steps"></ol>
+      <p id="step-announcement" class="sr-only" role="status"></p>
     </section>
 
     <div class="panel-twins">
@@ -83,6 +96,7 @@
       </section>
     </div>
 
+    <p id="fault-wait" class="panel-fault-wait mono">No fault reported so far.</p>
     <section id="panel-fault" class="panel-fault" aria-labelledby="fault-title" hidden>
       <div>
         <p class="pill pill-ink">Planted defect</p>
@@ -100,7 +114,17 @@
       <p id="panel-watchdog" class="pill pill-ink">Watchdog unavailable</p>
     </footer>
     <p class="panel-prototype">Prototype, not for real-world use. The ventilator-style test program is not a medical device.</p>
-    <noscript><p>This panel needs JavaScript to receive events or replay the log.</p></noscript>
+
+    <section id="panel-ledger" class="panel-ledger" aria-labelledby="ledger-title" hidden>
+      <h2 id="ledger-title">What the bench recorded</h2>
+      <dl id="ledger-facts" class="ledger-facts"></dl>
+      <details id="ledger-records" class="ledger-records" hidden>
+        <summary>Bench records</summary>
+        <div id="ledger-files"></div>
+      </details>
+      <p id="ledger-note" class="ledger-note"></p>
+    </section>
+    <noscript><p>This panel needs JavaScript to replay the recorded bench. The frames are in the repository under evidence/bench.</p></noscript>
   </main>
   <script type="module" src="/src/panel.ts"></script>
 </body>

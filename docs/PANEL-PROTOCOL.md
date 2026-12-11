@@ -1,8 +1,9 @@
 # Long Night panel protocol v1
 
 `lnbridge` listens on guest port 8080. QEMU forwards it to
-`http://127.0.0.1:8091` on the Mac. Both endpoints are read-only GETs.
-The panel never sends commands, settings or control data to the guest.
+`http://127.0.0.1:8091` on the Mac (another guest may use another port).
+The two GET endpoints are read-only. The panel sends one command, the F key
+(`POST /swap-fixed`, below), and no settings or other control data.
 
 ## GET /events
 
@@ -45,6 +46,15 @@ returns. The other twin keeps its own sequence and restart count. Retain
 the latest fault across a twin restart. Send the fault again with the hash
 when its receipt becomes available.
 
+On a live bench, `receipt_sha256` carries the run's normalized event hash
+from warpd's result footer (`normalized_sha256`), the same hash a replay
+carries: the fault goes out first with null, then again with the hash once
+warpd has written the footer. `forecast_interval` is present only when the
+forecast (the bridge's helper running `host/forecast.py` on that run's own
+samples up to virtual day 20) finished while the run's log still had no
+fail line. The interval is nominal and uncalibrated; a noise-free fill gives
+an interval of zero width.
+
 Take the failure instant from the JSONL `fail` event's `vns` and its
 `defect` from `detail.reason`. JSONL uses `longnight-evidence/1`. The
 separate runner receipt can use `longnight-receipt/1`. Its `log_sha256`
@@ -69,6 +79,31 @@ any missing object. Order `twins` by rt then aged when both are available.
   "watchdog": null
 }
 ```
+
+## POST /swap-fixed (the F key)
+
+A request with no body (`Content-Length` absent or 0). The bridge runs
+`warpctl swap-fixed`, which asks warpd, from outside the aged group, to start
+the aged copy's next run on the fixed build (ventd-fixed). Nothing reaches the
+running aged copy: warpd records the choice and the bench's start script
+reads it at the next start, whose one process warpd admits.
+
+The request is refused with 403 unless both hold: it arrives through the
+host's forward (QEMU user networking presents it from `10.0.2.2`), and its
+`X-Swap-Token` header carries the bench's secret token. The bench makes a
+fresh token for each run, keeps it on the Mac in a gitignored file and on the
+guest in a root-only state folder (`/root/.ln-<bench folder name>`), and
+removes both at teardown. The public site never sends F: live control stays on
+the operator's Mac. A request with an `Origin` header is taken only from
+`http://127.0.0.1` or `http://localhost` (any port); any other origin gets
+403. The 403 body names the reason: `only the host's forward may press F` or
+`a missing or wrong swap token`. One request runs at a time (another gets
+409). The answer is JSON:
+`{"v":1,"swap":"fixed","warpctl_exit":N,"message":"..."}` with HTTP 200 when
+warpd recorded it (exit 0), 409 when warpd refused it (exit 1), and 503 when
+no aged run is open to ask (exit 86). The stream keeps flowing meanwhile, and
+no SSE frame reports the request: after the restart, the aged twin frame's
+`exe_sha256` names the fixed build.
 
 ## Replay
 

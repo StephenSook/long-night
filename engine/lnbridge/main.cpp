@@ -1,8 +1,12 @@
-// lnbridge: the bench's read-only event stream for the panel (docs/PANEL-PROTOCOL.md v1).
+// lnbridge: the bench's event stream for the panel (docs/PANEL-PROTOCOL.md v1).
 //
 // lnbridge serves two GETs on TCP port 8080: /events (server-sent events) and
-// /snapshot.json. QEMU forwards the port to 127.0.0.1:8091 on the Mac. It
-// accepts no commands: anything but those two GETs gets 404 and is closed.
+// /snapshot.json. QEMU forwards the port to 127.0.0.1 on the Mac. It takes
+// one command, POST /swap-fixed (the panel's F key): it runs `warpctl
+// swap-fixed`, which asks warpd to start the aged copy's next run on the fixed
+// build. Nothing reaches the running aged copy (engine/warpctl/warpctl.c). It
+// is taken only from the host's forward and with the bench's secret token.
+// Anything else gets 404 and is closed.
 //
 // What it reads, all on the guest, all read-only:
 //   <bench>/rt.starts, <bench>/aged.starts  one pid per line, appended by the
@@ -13,8 +17,16 @@
 //   /ln-breath-rt, /ln-breath-aged            ventd's breath pages (shm, read
 //       only; engine/include/ln_breath.h)
 //   <bench>/aged.logs                         the aged copy's warpd logs, one
-//       path per line; lnbridge follows them for `fail` events. It never
-//       opens /dev/warp, so it never sends warpd a message.
+//       path per line; lnbridge follows them for `fail` events, for each
+//       run's result footer (its normalized event hash, sent as the fault's
+//       receipt_sha256) and for table_used events. It never opens /dev/warp
+//       itself; only the warpctl child of POST /swap-fixed does.
+//   With --forecast-helper, once a run's log passes the cutoff day (20) with
+//   no fault yet, a low-priority child runs the helper (python3, the same
+//   host/forecast.py code) on that log's samples up to the cutoff. If it
+//   finishes while the log still has no fail line, the run's fault frame
+//   carries its interval as forecast_interval. Its output goes to
+//   <bench>/forecast-<run>.json.
 //   <bench>/lnwatch.beat                      the watchdog's heartbeat file
 //   `busybox date` and `uname -a`             sent verbatim (no date binary here)
 //
@@ -23,10 +35,12 @@
 // QNX timing or performance number, and lnbridge computes nothing from the two
 // twins' clocks (no ratio, no rate).
 //
-// Usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX]
+// Usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--warpctl PATH]
+//                 [--forecast-helper PATH] [--python PATH] [--forecast-cutoff-day N]
 // Prototype, not for real-world use.
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <csignal>
 #include <cstdint>
@@ -71,7 +85,20 @@ struct Options {
     std::string shm_prefix = "/ln-breath"; // breath pages: <prefix>-rt, <prefix>-aged
     std::size_t max_clients = 8;           // more connections than this get 503
     std::uint64_t request_deadline_ms = 2000; // a request not complete by then is dropped
-    std::string twin_exe = "ventd";           // a twin is reported once its pid runs this program
+    std::string twin_exe = "ventd,ventd-fixed"; // a twin is reported once its pid runs one of these programs
+    std::string warpctl;                        // POST /swap-fixed runs this; default <bench>/bin/warpctl
+    std::string forecast_helper;                // off unless given
+    std::string python = "python3";
+    unsigned forecast_cutoff_day = 20;
+    // POST /swap-fixed is taken only from this peer: QEMU user networking's
+    // host forward arrives from 10.0.2.2, so a process inside the guest cannot
+    // ask the bridge (which runs as root) to swap for it.
+    std::string swap_peer = "10.0.2.2";
+    // And it needs the bench's secret token in an X-Swap-Token header. The
+    // token is read once at start from --swap-token-file, a regular file owned
+    // by the bridge's own user with no group or other access; without one, no
+    // request may press F.
+    std::string swap_token_file;
     // This image has no date binary; busybox's date applet is the guest's date.
     std::string date_command = "/usr/bin/busybox date";
 };
@@ -86,6 +113,9 @@ constexpr std::uint64_t kBeatStaleNs = 1'000'000'000;
 constexpr std::uint64_t kHoldNs = 2'000'000'000; // longest wait for a log to settle before STOPPED
 constexpr std::uint64_t kDateLimitNs = 2'000'000'000; // a date child still running then is killed
 constexpr int kAcceptsPerPass = 8;                    // new connections taken per loop pass
+constexpr std::uint64_t kSwapLimitNs = 3'000'000'000;       // a warpctl child still running then is killed
+constexpr std::uint64_t kForecastLimitNs = 300'000'000'000; // a forecast child still running then is killed
+constexpr std::uint64_t kDayNs = 86'400'000'000'000ULL;
 
 [[noreturn]] void die(const char *what)
 {
@@ -97,7 +127,9 @@ constexpr int kAcceptsPerPass = 8;                    // new connections taken p
 {
     std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--shm-prefix NAME]\n"
                          "                [--max-clients N] [--request-deadline-ms N] [--twin-exe NAME]\n"
-                         "                [--date-command \"PATH ARGS\"]\n");
+                         "                [--date-command \"PATH ARGS\"] [--warpctl PATH] [--forecast-helper PATH]\n"
+                         "                [--python PATH] [--forecast-cutoff-day N] [--swap-peer IPV4]\n"
+                         "                [--swap-token-file PATH]\n");
     std::exit(2);
 }
 
@@ -296,33 +328,52 @@ struct Fault {
     std::uint64_t vns = 0;
 };
 
-// Follows the aged copy's warpd logs (one path per line in aged.logs) and keeps
-// the latest `fail` event. Offsets persist, so each byte is read once.
-struct LogFollower {
-    std::map<std::string, std::uint64_t> offset;
-    std::map<std::string, std::string> partial;
-    std::map<std::string, bool> settled; // the log shows its fail line or its result footer
-    std::vector<std::string> order;      // the logs listed in aged.logs, oldest first
+// One aged run's warpd log, as far as lnbridge has read it.
+struct RunLog {
+    std::uint64_t offset = 0;
+    std::string partial;
+    bool settled = false;        // its fail line or its result footer has been read
+    bool failed = false;
+    Fault fault;
+    std::string hash;            // normalized_sha256 from its result footer, once warpd wrote it
+    std::uint64_t table_vns = 0; // the virtual instant of its latest table_used event
+    std::uint64_t seed = 0;      // the header's scenario seed (the forecast's bootstrap seed)
+    int forecast = 0;            // 0 not asked, 1 running, 2 done, 3 failed
+    bool forecast_before_fail = false; // done while the log still had no fail line
+    std::string low, high;       // the interval the helper printed
+};
 
-    // True when every listed log but the newest `skip` has its fail line or
-    // result footer: an aged exit reported now cannot come before its fault.
-    // True when the first `runs` logs are all listed and each has its fail
-    // line or result footer: the aged copy's first `runs` runs have ended in
-    // the log, so reporting their end now cannot come before their fault.
-    bool settled_first(std::size_t runs) const
+// The unsigned integer that starts at line[pos], or false.
+bool number_at(const std::string &line, std::size_t pos, std::uint64_t &out)
+{
+    if (pos >= line.size() || line[pos] < '0' || line[pos] > '9') return false;
+    char *end = nullptr;
+    out = std::strtoull(line.c_str() + pos, &end, 10);
+    return end != line.c_str() + pos;
+}
+
+// Follows the aged copy's warpd logs (one path per line in aged.logs). Offsets
+// persist, so each byte is read once.
+struct LogFollower {
+    std::map<std::string, RunLog> runs;
+    std::vector<std::string> order; // the logs listed in aged.logs, oldest first
+
+    // True when the first `n` logs are all listed and each has its fail line or
+    // result footer: the aged copy's first `n` runs have ended in the log, so
+    // reporting their end now cannot come before their fault.
+    bool settled_first(std::size_t n) const
     {
-        if (order.size() < runs) return false;
-        for (std::size_t i = 0; i < runs; i++) {
-            auto it = settled.find(order[i]);
-            if (it == settled.end() || !it->second) return false;
+        if (order.size() < n) return false;
+        for (std::size_t i = 0; i < n; i++) {
+            auto it = runs.find(order[i]);
+            if (it == runs.end() || !it->second.settled) return false;
         }
         return true;
     }
 
-    // Returns true if a new fail event was read into f.
-    bool poll(Fault &f)
+    // Reads every listed log to its end.
+    void poll()
     {
-        bool fresh = false;
         std::string list = read_file(opt.bench + "/aged.logs");
         std::size_t pos = 0;
         while (pos < list.size()) {
@@ -330,49 +381,77 @@ struct LogFollower {
             if (nl == std::string::npos) break;
             std::string path = list.substr(pos, nl - pos);
             pos = nl + 1;
-            if (!path.empty()) {
-                if (std::find(order.begin(), order.end(), path) == order.end()) order.push_back(path);
-                fresh |= follow(path, f);
-            }
+            if (path.empty()) continue;
+            if (std::find(order.begin(), order.end(), path) == order.end()) order.push_back(path);
+            follow(path);
         }
-        return fresh;
     }
 
-    bool follow(const std::string &path, Fault &f)
+    // Reads one log from where the last read stopped. True only when the file
+    // was read through to its end.
+    bool follow(const std::string &path)
     {
         int fd = open(path.c_str(), O_RDONLY);
         if (fd < 0) return false;
-        std::uint64_t &off = offset[path];
-        if (lseek(fd, static_cast<off_t>(off), SEEK_SET) < 0) {
+        RunLog &r = runs[path];
+        if (lseek(fd, static_cast<off_t>(r.offset), SEEK_SET) < 0) {
             close(fd);
             return false;
         }
-        std::string &buf = partial[path];
         char chunk[65536];
         ssize_t n;
         while ((n = read(fd, chunk, sizeof chunk)) > 0) {
-            buf.append(chunk, static_cast<std::size_t>(n));
-            off += static_cast<std::uint64_t>(n);
+            r.partial.append(chunk, static_cast<std::size_t>(n));
+            r.offset += static_cast<std::uint64_t>(n);
         }
         close(fd);
-        bool fresh = false;
+        bool through = n == 0;
         std::size_t start = 0, nl;
-        while ((nl = buf.find('\n', start)) != std::string::npos) {
-            std::string line = buf.substr(start, nl - start);
-            bool failed = parse_fail(line, f);
-            fresh |= failed;
-            if (failed || line.find("\"type\":\"result\"") != std::string::npos) settled[path] = true;
+        while ((nl = r.partial.find('\n', start)) != std::string::npos) {
+            take(r.partial.substr(start, nl - start), r);
             start = nl + 1;
         }
-        buf.erase(0, start);
-        return fresh;
+        r.partial.erase(0, start);
+        return through;
     }
 
-    // warpd writes canonical JSON: {"detail":{"reason":"table"},"kind":"fail",...,"vns":N}
+    // warpd writes canonical JSON, one object per line: the header, events such
+    // as {"detail":{"reason":"table"},"kind":"fail",...,"vns":N}, then the result
+    // footer with "normalized_sha256".
+    static void take(const std::string &line, RunLog &r)
+    {
+        if (line.find("\"type\":\"header\"") != std::string::npos) {
+            std::size_t s = line.find("\"seed\":");
+            if (s != std::string::npos) number_at(line, s + 7, r.seed);
+            return;
+        }
+        if (line.find("\"type\":\"result\"") != std::string::npos) {
+            r.settled = true;
+            std::size_t h = line.find("\"normalized_sha256\":\"");
+            if (h != std::string::npos && h + 21 + 64 <= line.size()) {
+                std::string hex = line.substr(h + 21, 64);
+                if (hex.find_first_not_of("0123456789abcdef") == std::string::npos) r.hash = hex;
+            }
+            return;
+        }
+        if (line.find("\"type\":\"event\"") == std::string::npos) return;
+        Fault f;
+        if (parse_fail(line, f)) {
+            r.failed = true;
+            r.fault = f;
+            r.settled = true;
+            return;
+        }
+        if (line.find("\"kind\":\"table_used\"") != std::string::npos) {
+            std::size_t v = line.rfind("\"vns\":");
+            std::uint64_t vns = 0;
+            if (v != std::string::npos && number_at(line, v + 6, vns)) r.table_vns = vns;
+        }
+    }
+
     static bool parse_fail(const std::string &line, Fault &f)
     {
-        if (line.find("\"kind\":\"fail\"") == std::string::npos || line.find("\"type\":\"event\"") == std::string::npos)
-            return false;
+        if (line.find("\"kind\":\"fail\"") == std::string::npos) return false;
         std::size_t r = line.find("\"reason\":\"");
         std::size_t v = line.rfind("\"vns\":");
         if (r == std::string::npos || v == std::string::npos) return false;
@@ -381,11 +460,93 @@ struct LogFollower {
         if (e == std::string::npos) return false;
         std::string reason = line.substr(r, e - r);
         if (reason != "table" && reason != "wrap") return false;
-        char *end = nullptr;
-        unsigned long long vns = std::strtoull(line.c_str() + v + 6, &end, 10);
-        if (end == line.c_str() + v + 6) return false;
+        std::uint64_t vns = 0;
+        if (!number_at(line, v + 6, vns)) return false;
         f.defect = reason;
         f.vns = vns;
+        return true;
+    }
+};
+
+// A child program whose output is read without blocking the event loop. It
+// runs in its own process group at a low priority; one still running after
+// its limit is killed with everything it started.
+struct Helper {
+    pid_t pid = -1;
+    int fd = -1;
+    bool killed = false;
+    std::string out;
+    std::uint64_t started = 0;
+
+    bool running() const { return pid > 0; }
+
+    bool start(const std::vector<std::string> &words, std::uint64_t now)
+    {
+        int fds[2];
+        if (words.empty() || pipe(fds) != 0) return false;
+        pid_t child = fork();
+        if (child < 0) {
+            close(fds[0]);
+            close(fds[1]);
+            return false;
+        }
+        if (child == 0) {
+            setpgid(0, 0);
+            dup2(fds[1], STDOUT_FILENO);
+            int null = open("/dev/null", O_WRONLY);
+            if (null >= 0) dup2(null, STDERR_FILENO);
+#ifdef __QNXNTO__
+            struct sched_param sp;
+            std::memset(&sp, 0, sizeof sp);
+            sp.sched_priority = 10; // below the bridge, so it never holds the stream up
+            pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
+#endif
+            std::vector<char *> argv;
+            for (auto &w : words) argv.push_back(const_cast<char *>(w.c_str()));
+            argv.push_back(nullptr);
+            execvp(argv[0], argv.data());
+            _exit(127);
+        }
+        close(fds[1]);
+        setpgid(child, child);
+        fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK);
+        fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+        pid = child;
+        fd = fds[0];
+        out.clear();
+        killed = false;
+        started = now;
+        return true;
+    }
+
+    // True once the child is gone and reaped; *status is its exit status, or
+    // -1 when it was killed or ended on a signal.
+    bool service(std::uint64_t now, std::uint64_t limit, int *status)
+    {
+        if (pid <= 0) return false;
+        int st = 0;
+        if (!killed) {
+            char buf[512];
+            ssize_t n;
+            while ((n = read(fd, buf, sizeof buf)) > 0)
+                if (out.size() < 4096) out.append(buf, static_cast<std::size_t>(n));
+            if (n == 0 && waitpid(pid, &st, WNOHANG) == pid) {
+                close(fd);
+                fd = -1;
+                pid = -1;
+                *status = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+                return true;
+            }
+            if (now - started <= limit) return false;
+            kill(-pid, SIGKILL);
+            kill(pid, SIGKILL);
+            close(fd);
+            fd = -1;
+            killed = true;
+        }
+        if (waitpid(pid, &st, WNOHANG) != pid) return false;
+        pid = -1;
+        *status = -1;
         return true;
     }
 };
@@ -399,6 +560,8 @@ struct Client {
     bool streaming = false;
     bool closing = false;
     bool rejected = false; // over the cap: answered 503 once its request line is in
+    bool swap_pending = false; // POST /swap-fixed: answered when its warpctl child ends
+    std::string peer;          // the client's IPv4 address
 };
 
 std::vector<std::unique_ptr<Client>> clients;
@@ -432,34 +595,133 @@ struct Bench {
     std::string hello;
     Twin twins[2] = {Twin("rt"), Twin("aged")};
     LogFollower logs;
-    bool have_fault = false;
-    Fault fault;
+    std::string fault_sent; // the newest fault payload sent; empty until the first fault
+    std::map<std::string, std::string> fault_by_run; // each failed run's log -> its last payload sent
+    Helper forecaster;
+    std::string forecast_path; // the log the running forecast reads
     std::string date, watchdog;
     std::string beat_seen;
     bool beat_read = false;        // the beat file has been read once
     std::uint64_t beat_changed = 0; // when it was last seen to change; 0 if never
 
-    std::string fault_payload() const
+    // The newest run with a fault, as a frame payload: its defect and day, its
+    // normalized event hash once warpd has written the footer (null before),
+    // and the forecast interval if the forecast was computed from that run's
+    // log before its fail line was in it.
+    static std::string fault_payload(const RunLog &r)
     {
         char day[64];
-        std::snprintf(day, sizeof day, "%.6f", static_cast<double>(fault.vns) / 86400e9);
+        std::snprintf(day, sizeof day, "%.6f", static_cast<double>(r.fault.vns) / 86400e9);
         std::string s = "{\"v\":1,\"twin\":\"aged\",\"defect\":";
-        s += jstr(fault.defect);
+        s += jstr(r.fault.defect);
         s += ",\"virtual_day\":";
         s += day;
-        s += ",\"receipt_sha256\":null}";
-        return s;
+        s += ",\"receipt_sha256\":";
+        s += r.hash.empty() ? std::string("null") : jstr(r.hash);
+        if (r.forecast == 2 && r.forecast_before_fail) s += ",\"forecast_interval\":[" + r.low + "," + r.high + "]";
+        return s + "}";
     }
 
-    // Reads every listed aged log to its end and sends any new fault.
-    void poll_faults()
+    // Sends the newest run's fault when it is new or has changed (its hash or
+    // its forecast arrived).
+    void refresh_fault()
     {
-        Fault f;
-        if (logs.poll(f)) {
-            fault = f;
-            have_fault = true;
-            broadcast("fault", fault_payload());
+        // Each failed run's fault goes out once it is seen, in log order, even
+        // when it reads exactly like an earlier run's; it goes out again when
+        // its hash or forecast arrives. The newest is the one a new client gets.
+        for (const std::string &path : logs.order) {
+            auto it = logs.runs.find(path);
+            if (it == logs.runs.end() || !it->second.failed) continue;
+            std::string payload = fault_payload(it->second);
+            std::string &sent = fault_by_run[path];
+            if (payload != sent) {
+                sent = payload;
+                broadcast("fault", payload);
+            }
+            fault_sent = payload;
         }
+    }
+
+    // Reads every listed aged log to its end, sends any new or changed fault,
+    // and starts or collects the forecast.
+    void poll_faults(std::uint64_t now)
+    {
+        logs.poll();
+        refresh_fault();
+        tick_forecast(now);
+    }
+
+    // The interval bounds from the helper's one JSON line: "low":X ... "high":Y.
+    static bool interval(const std::string &out, std::string &low, std::string &high)
+    {
+        auto field = [&](const char *key, std::string &v) {
+            std::size_t k = out.find(key);
+            if (k == std::string::npos) return false;
+            k += std::strlen(key);
+            while (k < out.size() && (out[k] == ' ' || out[k] == '\t')) k++; // json.dumps puts a space after ':'
+            std::size_t e = out.find_first_not_of("0123456789.eE+-", k);
+            v = out.substr(k, (e == std::string::npos ? out.size() : e) - k);
+            char *end = nullptr;
+            double d = std::strtod(v.c_str(), &end);
+            return !v.empty() && end == v.c_str() + v.size() && d == d && d >= 0 && d < 1e7;
+        };
+        return field("\"low\":", low) && field("\"high\":", high) && std::strtod(low.c_str(), nullptr) <=
+                                                                         std::strtod(high.c_str(), nullptr);
+    }
+
+    void tick_forecast(std::uint64_t now)
+    {
+        if (opt.forecast_helper.empty()) return;
+        if (forecaster.running()) {
+            int status = 0;
+            if (!forecaster.service(now, kForecastLimitNs, &status)) return;
+            // That run's log, read through to its end now and ending on a whole
+            // record: was its fail line already there? warpd may be in the middle
+            // of a line, so a few short reads are allowed; if the log cannot be
+            // read to a record boundary, the forecast stays off the card.
+            bool read = false;
+            for (int tries = 0; tries < 5 && !read; tries++) {
+                read = logs.follow(forecast_path) && logs.runs[forecast_path].partial.empty();
+                if (!read) usleep(20000);
+            }
+            RunLog &r = logs.runs[forecast_path];
+            bool ok = read && status == 0 && interval(forecaster.out, r.low, r.high);
+            r.forecast = ok ? 2 : 3;
+            r.forecast_before_fail = ok && !r.failed;
+            std::string stem = forecast_path.substr(forecast_path.rfind('/') + 1);
+            if (stem.size() > 6 && stem.compare(stem.size() - 6, 6, ".jsonl") == 0) stem = stem.substr(0, stem.size() - 6);
+            std::ofstream(opt.bench + "/forecast-" + stem + ".json")
+                << "{\"log\":" << jstr(stem + ".jsonl") << ",\"cutoff_day\":" << opt.forecast_cutoff_day
+                << ",\"helper_exit\":" << status << ",\"helper_output\":" << jstr(forecaster.out)
+                << ",\"log_read_to_end\":" << (read ? "true" : "false")
+                << ",\"fail_line_in_log_when_done\":" << (r.failed ? "true" : "false")
+                << ",\"on_fault_card\":" << (r.forecast_before_fail ? "true" : "false") << "}\n";
+            refresh_fault();
+            return;
+        }
+        if (logs.order.empty()) return;
+        const std::string path = logs.order.back();
+        RunLog &r = logs.runs[path];
+        if (r.forecast != 0 || r.failed || r.table_vns <= opt.forecast_cutoff_day * kDayNs) return;
+        std::vector<std::string> words = {opt.python, "-I", opt.forecast_helper, "--log", path, "--cutoff-day",
+                                          std::to_string(opt.forecast_cutoff_day), "--seed", std::to_string(r.seed)};
+        if (forecaster.start(words, now)) {
+            r.forecast = 1;
+            forecast_path = path;
+        } else {
+            r.forecast = 3;
+        }
+    }
+
+    static bool twin_program(const std::string &base)
+    {
+        for (std::size_t pos = 0; pos <= opt.twin_exe.size();) {
+            std::size_t c = opt.twin_exe.find(',', pos);
+            if (c == std::string::npos) c = opt.twin_exe.size();
+            if (c > pos && opt.twin_exe.compare(pos, c - pos, base) == 0 && base.size() == c - pos) return true;
+            pos = c + 1;
+        }
+        return false;
     }
 
     void sample_twin(Twin &t, std::uint64_t now)
@@ -489,7 +751,7 @@ struct Bench {
             // Read every listed log to its end first, then wait until the logs
             // of every run that has ended are listed and settled: for an exit,
             // runs 1 to restarts + 1; for a replacement, runs 1 to restarts.
-            poll_faults();
+            poll_faults(now);
             if (!logs.settled_first(replaced ? restarts : restarts + 1)) {
                 if (t.hold_since == 0) t.hold_since = now;
                 if (now - t.hold_since < kHoldNs) return;
@@ -512,7 +774,7 @@ struct Bench {
             std::string path = exe_path(pid);
             std::string base = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
             // An unknown path is not the program: nothing is reported for it.
-            if (path.empty() || base != opt.twin_exe) return;
+            if (path.empty() || !twin_program(base)) return;
             if (path != t.exe_path) {
                 t.exe_path = path;
                 t.exe = exe_prefix(path);
@@ -541,7 +803,7 @@ struct Bench {
     {
         // The log first: a fault and the aged copy's exit seen in the same look
         // go out in the order they happened, fault then STOPPED.
-        poll_faults();
+        poll_faults(now);
         for (Twin &t : twins) sample_twin(t, now);
         // The watchdog is UP while its beat file keeps changing and its pid lives.
         std::string beat = read_file(opt.bench + "/lnwatch.beat");
@@ -670,7 +932,7 @@ struct Bench {
         // after the aged copy stopped never sees STOPPED before its fault.
         std::string s = frame("hello", hello);
         if (!twins[0].frame.empty()) s += frame("twin", twins[0].frame);
-        if (have_fault) s += frame("fault", fault_payload());
+        if (!fault_sent.empty()) s += frame("fault", fault_sent);
         if (!twins[1].frame.empty()) s += frame("twin", twins[1].frame);
         if (!date.empty()) s += frame("date", date);
         if (!watchdog.empty()) s += frame("watchdog", "{\"v\":1,\"state\":\"" + watchdog + "\"}");
@@ -686,7 +948,7 @@ struct Bench {
                 s += (first ? "" : ",") + t.frame;
                 first = false;
             }
-        s += "],\"fault\":" + (have_fault ? fault_payload() : std::string("null"));
+        s += "],\"fault\":" + (fault_sent.empty() ? std::string("null") : fault_sent);
         s += ",\"date\":" + (date.empty() ? std::string("null") : date);
         s += ",\"watchdog\":" +
              (watchdog.empty() ? std::string("null") : "{\"v\":1,\"state\":\"" + watchdog + "\"}");
@@ -697,6 +959,141 @@ struct Bench {
 Bench bench;
 
 const char *kHeaders = "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n";
+
+// --- POST /swap-fixed (the F key) ------------------------------------------
+
+Helper swapper;
+Client *swap_client = nullptr; // the request the running warpctl answers, if it is still connected
+
+// The value of header `name` (lower case) in the request head, or false.
+bool header_value(const std::string &head, const char *name, std::string &value)
+{
+    std::size_t pos = head.find("\r\n");
+    while (pos != std::string::npos && pos + 2 < head.size()) {
+        std::size_t start = pos + 2, eol = head.find("\r\n", start);
+        std::string line = head.substr(start, (eol == std::string::npos ? head.size() : eol) - start);
+        std::size_t colon = line.find(':');
+        std::string key = line.substr(0, colon);
+        for (char &ch : key) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (colon != std::string::npos && key == name) {
+            std::size_t v = line.find_first_not_of(" \t", colon + 1);
+            value = v == std::string::npos ? std::string() : line.substr(v);
+            while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.pop_back();
+            return true;
+        }
+        pos = eol;
+    }
+    return false;
+}
+
+std::string swap_token; // empty: no token configured, F is refused
+
+// Reads the token file; returns "" (and says why on stderr) unless it is a
+// regular file of the bridge's own user, unreadable by anyone else, holding at
+// least 32 characters of hex.
+std::string load_swap_token(const std::string &path)
+{
+    if (path.empty()) return {};
+    int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    std::string token;
+    if (fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+        (st.st_mode & 077) == 0) {
+        char buf[129];
+        ssize_t n = read(fd, buf, sizeof buf - 1);
+        if (n > 0) token.assign(buf, static_cast<std::size_t>(n));
+        while (!token.empty() && (token.back() == '\n' || token.back() == '\r')) token.pop_back();
+        if (token.size() < 32 || token.find_first_not_of("0123456789abcdef") != std::string::npos) token.clear();
+    }
+    if (fd >= 0) close(fd);
+    std::fprintf(stderr, "lnbridge: swap token %s\n", token.empty() ? "NOT loaded: F is refused" : "loaded");
+    return token;
+}
+
+// Equal strings in time that does not depend on where they differ.
+bool same_token(const std::string &a, const std::string &b)
+{
+    unsigned char diff = a.size() == b.size() ? 0 : 1;
+    std::size_t n = std::max(a.size(), b.size());
+    for (std::size_t i = 0; i < n; i++)
+        diff |= static_cast<unsigned char>((i < a.size() ? a[i] : 0) ^ (i < b.size() ? b[i] : 0));
+    return diff == 0;
+}
+
+// A page on this Mac (http://127.0.0.1 or http://localhost, any port) may
+// press F. Any other page open in a browser on the Mac may not; the public
+// site never sends F.
+bool allowed_origin(const std::string &origin)
+{
+    for (const char *host : {"http://127.0.0.1", "http://localhost"}) {
+        std::size_t n = std::strlen(host);
+        if (origin.compare(0, n, host) != 0) continue;
+        if (origin.size() == n) return true;
+        if (origin[n] == ':' && origin.size() > n + 1 &&
+            origin.find_first_not_of("0123456789", n + 1) == std::string::npos)
+            return true;
+    }
+    return false;
+}
+
+void answer(Client &c, const char *status, const std::string &body)
+{
+    queue(c, std::string("HTTP/1.1 ") + status + "\r\nContent-Type: application/json\r\nContent-Length: " +
+                 std::to_string(body.size()) + "\r\n" + kHeaders + "\r\n" + body);
+    c.closing = true;
+}
+
+void start_swap(Client &c, const std::string &head)
+{
+    std::string origin, length, token;
+    if (header_value(head, "content-length", length) && length != "0") {
+        answer(c, "400 Bad Request", "{\"v\":1,\"error\":\"POST /swap-fixed takes no body\"}");
+        return;
+    }
+    // Both conditions, always: the host's forward, and the bench's token.
+    bool from_host = c.peer == opt.swap_peer;
+    bool has_token = header_value(head, "x-swap-token", token) && !swap_token.empty() && same_token(token, swap_token);
+    if (!from_host || !has_token) {
+        answer(c, "403 Forbidden", from_host ? "{\"v\":1,\"error\":\"a missing or wrong swap token\"}"
+                                             : "{\"v\":1,\"error\":\"only the host's forward may press F\"}");
+        return;
+    }
+    if (header_value(head, "origin", origin) && !allowed_origin(origin)) {
+        answer(c, "403 Forbidden", "{\"v\":1,\"error\":\"this page may not press F\"}");
+        return;
+    }
+    if (swapper.running()) {
+        answer(c, "409 Conflict", "{\"v\":1,\"error\":\"a swap request is already running\"}");
+        return;
+    }
+    std::string ctl = opt.warpctl.empty() ? opt.bench + "/bin/warpctl" : opt.warpctl;
+    if (!swapper.start({ctl, "swap-fixed"}, now_ns())) {
+        answer(c, "500 Internal Server Error", "{\"v\":1,\"error\":\"could not start warpctl\"}");
+        return;
+    }
+    c.swap_pending = true;
+    swap_client = &c;
+}
+
+// warpctl exits 0 when warpd recorded the swap, 1 when it refused, 86 when no
+// aged run is open (no warpd to ask).
+void finish_swap(int status)
+{
+    std::string text = swapper.out;
+    while (!text.empty() && text.back() == '\n') text.pop_back();
+    std::fprintf(stderr, "lnbridge: swap-fixed: warpctl exit %d: %s\n", status, text.c_str());
+    if (swap_client == nullptr) return;
+    const char *line = status == 0 ? "200 OK" : status == 1 ? "409 Conflict" : status == 86 ? "503 Service Unavailable"
+                                                                                           : "500 Internal Server Error";
+    std::string body = "{\"v\":1,\"swap\":\"fixed\",\"warpctl_exit\":";
+    body += std::to_string(status);
+    body += ",\"message\":";
+    body += jstr(text);
+    body += "}";
+    answer(*swap_client, line, body);
+    swap_client->swap_pending = false;
+    swap_client = nullptr;
+}
 
 void handle_request(Client &c)
 {
@@ -716,7 +1113,10 @@ void handle_request(Client &c)
     std::string method = line.substr(0, sp1);
     std::string path = sp2 == std::string::npos ? std::string() : line.substr(sp1 + 1, sp2 - sp1 - 1);
     std::string version = sp2 == std::string::npos ? std::string() : line.substr(sp2 + 1);
-    if (method != "GET" || path.empty() || path[0] != '/' || (version != "HTTP/1.1" && version != "HTTP/1.0")) {
+    // The one POST is the F key; a POST anywhere else is malformed, as before.
+    bool swap = method == "POST" && path.substr(0, path.find('?')) == "/swap-fixed";
+    if ((method != "GET" && !swap) || path.empty() || path[0] != '/' ||
+        (version != "HTTP/1.1" && version != "HTTP/1.0")) {
         queue(c, std::string("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
         c.closing = true;
         return;
@@ -733,8 +1133,13 @@ void handle_request(Client &c)
         }
         pos = eol + 2;
     }
+    std::string head = c.in.substr(0, end + 2);
     c.in.clear();
     path = path.substr(0, path.find('?'));
+    if (swap) {
+        start_swap(c, head);
+        return;
+    }
     if (path == "/events") {
         c.streaming = true;
         queue(c, std::string("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n") + kHeaders + "\r\n");
@@ -765,6 +1170,20 @@ Options parse(int argc, char **argv)
             o.twin_exe = v;
             continue;
         }
+        if (a == "--swap-peer") {
+            o.swap_peer = v;
+            continue;
+        }
+        if (a == "--swap-token-file") {
+            if (v[0] != '/') usage();
+            o.swap_token_file = v;
+            continue;
+        }
+        if (a == "--warpctl" || a == "--forecast-helper" || a == "--python") {
+            if (a != "--python" && v[0] != '/') usage();
+            (a == "--warpctl" ? o.warpctl : a == "--python" ? o.python : o.forecast_helper) = v;
+            continue;
+        }
         if (a == "--date-command") {
             if (v[0] != '/') usage();
             o.date_command = v;
@@ -783,6 +1202,7 @@ Options parse(int argc, char **argv)
         else if (a == "--runmask" && n != 0 && n <= 0xffffffffUL) o.runmask = static_cast<unsigned>(n);
         else if (a == "--max-clients" && n >= 1 && n <= 64) o.max_clients = n;
         else if (a == "--request-deadline-ms" && n >= 10 && n <= 60000) o.request_deadline_ms = n;
+        else if (a == "--forecast-cutoff-day" && n >= 1 && n <= 365) o.forecast_cutoff_day = static_cast<unsigned>(n);
         else usage();
     }
     return o;
@@ -805,6 +1225,7 @@ int main(int argc, char **argv)
         die("pthread_setschedparam");
     }
 #endif // a host build (tests/host/test_lnbridge.py) keeps the default scheduling
+    swap_token = load_swap_token(opt.swap_token_file);
     bench.twins[0].starts = opt.bench + "/rt.starts";
     bench.twins[1].starts = opt.bench + "/aged.starts";
     bench.twins[0].shm = opt.shm_prefix + "-rt";
@@ -853,11 +1274,15 @@ int main(int argc, char **argv)
         int ms = wake > now ? static_cast<int>((wake - now) / 1'000'000) + 1 : 0;
         if (poll(fds.data(), fds.size(), ms) < 0 && errno != EINTR) die("poll");
         bench.service_date(now_ns());
+        if (swapper.running()) {
+            int status = 0;
+            if (swapper.service(now_ns(), kSwapLimitNs, &status)) finish_swap(status);
+        }
         // A request not complete by its deadline is dropped before any more of
         // its bytes are read, so late bytes can never earn a reply.
         std::uint64_t deadline_ns = opt.request_deadline_ms * 1'000'000ULL;
         for (auto &c : clients)
-            if (!c->streaming && !c->closing && now_ns() - c->accepted_ns > deadline_ns) {
+            if (!c->streaming && !c->closing && !c->swap_pending && now_ns() - c->accepted_ns > deadline_ns) {
                 c->closing = true;
                 c->out.clear();
             }
@@ -865,8 +1290,14 @@ int main(int argc, char **argv)
             int fd, accepted = 0;
             // At most kAcceptsPerPass new connections per pass, so a busy
             // listener cannot starve the clients already connected.
-            while (accepted < kAcceptsPerPass && (fd = accept(ls, nullptr, nullptr)) >= 0) {
+            struct sockaddr_in from;
+            socklen_t from_len = sizeof from;
+            while (accepted < kAcceptsPerPass &&
+                   (fd = accept(ls, reinterpret_cast<sockaddr *>(&from), &from_len)) >= 0) {
                 accepted++;
+                char peer[INET_ADDRSTRLEN] = "";
+                if (from.sin_family == AF_INET) inet_ntop(AF_INET, &from.sin_addr, peer, sizeof peer);
+                from_len = sizeof from;
                 // Past --max-clients a connection is answered 503 once its request is
                 // in, or dropped at the deadline; past twice that it is closed at once.
                 std::size_t active = static_cast<std::size_t>(
@@ -877,7 +1308,7 @@ int main(int argc, char **argv)
                 }
                 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
                 fcntl(fd, F_SETFD, FD_CLOEXEC);
-                clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false}));
+                clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false, false, peer}));
                 clients.back()->rejected = active >= opt.max_clients;
             }
         }
@@ -890,7 +1321,7 @@ int main(int argc, char **argv)
             if ((fds[i].revents & POLLIN) && !c.closing) {
                 // The deadline is checked again at every read, so a request
                 // that completes after it never gets an answer.
-                if (!c.streaming && now_ns() - c.accepted_ns > deadline_ns) {
+                if (!c.streaming && !c.swap_pending && now_ns() - c.accepted_ns > deadline_ns) {
                     c.closing = true;
                     c.out.clear();
                     continue;
@@ -900,7 +1331,7 @@ int main(int argc, char **argv)
                 if (n <= 0) {
                     c.closing = true;
                     c.out.clear();
-                } else if (!c.streaming) {
+                } else if (!c.streaming && !c.swap_pending) {
                     c.in.append(buf, static_cast<std::size_t>(n));
                     handle_request(c);
                 }
@@ -920,6 +1351,7 @@ int main(int argc, char **argv)
         }
         for (std::size_t i = 0; i < clients.size();) {
             if (clients[i]->closing && clients[i]->out.empty()) {
+                if (clients[i].get() == swap_client) swap_client = nullptr;
                 close(clients[i]->fd);
                 clients.erase(clients.begin() + static_cast<long>(i));
             } else {

@@ -1,0 +1,375 @@
+import { mkdirSync } from 'node:fs'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+// Outside Playwright's own output folder, which it empties at the start of every run.
+const shots = 'e2e-shots'
+mkdirSync(shots, { recursive: true })
+
+/** A picture for a person to look at. CSS pixels, so a long phone page stays inside the size a browser can capture. */
+async function shot(page: Page, project: string, name: string, fullPage = true) {
+  await page.screenshot({ path: `${shots}/${project}-${name}.png`, fullPage, scale: 'css' })
+}
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`)).toEqual([])
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+/** Fails the test on any console error or failed request the page makes. */
+function watch(page: Page) {
+  const problems: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(`console: ${message.text()}`)
+  })
+  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
+  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
+  return problems
+}
+
+async function openHome(page: Page) {
+  await page.goto('/?shutter=off')
+  await expect(page.locator('#clock')).toBeVisible()
+  await expect(page.locator('#clock-source')).toHaveText('REPLAY · QNX GUEST LOG')
+}
+
+test.describe('Home', () => {
+  test('replays a QNX guest log by default, to the failure day, with the twins', async ({ page }, info) => {
+    const problems = watch(page)
+    await openHome(page)
+    await expect(page.locator('h1')).toHaveText('See the day it breaks.')
+    await expectNoSidewaysScroll(page)
+    // Let the hero finish fading in before the picture.
+    await page.waitForTimeout(1400)
+    await expectNoSidewaysScroll(page)
+    await shot(page, info.project.name, 'home-top', false)
+
+    await page.locator('#jump').click()
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#state-word')).toHaveText('Failure detected')
+    await expect(page.locator('#twin-rt-chip')).toHaveText('● ALIVE')
+    await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await expect(page.locator('#twins-facts')).toContainText('aged copy PID 22253601 to 22392864, restarts 1')
+    await expect(page.locator('#twins-facts')).toContainText('Real-time copy PID 22147102, restarts 0')
+    await expect(page.locator('.last-failed .milestone-check')).toHaveText('× Failed here')
+    await page.locator('#machine').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(1300)
+    await page.locator('#machine').screenshot({ path: `${shots}/${info.project.name}-home-machine-failed.png` })
+    await shot(page, info.project.name, 'home-clock-failed', false)
+
+    const receipt = page.locator('#receipt-card')
+    await expect(receipt).toContainText('table-1-20261211T053400Z')
+    await expect(receipt).toContainText('170.666667')
+    await expect(receipt).toContainText('b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb')
+    await expect(receipt).toContainText('Rebuilt log matches the SHA-256 on its receipt')
+    await expect(receipt).toContainText('Same event hash on 5 of 5 guest runs and on the host model')
+    expect(problems).toEqual([])
+  })
+
+  test('reads the guest wrap day everywhere the guest is the source, and labels the model when shown', async ({ page }) => {
+    await openHome(page)
+    await page.locator('.defect-card[data-case="wrap"]').click()
+    const receipt = page.locator('#receipt-card')
+    await expect(receipt).toContainText('248.551389')
+    await expect(receipt).toContainText('Same event hash on 5 of 5 guest runs')
+    await expect(receipt).not.toContainText('host model')
+    // The twin bench ran the alarm-table defect only: no twin lines for the counter.
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#twins-facts')).toContainText('recorded with the alarm-table defect')
+
+    await expect(page.locator('.defect-card[data-case="wrap"] .defect-day')).toHaveText('Breaks on day 248.551389')
+    await page.locator('#source-toggle').click()
+    await expect(page.locator('#clock-source')).toHaveText('REPLAY · REFERENCE MODEL, not a QNX run')
+    await expect(page.locator('.defect-card[data-case="wrap"] .defect-day')).toHaveText('Breaks on day 248.551348')
+    // The host model reaches the alarm-table day too, and still gets no QNX bench states.
+    await page.locator('.defect-card[data-case="table"]').click()
+    await page.locator('#jump').click()
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#twins-facts')).toHaveText('The twin lines belong to the QNX guest log. Switch back to see both copies.')
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
+    await page.locator('.defect-card[data-case="wrap"]').click()
+    await expect(receipt).toContainText('248.551348')
+    await expect(receipt).toContainText('REFERENCE MODEL, not a QNX run')
+    await expect(receipt).not.toContainText('248.551389')
+    await page.locator('#source-toggle').click()
+    await expect(page.locator('#clock-source')).toHaveText('REPLAY · QNX GUEST LOG')
+    await expect(receipt).toContainText('248.551389')
+  })
+
+  test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
+    await openHome(page)
+    await page.locator('#jump').click()
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await expect(page.locator('#clock-status')).toContainText('In the recorded bench, SLM restarted it')
+    await page.locator('#source-toggle').click()
+    await expect(page.locator('#clock-source')).toHaveText('REPLAY · REFERENCE MODEL, not a QNX run')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
+    await page.locator('#jump').click()
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#clock-status')).not.toContainText('SLM restarted it')
+    await page.locator('#source-toggle').click()
+    await page.locator('#jump').click()
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+  })
+
+  test('has no accessibility violations at the start or on the failure day', async ({ page }) => {
+    await openHome(page)
+    // The hero fades in. Contrast is judged on the settled page.
+    await page.waitForTimeout(1500)
+    await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
+    await expectAccessible(page)
+    await page.locator('#jump').click()
+    await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await page.waitForTimeout(1300)
+    await expectAccessible(page)
+  })
+
+  test('draws the diagram that fits the screen, and every section', async ({ page }, info) => {
+    await openHome(page)
+    const wide = (page.viewportSize()?.width ?? 0) > 760
+    await expect(page.locator('.how-wide')).toBeVisible({ visible: wide })
+    await expect(page.locator('.how-tall')).toBeVisible({ visible: !wide })
+    for (const id of ['defects', 'stack', 'receipt', 'how']) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded()
+      await page.waitForTimeout(id === 'receipt' ? 1300 : 500)
+      await page.locator(`#${id}`).screenshot({ path: `${shots}/${info.project.name}-home-${id}.png` })
+    }
+    await expect(page.locator('.slot').first()).toBeVisible()
+    await expectNoSidewaysScroll(page)
+  })
+})
+
+test.describe('Home with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+  test('opens on the final reading with the twins already told', async ({ page }, info) => {
+    await openHome(page)
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-stamp')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('static')
+    await page.locator('#machine').scrollIntoViewIfNeeded()
+    await shot(page, info.project.name, 'home-reduced-motion', false)
+    await expectAccessible(page)
+  })
+})
+
+test.describe('Evidence', () => {
+  test('rebuilds and checks 15 guest logs, and says how the host model compares', async ({ page }, info) => {
+    const problems = watch(page)
+    await page.goto('/evidence')
+    await expect(page.locator('#evidence-status')).toHaveText('15 QNX guest logs rebuilt and checked in this browser: 15 PASS, 0 FAIL.', { timeout: 30_000 })
+    await expect(page.locator('#evidence-list .verdict.pass')).toHaveCount(3)
+    await expect(page.locator('.run-row')).toHaveCount(15)
+    await expect(page.locator('#model-table')).toHaveText('✓ The host model log holds this same event hash')
+    await expect(page.locator('#model-wrap')).toContainText('No shared hash.')
+    await expect(page.locator('#model-wrap')).toContainText('day 248.551389')
+    await expect(page.locator('#case-wrap')).toContainText('Failure at day 248.551389')
+    await expect(page.locator('#case-table')).toContainText('One event hash on 5 of 5 runs')
+    await expect(page.locator('#model-status')).toHaveText('2 model logs checked in this browser: 2 PASS, 0 FAIL.')
+    await expect(page.locator('#qnx code', { hasText: 'on -R' })).toHaveCount(1)
+    await expectNoSidewaysScroll(page)
+    await shot(page, info.project.name, 'evidence')
+    await expectAccessible(page)
+
+    for (const fold of await page.locator('details').all()) await fold.evaluate((node: HTMLDetailsElement) => { node.open = true })
+    await expect(page.locator('#model-list .evidence-card')).toHaveCount(2)
+    await expect(page.locator('#model-list')).toContainText('248.551348')
+    await expectNoSidewaysScroll(page)
+    await shot(page, info.project.name, 'evidence-open')
+    await expectAccessible(page)
+    expect(problems).toEqual([])
+  })
+
+  test('lands on the run a receipt links to', async ({ page }) => {
+    await page.goto('/evidence#log-wrap-1-20261211T053616Z')
+    const row = page.locator('#log-wrap-1-20261211T053616Z')
+    await expect(row).toBeInViewport({ timeout: 30_000 })
+    await expect(row).toContainText('✓ PASS')
+  })
+})
+
+test.describe('Twin panel', () => {
+  test('replays the recorded bench with real PIDs and calls no local address', async ({ page }, info) => {
+    const problems = watch(page)
+    const local: string[] = []
+    page.on('request', (request) => {
+      if (/:8091\b/.test(request.url())) local.push(request.url())
+    })
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#stream-note')).toContainText('QNX GUEST, recorded bench.')
+    await expect(page.locator('#stream-note')).toContainText('Breath shapes are illustrative.')
+    await expect(page.locator('#replay-file')).toHaveText('REPLAY / QNX GUEST / evidence/bench/bench-20261211T065311Z/frames.jsonl')
+    await expect(page.locator('.panel-step')).toHaveCount(6)
+    await expect(page.locator('#rt-pid')).toHaveText('22147102')
+    await expect(page.locator('#aged-pid')).toHaveText('22253601')
+    await shot(page, info.project.name, 'panel-start')
+
+    await page.locator('.panel-step').nth(2).click()
+    await expect(page.locator('#aged-state')).toHaveText('STOPPED')
+    await expect(page.locator('#rt-state')).toHaveText('ALIVE')
+    await expect(page.locator('#fault-day')).toHaveText('170.666667')
+    await expect(page.locator('#fault-hash')).toHaveText('None sent in this recorded bench')
+    await shot(page, info.project.name, 'panel-stopped')
+
+    await page.locator('.panel-step').nth(3).click()
+    await expect(page.locator('#aged-state')).toHaveText('ALIVE')
+    await expect(page.locator('#aged-pid')).toHaveText('22392864')
+    await expect(page.locator('#aged-restarts')).toHaveText('1')
+    await expect(page.locator('#rt-pid')).toHaveText('22147102')
+    await expect(page.locator('#rt-restarts')).toHaveText('0')
+    await shot(page, info.project.name, 'panel-restarted')
+
+    await page.locator('.panel-step').nth(4).click()
+    await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog DOWN')
+    await page.locator('.panel-step').nth(5).click()
+    await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog UP')
+    await expect(page.locator('#ledger-facts')).toContainText('PID 22253601, then PID 22392864 after the fault. Restarts 0, then 1.')
+    await expect(page.locator('#ledger-facts')).toContainText('25 of 25 passed')
+    await expect(page.locator('#guest-date-block')).toHaveCount(0)
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+
+    await page.locator('#bench-picker button', { hasText: 'Film take LN-T1' }).click()
+    await expect(page.locator('#replay-file')).toContainText('evidence/film/ln-t1-20261211T073206Z/frames.jsonl')
+    await expect(page.locator('#rt-pid')).toHaveText('6094878')
+    expect(local).toEqual([])
+    expect(problems).toEqual([])
+  })
+
+  test('plays the steps by itself, and falls back to the bench when no bridge answers', async ({ page }) => {
+    const tried: string[] = []
+    await page.route(/:8091\//, (route) => {
+      tried.push(route.request().url())
+      return route.abort('connectionrefused')
+    })
+    await page.goto('/panel')
+    // Served from this machine, the panel tries the bridge first. Nothing answers, so the bench plays.
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY', { timeout: 10_000 })
+    await expect(page.locator('.panel-step[aria-current="step"]')).toContainText('ventd-aged is back', { timeout: 20_000 })
+    await expect(page.locator('#aged-pid')).toHaveText('22392864')
+    // The bridge was really tried first, at the default address and nowhere else.
+    expect(tried).toEqual(['http://127.0.0.1:8091/events'])
+  })
+})
+
+test('keeps the Setup form on the screen and refuses a public address', async ({ page }) => {
+  await page.goto('/panel?source=replay')
+  await page.locator('#panel-setup summary').click()
+  const form = page.locator('#bridge-form')
+  await expect(form).toBeVisible()
+  const box = await form.boundingBox()
+  const width = page.viewportSize()?.width ?? 0
+  expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true)
+  await page.locator('#bridge-address').fill('https://example.org')
+  await page.locator('#bridge-form button').click()
+  await expect(page.locator('#setup-error')).toHaveText('Use an HTTP or HTTPS loopback or private IP address.')
+  await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+})
+
+test('connects to a live bridge from Setup, shows its frames, and says when the stream is lost', async ({ page }) => {
+  // A stand-in bridge that speaks panel protocol v1, so the live path is tested without a guest.
+  const open: ServerResponse[] = []
+  const frame = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify({ v: 1, ...data })}\n\n`
+  const server = createServer((request, response) => {
+    if (request.url !== '/events') {
+      response.writeHead(404).end()
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+    response.write(frame('hello', { boot_id: 'test-bench', guest_uname: 'QNX test stand-in\n' }))
+    response.write(frame('twin', { twin: 'rt', state: 'ALIVE', pid: 4101, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    response.write(frame('twin', { twin: 'aged', state: 'ALIVE', pid: 4202, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    response.write(frame('watchdog', { state: 'UP' }))
+    open.push(response)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const beat = setInterval(() => { for (const response of open) response.write(frame('heartbeat', {})) }, 300)
+  try {
+    const { port } = server.address() as AddressInfo
+    await page.goto('/panel?source=replay')
+    await page.locator('#panel-setup summary').click()
+    await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
+    await page.locator('#bridge-form button').click()
+    await expect(page.locator('#stream-state')).toHaveText('LIVE')
+    await expect(page.locator('#rt-pid')).toHaveText('4101')
+    await expect(page.locator('#aged-pid')).toHaveText('4202')
+    await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog UP')
+    // Live means live: the recorded bench's steps and record are gone.
+    await expect(page.locator('.panel-step')).toHaveCount(0)
+    await expect(page.locator('#panel-ledger')).toBeHidden()
+    await expect(page.locator('#fault-wait')).toBeVisible()
+
+    for (const response of open) {
+      response.write(frame('fault', { twin: 'aged', defect: 'table', virtual_day: 170.666667, receipt_sha256: null }))
+      response.write(frame('twin', { twin: 'aged', state: 'STOPPED', pid: 4202, restarts: 0, exe_sha256: 'abcdefabcdef' }))
+    }
+    await expect(page.locator('#fault-day')).toHaveText('170.666667')
+    await expect(page.locator('#fault-hash')).toHaveText('No receipt hash for this live bench')
+    await expect(page.locator('#aged-state')).toHaveText('STOPPED')
+    await expect(page.locator('#rt-state')).toHaveText('ALIVE')
+
+    clearInterval(beat)
+    for (const response of open) response.destroy()
+    await expect(page.locator('#stream-state')).toHaveText('STREAM LOST')
+    await expect(page.locator('#stream-note')).toHaveText('The bridge went quiet. Showing the last data received.')
+    await expect(page.locator('#panel-reconnect')).toBeVisible()
+    await page.locator('#panel-replay').click()
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#rt-pid')).toHaveText('22147102')
+  } finally {
+    clearInterval(beat)
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test.describe('Twin panel with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+  test('opens on the last step with every fact on screen', async ({ page }, info) => {
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('.panel-step[aria-current="step"]')).toContainText('Watchdog up again')
+    await expect(page.locator('#aged-pid')).toHaveText('22392864')
+    await expect(page.locator('#fault-day')).toHaveText('170.666667')
+    await shot(page, info.project.name, 'panel-reduced-motion')
+    await expectAccessible(page)
+  })
+})
+
+test.describe('Judge guide', () => {
+  test('checks the guest logs on the page and leads with the guest and the twins', async ({ page }, info) => {
+    const problems = watch(page)
+    await page.goto('/judge')
+    await expect(page.locator('#judge-check')).toHaveText('✓ 15 of 15 QNX guest logs pass in this browser.', { timeout: 30_000 })
+    await expect(page.locator('.stop h2 a').first()).toHaveAttribute('href', '/evidence#guest')
+    await expect(page.locator('.stop h2 a').nth(1)).toHaveAttribute('href', '/panel')
+    await expect(page.locator('#judge-source')).toContainText('15 counted logs. The default on every page.')
+    await expect(page.locator('#judge-source')).toContainText('Shown only when you switch to the host model.')
+    await expectNoSidewaysScroll(page)
+    await shot(page, info.project.name, 'judge')
+    await expectAccessible(page)
+    expect(problems).toEqual([])
+  })
+})
+
+test('every page carries its link preview tags and the image exists', async ({ page, request }) => {
+  for (const path of ['/', '/evidence', '/judge', '/panel?source=replay']) {
+    await page.goto(path === '/' ? '/?shutter=off' : path)
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/art\/og\.png$/)
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+  }
+  const image = await request.get('/art/og.png')
+  expect(image.status()).toBe(200)
+  expect(image.headers()['content-type']).toBe('image/png')
+})

@@ -1,0 +1,4 @@
+{"data": {"boot_id": "guest-c4c89b45382f4b33", "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\n", "v": 1}, "event": "hello"}
+{"data": {"exe_sha256": "874e24e4a154", "pid": 10977305, "restarts": 0, "state": "ALIVE", "twin": "rt", "v": 1}, "event": "twin"}
+{"data": {"exe_sha256": "bef66bcd220d", "pid": 11096081, "restarts": 0, "state": "ALIVE", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"state": "UP", "v": 1}, "event": "watchdog"}

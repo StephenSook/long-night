@@ -1,25 +1,37 @@
 import './styles/pages.css'
-import { errorMessage, loadEvidence, sourceLabel, type Source } from './evidence'
+import { errorMessage, loadEvidence, loadGuestPack, passesWindow, sourceLabel, type Source } from './evidence'
 import { byId, node } from './shared'
 
-/** Say where the runs on this site came from, counted from the evidence manifest. */
+/** Runs the guest-log check on this page, so the first stop shows its own result. */
 async function showSources() {
+  const check = byId('judge-check')
   const status = byId('judge-source')
-  try {
-    const rows = await loadEvidence()
-    const counts = new Map<Source, number>()
-    for (const { entry } of rows) counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1)
-    const list = node('ul', '')
-    for (const [source, count] of counts) {
-      const item = node('li', '')
-      const label = node('span', sourceLabel(source), 'pill source')
-      label.dataset.source = source
-      item.append(label, node('span', `${count} ${count === 1 ? 'log' : 'logs'} on this site`))
-      list.append(item)
-    }
-    status.replaceChildren(list)
-  } catch (error) {
-    status.textContent = `Evidence list unavailable. ${errorMessage(error)}`
+  const list = node('ul', '')
+  function line(source: Source, text: string) {
+    const item = node('li', '')
+    const label = node('span', sourceLabel(source), 'pill source')
+    label.dataset.source = source
+    item.append(label, node('span', text))
+    list.append(item)
   }
+  try {
+    const guest = await loadGuestPack()
+    const passes = guest.filter((row) => row.run && passesWindow(row.run)).length
+    const all = passes === guest.length
+    check.textContent = `${all ? '✓' : '×'} ${passes} of ${guest.length} QNX guest logs pass in this browser.`
+    check.dataset.result = all ? 'pass' : 'fail'
+    line('qnx-guest', `${guest.length} counted logs. The default on every page.`)
+  } catch (error) {
+    check.textContent = `× The QNX guest logs did not load. ${errorMessage(error)}`
+    check.dataset.result = 'fail'
+  }
+  try {
+    const model = await loadEvidence()
+    line('reference-model', `${model.length} ${model.length === 1 ? 'log' : 'logs'}. Shown only when you switch to the host model.`)
+  } catch {
+    // The model is the optional comparison. The guest line above stands without it.
+  }
+  if (list.children.length) status.replaceChildren(list)
+  else status.textContent = 'Evidence list unavailable.'
 }
 void showSources()

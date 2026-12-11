@@ -64,7 +64,8 @@ html.booting .shutter {
 .shutter-rail span { width: 96px; height: 8px; border-radius: 999px; background: var(--lamp); }
 
 /* Hero */
-.hero { padding-block: clamp(12px, 2.5vw, 36px) clamp(36px, 5vw, 64px); }
+/* The cart rolls in from the right. Clipping here keeps that from widening the page on a phone. */
+.hero { padding-block: clamp(12px, 2.5vw, 36px) clamp(36px, 5vw, 64px); overflow-x: clip; }
 .hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
@@ -72,16 +73,19 @@ html.booting .shutter {
   gap: clamp(24px, 4vw, 64px);
 }
 .hero-copy { display: grid; justify-items: start; gap: 18px; }
-.hero h1 { max-width: 19ch; font-size: min(clamp(2.4rem, 1rem + 3.5vw, 4.3rem), 8.4vh + 1rem); line-height: 1; }
+/* A poster line: five words, as large as the column allows. */
+.hero h1 { max-width: 9ch; padding-bottom: .08em; font-size: min(clamp(3.4rem, 1rem + 8.6vw, 8.8rem), 16vh + 2rem); line-height: .9; letter-spacing: -.02em; text-wrap: balance; }
 .hero mark {
-  padding: 0 .12em .04em;
-  border-radius: 8px;
+  display: inline-block;
+  margin-top: .06em;
+  padding: .02em .12em .08em;
+  border-radius: 10px;
   background: var(--ink);
   color: var(--lamp);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  transform: rotate(-1.5deg);
 }
 .hero .lede { max-width: 40ch; }
+.hero-note { max-width: 52ch; font-size: .92rem; font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; gap: 14px; }
 .proto {
   display: inline-flex;
@@ -218,6 +222,8 @@ html.booting .shutter {
 .clock-layout { display: grid; gap: 22px; }
 .clock-stage { display: contents; }
 .clock-head { display: grid; justify-items: start; gap: 12px; }
+.source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.source-row .button { --shadow-color: var(--ink); }
 .run-error { padding: 1em 1.2em; border: var(--stroke) dashed var(--paper); border-radius: var(--radius); }
 .machine-console { width: 100%; max-width: 640px; justify-self: center; font-size: clamp(7px, 1.1vw, 12px); }
 .machine-console .machine-screen {
@@ -251,6 +257,64 @@ html.booting .shutter {
   border-radius: 2px;
   background: repeating-linear-gradient(90deg, var(--lamp) 0 6px, transparent 6px 8px);
 }
+/* The twins: two breath lines on their own dark strip, so they read the same when the screen turns red. */
+.twins {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 2px solid var(--steel);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.failed .twins { border-color: var(--ink); }
+/* Waiting parts keep their room and stay out of sight, so nothing jumps when the data arrives. */
+.twins[data-state="waiting"], .twins-note[data-state="waiting"], #source-toggle[data-state="waiting"] { visibility: hidden; }
+.twins[data-state="none"], .twins-note[data-state="none"] { display: none; }
+.twin-row { position: relative; min-height: 30px; display: grid; grid-template-columns: minmax(7.4em, auto) 1fr minmax(6.6em, auto); align-items: center; gap: 10px; font-size: clamp(.66rem, 2.9cqw, .8rem); }
+.twin-name { letter-spacing: .06em; text-transform: uppercase; color: var(--moon); }
+.twin-line { display: block; height: 30px; overflow: hidden; }
+.twin-line svg { width: 125%; max-width: none; height: 100%; }
+.twin-wave {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform .35s var(--ease-out), stroke .2s linear;
+}
+#twin-aged .twin-wave { stroke: var(--lamp); }
+#twin-aged.flat .twin-wave { transform: scaleY(.02); stroke: var(--alarm); }
+#twin-aged.still .twin-wave { transition: none; }
+.twin-chip { justify-self: end; font-weight: 600; white-space: nowrap; }
+.twin-chip[data-state="ALIVE"] { color: var(--ok); }
+.twin-chip[data-state="STOPPED"] { color: var(--alarm); }
+/* Two classes, so these win over the card stamp this borrows its look from. */
+.twin-row .twin-stamp {
+  top: 50%;
+  /* Ends before the state chip, so STOPPED stays readable beside it. */
+  right: calc(6.6em * .8 + 26px);
+  padding: .2em .5em;
+  border-width: 3px;
+  font-size: clamp(.78rem, 3.4cqw, 1.05rem);
+  opacity: 0;
+  transform: translateY(-50%) rotate(-5deg) scale(2.2);
+  pointer-events: none;
+}
+.twin-row .twin-stamp.show { opacity: 1; transform: translateY(-50%) rotate(-5deg) scale(1); transition: opacity .12s linear .7s, transform .4s var(--ease-pop) .7s; }
+#twin-aged.still .twin-stamp.show { transition: none; }
+.twins-note { max-width: 62ch; min-height: 4.35em; font-size: .84rem; line-height: 1.45; color: var(--moon); }
+.twins-note a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Real time never waits for the playhead. */
+  #twin-rt .twin-line svg { animation: breathe-on 3.2s linear infinite; }
+}
+@keyframes breathe-on { to { transform: translateX(-20%); } }
+
 .machine-screen.failed { background: var(--alarm); color: var(--ink); }
 .failed .day, .failed .screen-top, .failed .state { color: var(--ink); }
 .failed .gauge { border-color: var(--ink); }
@@ -364,7 +428,7 @@ html.booting .shutter {
 @media (min-width: 821px) {
   .clock-layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    grid-template-areas: "head machine" "miles machine" "scrub scrub" "actions actions";
+    grid-template-areas: "head machine" "miles machine" "note machine" "scrub scrub" "actions actions";
     align-items: start;
     gap: 18px clamp(28px, 4vw, 64px);
   }
@@ -372,6 +436,7 @@ html.booting .shutter {
   .run-error { grid-column: 1 / -1; }
   .machine-console { grid-area: machine; align-self: center; }
   .milestones { grid-area: miles; }
+  .twins-note { grid-area: note; }
   .scrub { grid-area: scrub; }
   .clock-actions { grid-area: actions; }
 }
@@ -381,6 +446,8 @@ html.booting .shutter {
 [data-motion="pinned"] .clock { padding-block: 0; }
 [data-motion="pinned"] .clock-pin { display: grid; align-items: center; min-height: 100vh; padding-block: 20px; }
 [data-motion="pinned"] .clock h2 { font-size: min(clamp(2.5rem, 1.3rem + 4.2vw, 4.9rem), 9vh); }
+/* The twins share the screen with the day, so the day gives up some height on a short window. */
+[data-motion="pinned"] .day { font-size: min(25cqw, 17vh); }
 
 /* Pick the defect */
 .defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: clamp(20px, 3vw, 36px); max-width: 980px; }
@@ -409,7 +476,7 @@ html.booting .shutter {
 .defect-art svg { width: auto; height: 78%; }
 .defect-body { display: grid; align-content: start; justify-items: start; gap: 10px; padding: 18px 20px 20px; }
 .defect-body p { font-size: 1.02rem; }
-.defect-day { font-size: clamp(1.2rem, 1rem + 1vw, 1.55rem); font-weight: 600; letter-spacing: -.02em; }
+.defect-day { font-size: clamp(1.05rem, .9rem + .7vw, 1.35rem); font-weight: 600; letter-spacing: -.02em; }
 .defect-body .source { font-size: .7rem; }
 .pick {
   display: inline-flex;
@@ -447,6 +514,7 @@ html.booting .shutter {
 .stack-layout { display: grid; gap: 32px; align-items: end; }
 .stack-copy { display: grid; justify-items: start; gap: 14px; }
 .stack-state { min-height: 3em; font-size: 1.05rem; font-weight: 600; }
+.stack-goal { font-size: clamp(1.15rem, 1rem + .9vw, 1.6rem); font-weight: 600; letter-spacing: -.01em; color: var(--lamp); }
 .stack-state[data-state="fallen"] { color: var(--alarm); }
 .stack-stage { position: relative; padding-top: 84px; border-bottom: var(--stroke-bold) solid var(--paper); }
 .stack-sign {
@@ -493,6 +561,16 @@ html.booting .shutter {
   transform: translate(var(--jit, 0px), 0);
   transition: transform .6s var(--ease-bounce), opacity .12s linear;
 }
+.slot {
+  position: absolute;
+  bottom: calc(var(--row) * var(--bh));
+  left: calc(var(--col) * 100% / var(--cols) + 4px);
+  width: calc(100% / var(--cols) - 8px);
+  height: var(--bh);
+  border: 2px dashed rgba(245, 236, 215, .38);
+  border-radius: 6px;
+}
+.stack.fallen .slot { opacity: .45; }
 .stack.still .block { transition: none !important; }
 .block.pending { opacity: 0; transform: translate(var(--jit, 0px), -64px); transition: none; }
 .stack.fallen .block:not(.pending) {
@@ -546,33 +624,47 @@ html.booting .shutter {
 .slip-row dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .slip-hash { display: grid; gap: 4px; }
 .slip-hash dd { font-weight: 600; overflow-wrap: anywhere; }
-.slip-check { display: flex; align-items: center; gap: .5em; font-weight: 600; }
+.slip-checks { display: grid; gap: 6px; font-weight: 600; }
+.slip-checks li { display: grid; grid-template-columns: auto 1fr; gap: .6em; align-items: start; }
 .slip .button { justify-self: start; }
 @media (min-width: 821px) {
   .receipt-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 5vw, 80px); }
   .printer { justify-self: center; }
 }
 
-/* How it works */
-.how-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: clamp(20px, 3vw, 40px); margin-block: clamp(28px, 4vw, 48px) clamp(24px, 3vw, 40px); }
-.how-steps li { display: grid; align-content: start; gap: 10px; }
+/* How it works: three plain lines, then the diagram. */
+.how-steps { display: flex; flex-wrap: wrap; gap: 12px clamp(18px, 3vw, 44px); margin-block: clamp(22px, 3vw, 36px); }
+.how-steps li { display: flex; align-items: center; gap: 12px; }
 .how-num {
   display: grid;
   place-items: center;
-  width: 2.1em;
-  height: 2.1em;
-  margin-bottom: 6px;
-  border: var(--stroke-bold) solid var(--ink);
+  flex: none;
+  width: 1.9em;
+  height: 1.9em;
+  border: var(--stroke) solid var(--ink);
   border-radius: 50%;
   background: var(--lamp);
-  box-shadow: 4px 4px 0 var(--ink);
-  font: 800 2rem/1 var(--display);
+  box-shadow: 3px 3px 0 var(--ink);
+  font: 800 1.35rem/1 var(--display);
 }
 .how-steps li:nth-child(2) .how-num { background: var(--moon); }
 .how-steps li:nth-child(3) .how-num { background: var(--alarm); }
-.how-steps p { max-width: 34ch; font-size: 1.05rem; }
-.qnx-more { font-weight: 700; }
-.qnx-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.how-steps p { font-size: clamp(1rem, .94rem + .3vw, 1.14rem); font-weight: 600; }
+.how-figure { margin-bottom: clamp(18px, 2.4vw, 30px); }
+.how-diagram { width: 100%; height: auto; overflow: visible; }
+.how-tall { display: none; max-width: 420px; margin-inline: auto; }
+.how-d-title { font-family: var(--mono); font-weight: 600; }
+.how-d-text { font-family: var(--body); font-weight: 500; }
+.how-d-label { font-family: var(--mono); font-weight: 600; paint-order: stroke; stroke: #fbf3e0; stroke-width: 5px; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  .how-wide { display: none; }
+  .how-tall { display: block; }
+  .how .qnx-more { margin-left: 0; }
+}
+.how-limits, .qnx-more { font-weight: 700; }
+.how-limits a, .qnx-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.how .qnx-more { display: inline-block; margin-left: clamp(0px, 2vw, 28px); }
+.how-limits { display: inline-block; }
 
 /* Codelab */
 .codelab-band { border-top: var(--stroke-bold) solid var(--ink); }

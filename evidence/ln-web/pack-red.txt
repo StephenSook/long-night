@@ -1,0 +1,11 @@
+# RED. The packers refuse evidence that fails their checks. Lane ln-web.
+# Each case runs the packer on a scratch copy of the evidence with one planted change.
+
+1. One byte changed in evidence/counted-3/table/table-4 ("used":7 to "used":8):
+   FAIL evidence/counted-3/table/table-4-20261211T053524Z.jsonl: SHA-256 differs from its receipt
+
+2. The receipt of wrap run 5 removed from runs.json:
+   FAIL wrap: expected 5 receipts, found 4
+
+3. A guest date frame added to a copy of the bench frames:
+   FAIL evidence/bench/bench-x/frames.jsonl:10: a guest date frame may not be published

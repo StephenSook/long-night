@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { dayNs, loadEvidence, passesWindow, readRun, replayLabel, sourceLabel, type Run } from '../src/evidence'
+import { dayNs, formatDay, loadEvidence, loadGuestPack, passesWindow, readRun, replayLabel, sourceLabel, type Run } from '../src/evidence'
 
 const root = resolve(import.meta.dirname, '../../..')
 const logs = resolve(root, 'web/site/public/evidence')
@@ -149,4 +149,124 @@ it('labels every replayed run REPLAY and keeps where it came from', () => {
     expect(replayLabel(source)).toMatch(/^REPLAY\b/)
     expect(replayLabel(source)).toContain(sourceLabel(source))
   }
+})
+
+describe('counted QNX guest pack', () => {
+  const pack = resolve(logs, 'counted-3')
+  const files = (changes: Record<string, (text: string) => string> = {}) =>
+    vi.fn(async (path: string) => {
+      const name = path.split('/').at(-1) ?? ''
+      const text = readFileSync(resolve(pack, name), 'utf8')
+      return new Response(Object.hasOwn(changes, name) ? changes[name](text) : text)
+    })
+
+  it('rebuilds all 15 logs to the bytes on their receipts and recomputes each hash', async () => {
+    const transferred = vi.fn()
+    const rows = await loadGuestPack(undefined, transferred, files())
+    expect(transferred).toHaveBeenCalledWith(true)
+    expect(rows).toHaveLength(15)
+    expect(rows.every((row) => row.run && passesWindow(row.run) && row.entry.source === 'qnx-guest')).toBe(true)
+    expect(rows.filter((row) => row.entry.replay).map((row) => row.run?.case)).toEqual(['table', 'wrap', 'none'])
+    for (const row of rows) {
+      const committed = readFileSync(resolve(root, row.entry.repo), 'utf8')
+      expect(row.text?.()).toBe(committed)
+      expect(row.run?.guest).toMatch(/^QNX /)
+    }
+    expect(new Set(rows.map((row) => row.run?.id)).size).toBe(15)
+  })
+
+  it('matches the Python verifier on a rebuilt guest log of each case', async () => {
+    const rows = await loadGuestPack(undefined, undefined, files())
+    for (const row of rows.filter((candidate) => candidate.entry.replay)) {
+      const [digest, verdict] = python(`
+from pathlib import Path
+from sys import argv
+from tools.verify_evidence import read_run, passes_window
+run = read_run(Path(argv[1]))
+print(run.digest, passes_window(run))
+`, resolve(root, row.entry.repo)).split(' ')
+      expect(row.run?.digest).toBe(digest)
+      expect(verdict).toBe('True')
+    }
+  })
+
+  it('finds one alarm-table hash on all 5 guest runs and on the host model, and no shared wrap hash', async () => {
+    const rows = await loadGuestPack(undefined, undefined, files())
+    const digests = (kind: string) => new Set(rows.filter((row) => row.run?.case === kind).map((row) => row.run?.digest))
+    const model = { table: await readRun(quiet), wrap: await readRun(wrap) }
+    expect(digests('table')).toEqual(new Set([model.table.digest]))
+    expect(digests('wrap').size).toBe(1)
+    expect(digests('wrap').has(model.wrap.digest)).toBe(false)
+    const guestWrap = rows.find((row) => row.run?.case === 'wrap')?.run
+    expect(formatDay(guestWrap?.failure ?? 0n, 6)).toBe('248.551389')
+    expect(formatDay(model.wrap.failure ?? 0n, 6)).toBe('248.551348')
+    expect(formatDay(model.table.failure ?? 0n, 6)).toBe('170.666667')
+  })
+
+  it('fails a run whose header changed, and a whole case whose events changed', async () => {
+    const header = await loadGuestPack(['wrap'], undefined, files({
+      'index.json': (text) => text.replace('2026-12-11T05:37:19Z', '2026-12-11T05:37:20Z'),
+    }))
+    expect(header.map((row) => row.error ?? 'ok')).toEqual(
+      ['ok', 'Rebuilt log SHA-256 differs from its receipt', 'ok', 'ok', 'ok'])
+    const transferred = vi.fn()
+    const body = await loadGuestPack(['wrap', 'table'], transferred, files({
+      'wrap.body.jsonl': (text) => text.replace('"tick":0', '"tick":1'),
+    }))
+    expect(body.filter((row) => row.entry.repo.includes('/wrap/')).map((row) => row.error))
+      .toEqual(Array(5).fill('normalized_sha256 mismatch'))
+    expect(body.filter((row) => row.entry.repo.includes('/table/')).every((row) => row.run)).toBe(true)
+  })
+
+  it('fails a run whose receipt hash was edited, and refuses a path outside the counted folder', async () => {
+    const rows = await loadGuestPack(['wrap'], undefined, files({
+      'index.json': (text) => text.replace(/"log_sha256": "0af85e7c/, '"log_sha256": "1af85e7c'),
+    }))
+    expect(rows[0].error).toBe('Rebuilt log SHA-256 differs from its receipt')
+    await expect(loadGuestPack(['wrap'], undefined, files({
+      'index.json': (text) => text.replace('evidence/counted-3/wrap/wrap-1', 'evidence/counted-3/wrap/../wrap-1'),
+    }))).rejects.toThrow('Invalid guest log path')
+  })
+
+  it('reports a missing body as a transfer failure and keeps the other case', async () => {
+    const fetcher = vi.fn(async (path: string) => {
+      const name = path.split('/').at(-1) ?? ''
+      return name === 'wrap.body.jsonl' ? new Response(null, { status: 404 }) :
+        new Response(readFileSync(resolve(pack, name), 'utf8'))
+    })
+    const transferred = vi.fn()
+    const rows = await loadGuestPack(['table', 'wrap'], transferred, fetcher)
+    expect(transferred).toHaveBeenCalledWith(false)
+    expect(rows.filter((row) => row.run).length).toBe(5)
+    expect(rows.filter((row) => row.error?.includes('404')).length).toBe(5)
+  })
+})
+
+describe('an incomplete guest pack', () => {
+  const pack = resolve(logs, 'counted-3')
+  const withIndex = (change: (index: { cases: { case: string; runs: unknown[] }[] }) => void) =>
+    vi.fn(async (path: string) => {
+      const name = path.split('/').at(-1) ?? ''
+      const text = readFileSync(resolve(pack, name), 'utf8')
+      if (name !== 'index.json') return new Response(text)
+      const index = JSON.parse(text)
+      change(index)
+      return new Response(JSON.stringify(index))
+    })
+
+  it('is refused when a case is missing, so 10 of 10 can never read as a full pass', async () => {
+    const fetcher = withIndex((index) => { index.cases = index.cases.filter((entry) => entry.case !== 'wrap') })
+    await expect(loadGuestPack(undefined, undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
+    await expect(loadGuestPack(['table', 'wrap'], undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
+    // Home asks for two cases. It still refuses an index that lost the third.
+    const noFixed = withIndex((index) => { index.cases = index.cases.filter((entry) => entry.case !== 'none') })
+    await expect(loadGuestPack(['table', 'wrap'], undefined, noFixed)).rejects.toThrow('The guest pack is missing a case')
+  })
+
+  it('is refused when a case holds fewer than five runs, or lists one log twice', async () => {
+    const short = withIndex((index) => { for (const entry of index.cases) entry.runs.pop() })
+    await expect(loadGuestPack(undefined, undefined, short)).rejects.toThrow('Expected 5 runs for the table case')
+    const twice = withIndex((index) => { index.cases[1].runs[4] = index.cases[1].runs[0] })
+    await expect(loadGuestPack(undefined, undefined, twice)).rejects.toThrow('A guest log is listed twice')
+  })
 })

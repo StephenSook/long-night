@@ -1,0 +1,40 @@
+name: judging-probe
+# Daily check that the judged site answers during the QNX Global Hackathon judging window
+# (Jan 15 to 29, 2027). It retires itself after 2027-01-30. Run it by hand with a wrong
+# base_url to prove it fails.
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Site to check"
+        required: false
+        default: "https://long-night-web.vercel.app"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check the site
+        env:
+          BASE: ${{ inputs.base_url || 'https://long-night-web.vercel.app' }}
+          MARK: "See the day it breaks"
+          PAGES: "/ /panel /evidence /judge"
+        run: |
+          set -u
+          if [ "$(date -u +%Y%m%d)" -gt 20270130 ]; then echo "Retired after 2027-01-30."; exit 0; fi
+          fail=0
+          for p in $PAGES; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE$p")
+            echo "$code $BASE$p"
+            [ "$code" = "200" ] || fail=1
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE/art/og.png")
+          echo "$code $BASE/art/og.png"
+          [ "$code" = "200" ] || fail=1
+          body=$(curl -s --max-time 30 "$BASE/")
+          if printf '%s' "$body" | grep -q "$MARK"; then echo "home page names the project"; else echo "home page is missing: $MARK"; fail=1; fi
+          exit $fail

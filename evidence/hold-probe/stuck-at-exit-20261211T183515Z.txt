@@ -1,0 +1,13 @@
+What: a member process (mp_group, lead) left stopped in its exit during a development run of an
+earlier --hold build (before release_debugger), read back with 'p11_hold release <pid>'.
+That build kept warpd's write (debugger) handle open while the member exited; the kernel stops
+a debugged process at termination (debug flag STOPPED, why=4 = _DEBUG_WHY_TERMINATED, in
+ThreadDestroy, kernel call 47) and procfs then refuses a new write handle (EINVAL).
+code_sha at capture: a760d4516790630a1a2c9e6bb743082345491499; p11_hold sha256: 701dbd0452c90ef9b0185cd8ef15b81dd8478964f38c2a466117805e3019ebc3
+---
+     pid tid name                         prio STATE          Blocked                     
+29667355   1 tmp/lnq1/mp/mp_group          10r STOPPED                                    
+open O_RDONLY: ok
+info rc=0 flags=0x49000204 num_threads=1
+tid1 rc=0 state=STOPPED flags=0x1 why=4 what=0 syscall=47
+open O_RDWR: Invalid argument

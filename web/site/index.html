@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e1a">
-  <meta name="description" content="See the day a ventilator-style QNX test program would break after months without a restart. Prototype, not for real-world use. Not a medical device.">
+  <meta name="description" content="See the virtual day a ventilator-style QNX test program breaks after months without a restart. Prototype, not for real-world use. Not a medical device.">
   <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
-  <title>Long Night | See the day it would break</title>
+  <title>Long Night | See the day it breaks</title>
   <script>
     // The night shutter shows once per browser session. Deep links and ?shutter=off skip it.
     (function () {
@@ -49,7 +49,8 @@
     <div class="frame header-row">
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a href="/" aria-current="page">Home</a>
+        <a href="/" aria-current="page" class="nav-home">Home</a>
+        <a href="/panel">Twin panel</a>
         <a href="/evidence">Evidence</a>
         <a href="/judge">Judge guide</a>
       </nav>
@@ -59,13 +60,14 @@
     <section class="hero ground-dusk" aria-labelledby="headline">
       <div class="frame hero-grid">
         <div class="hero-copy">
-          <p class="pill pill-ink">Virtual uptime replay</p>
-          <h1 id="headline">Engineers who keep ventilators running can watch a ventilator-style program live months in a QNX guest and <mark>see the virtual day it breaks</mark>, while a real-time copy keeps going.</h1>
-          <p class="lede">The demonstration uses planted faults in a ventilator-style test program. The real long soak still runs for sign-off.</p>
+          <p class="pill pill-ink">For engineers who keep ventilators running</p>
+          <h1 id="headline">See the day it <mark>breaks.</mark></h1>
+          <p class="lede">Watch a ventilator-style test program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going.</p>
           <div class="actions">
             <a class="button button-ink" href="#run">Watch the replay <span aria-hidden="true">&#x2193;</span></a>
-            <a class="button" href="/evidence">Check the evidence</a>
+            <a class="button" href="/panel">See the twins</a>
           </div>
+          <p class="hero-note">The demonstration uses planted faults in a ventilator-style test program. The real long soak still runs for sign-off.</p>
           <p class="proto mono"><span aria-hidden="true">&#x25B2;</span> Prototype, not for real-world use. Not a medical device.</p>
         </div>
         <div class="hero-art" aria-hidden="true">
@@ -121,8 +123,12 @@
         <div class="frame clock-layout">
           <div class="clock-head">
             <h2 id="run-heading" tabindex="-1">The uptime clock</h2>
-            <p class="lede">Watch a host-model replay of the test program. The separate QNX guest logs record the observed failure day. <span class="if-pinned">Scroll or press Play.</span><span class="if-loose">Press Play.</span></p>
-            <p class="pill source" id="clock-source">Loading evidence</p>
+            <p class="lede"><span id="clock-lede">This replays a run log. The page sets the pace. The log sets the failure day.</span> <span class="if-pinned">Scroll or press Play.</span><span class="if-loose">Press Play.</span></p>
+            <div class="source-row">
+              <p class="pill source" id="clock-source">Loading evidence</p>
+              <button id="source-toggle" class="button button-small" type="button" disabled data-state="waiting">Switch to the host model</button>
+            </div>
+            <p id="source-status" class="sr-only" role="status"></p>
           </div>
           <p id="run-error" class="run-error" role="status">Loading the replay.</p>
           <noscript><p class="run-error">Turn on JavaScript to replay the logs, or use the commands on the evidence page.</p></noscript>
@@ -138,6 +144,19 @@
                   <p id="state" class="state"><span id="state-icon" class="state-icon" aria-hidden="true"></span><span id="state-word"></span></p>
                   <p id="reading" class="reading mono"></p>
                   <div class="gauge" id="gauge" aria-hidden="true"><i id="gauge-fill"></i></div>
+                  <div class="twins" id="twins" data-state="waiting">
+                    <div class="twin-row" id="twin-rt">
+                      <span class="twin-name mono">Real-time copy</span>
+                      <span class="twin-line" aria-hidden="true"></span>
+                      <span class="twin-chip mono" id="twin-rt-chip"></span>
+                    </div>
+                    <div class="twin-row" id="twin-aged">
+                      <span class="twin-name mono">Aged copy</span>
+                      <span class="twin-line" aria-hidden="true"></span>
+                      <span class="twin-chip mono" id="twin-aged-chip"></span>
+                      <span class="stamp twin-stamp" id="twin-stamp" aria-hidden="true">SLM restarted it</span>
+                    </div>
+                  </div>
                 </div>
                 <div class="machine-panel">
                   <span class="knob"></span><span class="port"></span><span class="port"></span>
@@ -149,6 +168,7 @@
               <h3 class="sr-only">Milestones</h3>
               <ol id="milestones"></ol>
             </div>
+            <p class="twins-note" id="twins-note" data-state="waiting"><span id="twins-facts"></span> <a href="/panel">Open the twin panel</a></p>
             <div class="scrub">
               <label for="playhead" class="sr-only">Virtual day playhead</label>
               <input id="playhead" type="range" min="0" max="1000000" value="0">
@@ -186,6 +206,7 @@
         <div class="stack-copy">
           <h2 id="stack-heading" tabindex="-1">Days stack up</h2>
           <p class="lede">One block lands for each full virtual week. The stack falls on the failure day.</p>
+          <p id="stack-goal" class="stack-goal mono"></p>
           <p class="pill source" id="stack-source">Loading evidence</p>
           <p id="stack-state" class="stack-state mono"></p>
           <button id="restack" type="button" class="button button-lamp">Stack again</button>
@@ -203,7 +224,7 @@
       <div class="frame receipt-layout">
         <div class="receipt-copy">
           <h2 id="receipt-heading">The run receipt</h2>
-          <p class="lede">Match this host-model replay to its log on the evidence page.</p>
+          <p class="lede">Match this replay to its log on the evidence page.</p>
           <p class="receipt-match mono">Same run ID. Same hash. Same day.</p>
         </div>
         <div class="printer">
@@ -218,10 +239,14 @@
       <div class="frame">
         <h2 id="how-heading">How it works</h2>
         <ol class="how-steps">
-          <li><span class="how-num" aria-hidden="true">1</span><h3>The test program asks for the time.</h3><p>Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.</p></li>
-          <li><span class="how-num" aria-hidden="true">2</span><h3>Long Night answers with a virtual clock.</h3><p>In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.</p></li>
-          <li><span class="how-num" aria-hidden="true">3</span><h3>Months pass. The defect shows up.</h3><p>The real long soak still runs for sign-off.</p></li>
+          <li><span class="how-num" aria-hidden="true">1</span><p>The aged copy asks for the time.</p></li>
+          <li><span class="how-num" aria-hidden="true">2</span><p>Long Night answers with a virtual clock.</p></li>
+          <li><span class="how-num" aria-hidden="true">3</span><p>Months pass. The defect shows up.</p></li>
         </ol>
+        <div class="how-figure">
+          <!--how-diagram-->
+        </div>
+        <p class="how-limits"><a href="/evidence#limits">What the engine covers, and what it does not</a></p>
         <p class="qnx-more"><a href="/evidence#qnx">See which QNX 8.0 pieces are wired</a></p>
       </div>
     </section>
@@ -243,6 +268,7 @@
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
       <p class="footer-note"><strong>Prototype, not for real-world use.</strong> Long Night is a development and test tool. Its ventilator-style test program is not a medical device.</p>
       <nav class="footer-links" aria-label="Footer">
+        <a href="/panel">Twin panel</a>
         <a href="/evidence">Evidence</a>
         <a href="/judge">Judge guide</a>
         <a href="__REPO_URL__">Source code</a>

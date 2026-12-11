@@ -1,0 +1,1138 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "diag_close": "33f0867c7de05aa29b3b9dd1676a91078dab54222ab3fbfc92936997f6d424dd",
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "97311bbc4298ee4dd5ec64736345aa3eb1dd4602f66e134102f6c0dc5c2fcfb1"
+   },
+   "checks": [
+    {
+     "name": "600 short members ran and exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "the defect: 7 uncovered wait(s) logged for short-lived members (['REPLY'])",
+     "pass": true
+    },
+    {
+     "name": "the run is VOID",
+     "pass": true
+    },
+    {
+     "name": "every uncovered member's process flags carry _NTO_PF_TERMING (0x4): 7 of 7",
+     "pass": true
+    }
+   ],
+   "code_sha": "b80e3754a506d085d9aac225e4f2054734dc2756",
+   "label": "warpd 88eb10d with the stderr diagnostic red",
+   "log": "evidence/planted-q1/planted-exit-members-20261211T183542Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-exit-members-20261211T183542Z",
+   "test": "exitvoid"
+  },
+  {
+   "binary_sha256": {
+    "diag_close": "33f0867c7de05aa29b3b9dd1676a91078dab54222ab3fbfc92936997f6d424dd",
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "600 short members ran and exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "no uncovered wait in the log",
+     "pass": true
+    },
+    {
+     "name": "no uncovered line in warpd's stderr",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier agree, not VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d339bfdbfa21316c38640406528e484412bc74fa",
+   "label": "current warpd green",
+   "log": "evidence/planted-q1/planted-exit-members-20261211T185645Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-exit-members-20261211T185645Z",
+   "test": "exitvoid"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for an ORDER VIOLATION",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a (out of deadline order)",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d339bfdbfa21316c38640406528e484412bc74fa",
+   "label": "hold, check off",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185725Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185725Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for an ORDER VIOLATION",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a (out of deadline order)",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d339bfdbfa21316c38640406528e484412bc74fa",
+   "label": "hold, check off",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185751Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185751Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for an ORDER VIOLATION",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a (out of deadline order)",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d339bfdbfa21316c38640406528e484412bc74fa",
+   "label": "hold, check off",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185817Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185817Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for an ORDER VIOLATION",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a (out of deadline order)",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d339bfdbfa21316c38640406528e484412bc74fa",
+   "label": "hold, check off",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185843Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185843Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 11 s",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for an ORDER VIOLATION",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a (out of deadline order)",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "d1c44ce7b913d36d315490377918c9bf27ea5e5c",
+   "label": "hold, check off",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185913Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185913Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "hold",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T185939Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T185939Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "hold",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T190007Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T190007Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "hold",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T190035Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T190035Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "hold",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T190105Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T190105Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "hold",
+   "log": "evidence/planted-q1/planted-pingpong-hold-20261211T190135Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-hold-20261211T190135Z",
+   "test": "pingpong-hold"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "no hold",
+   "log": "evidence/planted-q1/planted-pingpong-20261211T190224Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T190224Z",
+   "test": "plainpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "no hold",
+   "log": "evidence/planted-q1/planted-pingpong-20261211T190259Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T190259Z",
+   "test": "plainpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "no hold",
+   "log": "evidence/planted-q1/planted-pingpong-20261211T190335Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T190335Z",
+   "test": "plainpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "no hold",
+   "log": "evidence/planted-q1/planted-pingpong-20261211T190408Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T190408Z",
+   "test": "plainpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "no hold",
+   "log": "evidence/planted-q1/planted-pingpong-20261211T190434Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-pingpong-20261211T190434Z",
+   "test": "plainpong"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T190504Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T190504Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T190511Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T190511Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T190517Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T190517Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T190523Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T190523Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T190529Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T190529Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T190535Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T190535Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T190541Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T190541Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": false
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T190548Z.jsonl",
+   "rc": 1,
+   "run_id": "planted-ties-rt-20261211T190548Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T190825Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T190825Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T190832Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T190832Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T191006Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T191006Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T191013Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T191013Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T191019Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T191019Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T191026Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T191026Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    },
+    {
+     "name": "the member events are exactly mp_expected('ties')",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept deterministic ties",
+   "log": "evidence/planted-q1/planted-ties-det-20261211T191032Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-det-20261211T191032Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T191038Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T191038Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T191045Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T191045Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T191051Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T191051Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T191057Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T191057Z",
+   "test": "ties"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "mp_group": "5ed9f64d36772fea607bfefc120652188cf55451fe95dcf5376365451efc513a",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "0b94643f18072e1106a341ab8b7da22476a8719e24edc730e000c296c4d73e3b"
+   },
+   "checks": [
+    {
+     "name": "both members and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "f47d93573d0e9c92dccf809a0198bbbfd0b4a7de",
+   "label": "second set, output kept real-clock ties",
+   "log": "evidence/planted-q1/planted-ties-rt-20261211T191104Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-ties-rt-20261211T191104Z",
+   "test": "ties"
+  }
+ ]
+}

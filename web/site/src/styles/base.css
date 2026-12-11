@@ -126,7 +126,9 @@ h3 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2.1rem); line-height: 1; }
 /* Night falls: the next colour rises as a row of breaths. */
 .edge {
   position: relative;
-  height: clamp(44px, 7vw, 92px);
+  /* One pixel over each neighbour, in that neighbour's own colour, so no seam line shows at any zoom. */
+  height: calc(clamp(44px, 7vw, 92px) + 2px);
+  margin-block: -1px;
   overflow: hidden;
   background: var(--from);
 }
@@ -234,8 +236,13 @@ h3 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2.1rem); line-height: 1; }
 }
 .site-nav a:hover { background: var(--lamp); }
 .site-nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+@media (max-width: 560px) {
+  /* The brand already links Home, so a phone gets the three other pages. */
+  .site-nav .nav-home { display: none; }
+}
 @media (max-width: 480px) {
-  .header-row { padding-block: 14px; }
+  /* Brand on one row, the pages on the next, when both do not fit. */
+  .header-row { flex-wrap: wrap; row-gap: 10px; padding-block: 14px; }
   .brand { font-size: 1.05rem; padding: .3em .6em .3em .35em; box-shadow: 3px 3px 0 var(--shadow-color); }
   .brand img { width: 24px; height: 24px; }
   .site-nav { box-shadow: 3px 3px 0 var(--shadow-color); }

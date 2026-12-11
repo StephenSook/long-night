@@ -1,0 +1,104 @@
+{
+ "format": "longnight-site-pack/1",
+ "about": "Lossless pack of the counted QNX guest logs. header + newline + body gives the bytes of each log. Written by web/site/scripts/guest_evidence.py; do not edit by hand.",
+ "receipts": "evidence/counted-3/runs.json",
+ "receipts_sha256": "c5a441b43946b08a2b909a3bf6053b2cabf0f30c0a5f7b1ee2223ceb2c8df9dd",
+ "cases": [
+  {
+   "case": "table",
+   "body": "table.body.jsonl",
+   "body_sha256": "ea0a5c1e9c73c0ea95c191669fb7bccd6580d3085d5a8ddae14dda292d2d60f5",
+   "runs": [
+    {
+     "log": "evidence/counted-3/table/table-1-20261211T053400Z.jsonl",
+     "header": "{\"case\":\"table\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"table-1-20261211T053400Z\",\"scenario\":\"ward-quiet\",\"seed\":0,\"started_utc\":\"2026-12-11T05:34:00Z\",\"type\":\"header\"}",
+     "log_sha256": "6ba80fc6e75d01622e213c6b50bf06d89f0bf3070c45b13904107ea55f04b4e2"
+    },
+    {
+     "log": "evidence/counted-3/table/table-2-20261211T053436Z.jsonl",
+     "header": "{\"case\":\"table\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"table-2-20261211T053436Z\",\"scenario\":\"ward-quiet\",\"seed\":0,\"started_utc\":\"2026-12-11T05:34:36Z\",\"type\":\"header\"}",
+     "log_sha256": "42d3dba54fb0968ca104a781b8d6f1bcd3fdc4019735c905f7f33b4bdb099a6a"
+    },
+    {
+     "log": "evidence/counted-3/table/table-3-20261211T053501Z.jsonl",
+     "header": "{\"case\":\"table\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"table-3-20261211T053501Z\",\"scenario\":\"ward-quiet\",\"seed\":0,\"started_utc\":\"2026-12-11T05:35:01Z\",\"type\":\"header\"}",
+     "log_sha256": "d42f8432e1f937ac15c9b3832cbd73fa309d150fa51b46739720e16114b5ce91"
+    },
+    {
+     "log": "evidence/counted-3/table/table-4-20261211T053524Z.jsonl",
+     "header": "{\"case\":\"table\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"table-4-20261211T053524Z\",\"scenario\":\"ward-quiet\",\"seed\":0,\"started_utc\":\"2026-12-11T05:35:24Z\",\"type\":\"header\"}",
+     "log_sha256": "9fa1020faffed0188eb3286c35412e7eb79f124869b756fa4f35e5be2697abe4"
+    },
+    {
+     "log": "evidence/counted-3/table/table-5-20261211T053546Z.jsonl",
+     "header": "{\"case\":\"table\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"table-5-20261211T053546Z\",\"scenario\":\"ward-quiet\",\"seed\":0,\"started_utc\":\"2026-12-11T05:35:46Z\",\"type\":\"header\"}",
+     "log_sha256": "4c1a0475873a248b44c35e0af4928d6182c496dffd188c7069a1dc99608e79da"
+    }
+   ]
+  },
+  {
+   "case": "wrap",
+   "body": "wrap.body.jsonl",
+   "body_sha256": "ea2063a564ac85e8b0915e25945117791bf99ed751da340b93170561baef2299",
+   "runs": [
+    {
+     "log": "evidence/counted-3/wrap/wrap-1-20261211T053616Z.jsonl",
+     "header": "{\"case\":\"wrap\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"wrap-1-20261211T053616Z\",\"scenario\":\"wrap\",\"seed\":0,\"started_utc\":\"2026-12-11T05:36:16Z\",\"type\":\"header\"}",
+     "log_sha256": "0af85e7caa3bf8a5891d41b791fba18be2270966045a625a6a114f8c17f23185"
+    },
+    {
+     "log": "evidence/counted-3/wrap/wrap-2-20261211T053719Z.jsonl",
+     "header": "{\"case\":\"wrap\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"wrap-2-20261211T053719Z\",\"scenario\":\"wrap\",\"seed\":0,\"started_utc\":\"2026-12-11T05:37:19Z\",\"type\":\"header\"}",
+     "log_sha256": "4c8906a469d013e669596c4eef898b8a77eb9fb588079ea03397d449c333c0e2"
+    },
+    {
+     "log": "evidence/counted-3/wrap/wrap-3-20261211T053929Z.jsonl",
+     "header": "{\"case\":\"wrap\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"wrap-3-20261211T053929Z\",\"scenario\":\"wrap\",\"seed\":0,\"started_utc\":\"2026-12-11T05:39:29Z\",\"type\":\"header\"}",
+     "log_sha256": "a81e9272ebdc0bb43d935d0c7cd2b6deb72ba3a26066231999ae75e4d551030e"
+    },
+    {
+     "log": "evidence/counted-3/wrap/wrap-4-20261211T054005Z.jsonl",
+     "header": "{\"case\":\"wrap\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"wrap-4-20261211T054005Z\",\"scenario\":\"wrap\",\"seed\":0,\"started_utc\":\"2026-12-11T05:40:05Z\",\"type\":\"header\"}",
+     "log_sha256": "f638cf7addc0e77320f4155bd22b74fc05d0fd8b33e2fd0b3e4934d07c840c47"
+    },
+    {
+     "log": "evidence/counted-3/wrap/wrap-5-20261211T054038Z.jsonl",
+     "header": "{\"case\":\"wrap\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"wrap-5-20261211T054038Z\",\"scenario\":\"wrap\",\"seed\":0,\"started_utc\":\"2026-12-11T05:40:38Z\",\"type\":\"header\"}",
+     "log_sha256": "38fcb2ea3307fecd55c362b90638b4b9753bf182b933a3f7159b36fafebec837"
+    }
+   ]
+  },
+  {
+   "case": "none",
+   "body": "none.body.jsonl",
+   "body_sha256": "fefb457f0466be12ca1a376aacb1f84eb1d1a78bf492fdf8b5bc113e7cc3dfcb",
+   "runs": [
+    {
+     "log": "evidence/counted-3/none/none-1-20261211T054107Z.jsonl",
+     "header": "{\"case\":\"none\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"none-1-20261211T054107Z\",\"scenario\":\"fixed\",\"seed\":0,\"started_utc\":\"2026-12-11T05:41:07Z\",\"type\":\"header\"}",
+     "log_sha256": "0223221d1e7297b917bcbb4e44c267afe338eb0c5a1e289eb3e214a3ce090f87"
+    },
+    {
+     "log": "evidence/counted-3/none/none-2-20261211T054645Z.jsonl",
+     "header": "{\"case\":\"none\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"none-2-20261211T054645Z\",\"scenario\":\"fixed\",\"seed\":0,\"started_utc\":\"2026-12-11T05:46:45Z\",\"type\":\"header\"}",
+     "log_sha256": "a6ee37ad2dafd752ed83e6d9fbec63370a7fd407214d6987308fc7bd6557a340"
+    },
+    {
+     "log": "evidence/counted-3/none/none-3-20261211T055222Z.jsonl",
+     "header": "{\"case\":\"none\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"none-3-20261211T055222Z\",\"scenario\":\"fixed\",\"seed\":0,\"started_utc\":\"2026-12-11T05:52:22Z\",\"type\":\"header\"}",
+     "log_sha256": "5a47c121f6f78ea7e335b8114dd4531fa8c2c479c450db582edcfb534a21d08c"
+    },
+    {
+     "log": "evidence/counted-3/none/none-4-20261211T055750Z.jsonl",
+     "header": "{\"case\":\"none\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"none-4-20261211T055750Z\",\"scenario\":\"fixed\",\"seed\":0,\"started_utc\":\"2026-12-11T05:57:50Z\",\"type\":\"header\"}",
+     "log_sha256": "fc93032eeb221e547557ea6714ec73caf18ecc08471d0a5782c1c96270a7d47c"
+    },
+    {
+     "log": "evidence/counted-3/none/none-5-20261211T060324Z.jsonl",
+     "header": "{\"case\":\"none\",\"code_sha\":\"3b3932f529e4ec974fbae6ed2c2e71aa16c5a495\",\"format\":\"longnight-evidence/1\",\"guest_uname\":\"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\",\"prereg_sha\":\"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b\",\"qemu_cmd\":\"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid\",\"run_id\":\"none-5-20261211T060324Z\",\"scenario\":\"fixed\",\"seed\":0,\"started_utc\":\"2026-12-11T06:03:24Z\",\"type\":\"header\"}",
+     "log_sha256": "608488bb692a792b14c835aa5bfe664abdef5c380a27101b6be101aadf5fd76e"
+    }
+   ]
+  }
+ ]
+}

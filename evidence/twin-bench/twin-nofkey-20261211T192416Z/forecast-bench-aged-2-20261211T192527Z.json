@@ -1,0 +1,1 @@
+{"log":"bench-aged-2-20261211T192527Z.jsonl","cutoff_day":20,"helper_exit":0,"helper_output":"{\"bootstrap_seed\": 0, \"cutoff_day\": 20.0, \"high\": 170.666667, \"label\": \"uncalibrated\", \"low\": 170.666667, \"point_day\": 170.666667, \"resamples\": 10000, \"samples\": 481}\n","log_read_to_end":true,"fail_line_in_log_when_done":false,"on_fault_card":true}
