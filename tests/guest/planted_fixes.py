@@ -21,6 +21,10 @@ records which binary each run used.
            under --admit-only the child is refused (planted_spawn.c)
   utf8     a literal e-acute, the escaped pair \\u00c3\\u00a9 and a byte that is
            not UTF-8 log as three different details (planted_utf8.c)
+  admitarg warpd given a malformed, zero, negative, too large or dead
+           --admit-only pid refuses to start (exit 2, or 1 for a pid that
+           names no live process) and never attaches /dev/warp; a live pid
+           attaches (no fixture; the result is a text file, not a run log)
   admit    a process outside the launched member runs while the member waits
            and prints a fail line: warpd started with --admit-only refuses it,
            so the run stays NO_FAILURE (planted_wait.c, planted_intruder.c)
@@ -32,12 +36,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from planted_run import Planted, finish, run_planted  # noqa: E402
+from planted_run import MANIFEST, ROOT, Planted, finish, git, guest, run_planted, sha256  # noqa: E402
 from tools.verify_evidence import WARPD_MEMBER, read_run  # noqa: E402
 
 NS = 10**9
@@ -161,8 +167,49 @@ def t_spawn(args) -> int:
     return finish(p, "spawn", args.label, checks)
 
 
+ADMIT_CASES = [("12abc", 2), ("-5", 2), ("0", 2), ("99999999999", 2), ("", 2), (" 7", 2),
+               ("$D", 1), ("$S", None)]
+
+
+def t_admitarg(args) -> int:
+    warpd = args.warpd or ROOT / "build-qnx" / "engine" / "warpd"
+    if guest("push", str(warpd), "/tmp/ln/warpd", "--exec").returncode != 0:
+        raise SystemExit("admitarg: push of warpd failed")
+    one = ('one() { sudo -n /tmp/ln/warpd --runmask 8 --admit-only "$1" 2>/dev/null & P=$!; sleep 1; '
+           'if [ -e /dev/warp ]; then A=attached; sudo -n slay -f warpd >/dev/null 2>&1; else A=absent; fi; '
+           'wait $P; echo "case $2 rc=$? dev=$A"; }; ')
+    cases = "; ".join(f'one "{arg}" {i}' for i, (arg, _) in enumerate(ADMIT_CASES))
+    cmd = ("if [ -e /dev/warp ]; then echo 'admitarg: /dev/warp busy'; exit 90; fi; "
+           "sh -c 'exit 0' & D=$!; wait $D; sleep 30 & S=$!; " + one + cases + "; kill $S")
+    res = guest("run", "--timeout", "120", "--", cmd, timeout=120)
+    got = {int(m[0]): (int(m[1]), m[2]) for m in re.findall(r"^case (\d+) rc=(\d+) dev=(\w+)$", res.stdout, re.M)}
+    checks = []
+    for i, (arg, want) in enumerate(ADMIT_CASES):
+        rc, dev = got.get(i, (None, None))
+        name = {"$D": "the pid of a process that has exited", "$S": "a live pid (positive control)"}.get(arg, repr(arg))
+        if want is None:
+            checks.append((f"{name}: warpd attaches /dev/warp", dev == "attached"))
+        else:
+            checks.append((f"{name}: warpd exits {want} without attaching /dev/warp", rc == want and dev == "absent"))
+    for name, ok in checks:
+        print(f"{'PASS' if ok else 'FAIL'} {name}")
+    rc = 0 if checks and all(ok for _, ok in checks) else 1
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = ROOT / "evidence" / "planted" / f"admitarg-{stamp}.txt"
+    out.write_text("".join(f"{line}\n" for line in res.stdout.splitlines() if line.startswith("case ")))
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {"runs": []}
+    manifest["runs"].append({
+        "run_id": f"admitarg-{stamp}", "test": "admitarg", "label": args.label, "code_sha": git("rev-parse", "HEAD"),
+        "binary_sha256": {"warpd": sha256(warpd)}, "log": out.relative_to(ROOT).as_posix(),
+        "checks": [{"name": name, "pass": ok} for name, ok in checks], "rc": rc,
+    })
+    MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"log: {out.relative_to(ROOT).as_posix()} rc={rc}")
+    return rc
+
+
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
-         "spawn": t_spawn}
+         "spawn": t_spawn, "admitarg": t_admitarg}
 
 
 def main(argv: list[str]) -> int:

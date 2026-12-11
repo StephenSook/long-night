@@ -5,6 +5,9 @@
 //   gets a read-only mapping of the clock page (shm_create_handle, O_RDONLY).
 //   With --admit-only PID, only that one process may say hello; any other
 //   process, its own children included, is refused, so it cannot join or log.
+//   warpd holds that process's procfs handle from startup: the handle follows
+//   the process through exec and fails once it has exited, and then admission
+//   closes for good, so a later process given the same pid number never joins.
 // - A timed wait becomes a devctl(DCMD_WARP_PARK) that warpd does not answer
 //   at once: the sender stays REPLY-blocked and warpd keeps its rcvid in a
 //   min-heap of virtual deadlines (earliest first, ties broken by logical
@@ -26,7 +29,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cctype>
 #include <cinttypes>
+#include <climits>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -143,6 +148,8 @@ std::set<std::tuple<std::uint32_t, std::uint32_t, unsigned>> uncovered_seen;
 std::uint64_t next_token = 1;
 std::uint32_t next_slot = 0;
 bool had_members = false;
+int admit_fd = -1;             // with --admit-only: procfs handle on the admitted process
+bool admission_closed = false; // set once that process is gone
 bool poll_armed = false;
 bool idle_poll_fired = false;
 unsigned armed_us = 0;
@@ -555,11 +562,27 @@ int devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg, const union warp_msg &
     return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + sizeof out);
 }
 
+// True while the process pinned at startup is alive. The procfs handle stays
+// bound to that process across its exec (its start time changes on exec, so
+// warpd does not compare start times) and fails once it has exited; from then
+// on admission is closed.
+bool admitted_alive()
+{
+    if (admission_closed) return false;
+    procfs_info info;
+    std::memset(&info, 0, sizeof info);
+    if (devctl(admit_fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) != EOK || info.pid != opt.admit_pid) {
+        admission_closed = true;
+        return false;
+    }
+    return true;
+}
+
 int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union warp_msg in)
 {
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
-    if (opt.admit_pid > 0 && pid != opt.admit_pid) return EPERM;
+    if (opt.admit_pid > 0 && (pid != opt.admit_pid || !admitted_alive())) return EPERM;
     drop_member(pid); // a re-hello after fork or exec replaces the old entry
     char path[64];
     std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
@@ -738,6 +761,18 @@ void on_signal(int) { stop_requested = 1; }
     std::exit(2);
 }
 
+pid_t parse_pid(const char *s)
+{
+    char *end = nullptr;
+    errno = 0;
+    long v = std::strtol(s, &end, 10);
+    if (!std::isdigit(static_cast<unsigned char>(s[0])) || errno != 0 || *end != '\0' || v <= 0 || v > INT_MAX) {
+        std::fprintf(stderr, "warpd: --admit-only needs a process id, got '%s'\n", s);
+        usage();
+    }
+    return static_cast<pid_t>(v);
+}
+
 void parse(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
@@ -752,7 +787,7 @@ void parse(int argc, char **argv)
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;
-        else if (a == "--admit-only") opt.admit_pid = static_cast<pid_t>(std::strtol(next(), nullptr, 10));
+        else if (a == "--admit-only") opt.admit_pid = parse_pid(next());
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
@@ -785,6 +820,18 @@ int main(int argc, char **argv)
 {
     parse(argc, argv);
     self_pid = getpid();
+
+    if (opt.admit_pid > 0) {
+        // Pin the admitted process before anything else; a pid that names no
+        // live process ends warpd before it creates a log or /dev/warp.
+        char path[64];
+        std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(opt.admit_pid));
+        admit_fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (admit_fd < 0 || !admitted_alive()) {
+            std::fprintf(stderr, "warpd: --admit-only %d: no such process\n", static_cast<int>(opt.admit_pid));
+            return 1;
+        }
+    }
 
     if (opt.log_path) {
         std::string header = read_header(opt.header_path);
