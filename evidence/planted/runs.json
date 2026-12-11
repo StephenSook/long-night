@@ -597,6 +597,142 @@
    "rc": 0,
    "run_id": "planted-utf8-escapes-20261211T011754Z",
    "test": "utf8"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_spawn": "9614b061480998adafcb5ad8b80f4054aafd7f53e8d70f1005c4a2ceafbbe109",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "946a3d90de2f980acc59c60f346bf602e2783cbd",
+   "label": "red-tree-admission",
+   "log": "evidence/planted/planted-admit-descendant-20261211T021713Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-descendant-20261211T021713Z",
+   "test": "spawn"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_spawn": "5795ce19f0c5cfcdf821eb4da4dff03b0262c15eb4e28af8df5745a4793ffb23",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)",
+     "pass": false
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": false
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": false
+    }
+   ],
+   "code_sha": "e622e026d196ec6cff2fca845bc3f7efc6c6b441",
+   "label": "red-tree-admission",
+   "log": "evidence/planted/planted-admit-descendant-20261211T021805Z.jsonl",
+   "rc": 1,
+   "run_id": "planted-admit-descendant-20261211T021805Z",
+   "test": "spawn"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_spawn": "5795ce19f0c5cfcdf821eb4da4dff03b0262c15eb4e28af8df5745a4793ffb23",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "c2668812d2b9ef0513acc57557945960593df23e3be8d9ea6ec1de3903848e53"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e622e026d196ec6cff2fca845bc3f7efc6c6b441",
+   "label": "green-admit-only",
+   "log": "evidence/planted/planted-admit-descendant-20261211T021826Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-descendant-20261211T021826Z",
+   "test": "spawn"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_wait": "ec1168d7e29c9acd20ba722cc769d0e90064f657fdf3098310ea75bf499941c2",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "c2668812d2b9ef0513acc57557945960593df23e3be8d9ea6ec1de3903848e53"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the intruder ran",
+     "pass": true
+    },
+    {
+     "name": "the admitted member logged both steps",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e622e026d196ec6cff2fca845bc3f7efc6c6b441",
+   "label": "green-admit-only",
+   "log": "evidence/planted/planted-admit-intruder-20261211T021850Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-intruder-20261211T021850Z",
+   "test": "admit"
   }
  ]
 }
