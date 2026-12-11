@@ -1,5 +1,5 @@
 # GREEN. The site pack of the counted guest logs and the bench frames match the committed evidence.
-# Lane ln-web, 2026-12-11T18:42:07Z.
+# Lane ln-web, 2026-12-11T18:49:48Z.
 $ python3 -m web.site.scripts.guest_evidence --check
 guest_evidence: 4 files match evidence/counted-3 (15 logs)
 exit 0
@@ -9,6 +9,7 @@ exit 0
 $ python3 -m unittest tests.host.test_site_guest_pack tests.host.test_site_bench_frames -v
 test_committed_pack_matches_counted_logs (tests.host.test_site_guest_pack.GuestPack.test_committed_pack_matches_counted_logs) ... ok
 test_header_plus_body_is_the_committed_log (tests.host.test_site_guest_pack.GuestPack.test_header_plus_body_is_the_committed_log) ... ok
+test_refuses_a_log_that_has_no_receipt (tests.host.test_site_guest_pack.GuestPack.test_refuses_a_log_that_has_no_receipt) ... ok
 test_refuses_a_log_whose_bytes_changed (tests.host.test_site_guest_pack.GuestPack.test_refuses_a_log_whose_bytes_changed) ... ok
 test_refuses_a_run_whose_events_differ_from_its_case (tests.host.test_site_guest_pack.GuestPack.test_refuses_a_run_whose_events_differ_from_its_case) ... ok
 test_committed_frames_match_the_benches (tests.host.test_site_bench_frames.BenchFrames.test_committed_frames_match_the_benches) ... ok
@@ -16,7 +17,7 @@ test_keeps_state_frames_only_and_no_guest_date (tests.host.test_site_bench_frame
 test_refuses_a_guest_date_frame (tests.host.test_site_bench_frames.BenchFrames.test_refuses_a_guest_date_frame) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in [time removed]
+Ran 8 tests in [time removed]
 
 OK
 exit 0

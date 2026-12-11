@@ -1,4 +1,4 @@
-# GREEN. Unit tests of the site (vitest). Lane ln-web, 2026-12-11T18:42:07Z. Command: npx vitest run --reporter=verbose (in web/site). Exit 0. Durations removed.
+# GREEN. Unit tests of the site (vitest). Lane ln-web, 2026-12-11T18:49:48Z. Command: npx vitest run --reporter=verbose (in web/site). Exit 0. Durations removed.
  RUN  v4.1.12 web/site
  ✓ tests/pages.test.ts > index.html states no run timing
  ✓ tests/pages.test.ts > evidence.html states no run timing
@@ -99,40 +99,16 @@
  ✓ tests/how-diagram.test.ts > says only what the SLM file says about restarts
  ✓ tests/how-diagram.test.ts > draws every edge once in each layout, from the part that sends to the part that receives
  ✓ tests/how-diagram.test.ts > names both breath pages and both start scripts where the edges say they come from
- ✓ tests/site-content.test.ts > index.html > leaves no template marker behind
- ✓ tests/site-content.test.ts > index.html > asks search engines to stay away until the site is switched to indexable
- ✓ tests/site-content.test.ts > index.html > says nothing about a codelab until its link is published
- ✓ tests/site-content.test.ts > evidence.html > leaves no template marker behind
- ✓ tests/site-content.test.ts > evidence.html > asks search engines to stay away until the site is switched to indexable
- ✓ tests/site-content.test.ts > evidence.html > says nothing about a codelab until its link is published
- ✓ tests/site-content.test.ts > judge.html > leaves no template marker behind
- ✓ tests/site-content.test.ts > judge.html > asks search engines to stay away until the site is switched to indexable
- ✓ tests/site-content.test.ts > judge.html > says nothing about a codelab until its link is published
- ✓ tests/site-content.test.ts > panel.html > leaves no template marker behind
- ✓ tests/site-content.test.ts > panel.html > asks search engines to stay away until the site is switched to indexable
- ✓ tests/site-content.test.ts > panel.html > says nothing about a codelab until its link is published
- ✓ tests/site-content.test.ts > links the codelab from Home, the judge guide and the footers once it is published
- ✓ tests/site-content.test.ts > names the codelab by its real topic, SLM, once it is published
- ✓ tests/site-content.test.ts > refuses a codelab link that is not https
- ✓ tests/site-content.test.ts > draws the QNX map on the evidence page only, with a word beside every status icon
- ✓ tests/site-content.test.ts > writes a robots.txt that blocks every crawler until the site is indexable
- ✓ tests/site-content.test.ts > refuses a config without a true or false indexable switch
- ✓ tests/site-content.test.ts > ships the site closed to search engines until submission day
- ✓ tests/site-content.test.ts > index.html link preview > carries Open Graph and Twitter card tags with absolute addresses
- ✓ tests/site-content.test.ts > index.html link preview > uses the page title and description, which say prototype and not a medical device
- ✓ tests/site-content.test.ts > evidence.html link preview > carries Open Graph and Twitter card tags with absolute addresses
- ✓ tests/site-content.test.ts > evidence.html link preview > uses the page title and description, which say prototype and not a medical device
- ✓ tests/site-content.test.ts > judge.html link preview > carries Open Graph and Twitter card tags with absolute addresses
- ✓ tests/site-content.test.ts > judge.html link preview > uses the page title and description, which say prototype and not a medical device
- ✓ tests/site-content.test.ts > panel.html link preview > carries Open Graph and Twitter card tags with absolute addresses
- ✓ tests/site-content.test.ts > panel.html link preview > uses the page title and description, which say prototype and not a medical device
- ✓ tests/site-content.test.ts > ships the link preview image at the size the tags state
- ✓ tests/site-content.test.ts > refuses a site address that is not a bare https origin
- ✓ tests/site-content.test.ts > draws backtick spans as code and escapes the rest
- ✓ tests/site-content.test.ts > splits sentences outside code spans only
- ✓ tests/site-content.test.ts > shows one or two sentences on a QNX card and folds the rest under More
- ✓ tests/site-content.test.ts > keeps the on -R command as code on the evidence page
- ✓ tests/site-content.test.ts > draws the how-it-works diagram into Home at build time, in a wide and a tall layout
+ ✓ tests/how-diagram.test.ts > knows when a piece of an edge runs through a box
+ ✓ tests/bench.test.ts > recorded twin benches > reads the committed frames with the live protocol parser, the watchdog bench first
+ ✓ tests/bench.test.ts > recorded twin benches > tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged
+ ✓ tests/bench.test.ts > recorded twin benches > tells the film take the same way with its own PIDs
+ ✓ tests/bench.test.ts > recorded twin benches > walks the bench in recorded order
+ ✓ tests/bench.test.ts > recorded twin benches > does not claim a restart the frames do not show
+ ✓ tests/bench.test.ts > recorded twin benches > refuses a guest date frame, a frame that breaks the protocol, and a guest that is not QNX
+ ✓ tests/bench.test.ts > where the panel starts > opens a public page on the recorded bench and calls no local address
+ ✓ tests/bench.test.ts > where the panel starts > tries the live bridge on the bench machine, or when asked
+ ✓ tests/bench.test.ts > where the panel starts > says a recorded bench sent no receipt hash, and shows one when a bench sends it
  ✓ tests/panel.test.ts > panel v1 event parser > reads hello with its protocol fields
  ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
  ✓ tests/panel.test.ts > panel v1 event parser > reads breath with its protocol fields
@@ -192,15 +168,40 @@
  ✓ tests/panel.test.ts > guest date > is not rendered in replay mode, even locally
  ✓ tests/panel.test.ts > guest date > is not rendered on the deployed site, even if a live stream reaches it
  ✓ tests/panel.test.ts > guest date > is not rendered before a date arrives or once the stream ends
- ✓ tests/bench.test.ts > recorded twin benches > reads the committed frames with the live protocol parser, the watchdog bench first
- ✓ tests/bench.test.ts > recorded twin benches > tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged
- ✓ tests/bench.test.ts > recorded twin benches > tells the film take the same way with its own PIDs
- ✓ tests/bench.test.ts > recorded twin benches > walks the bench in recorded order
- ✓ tests/bench.test.ts > recorded twin benches > does not claim a restart the frames do not show
- ✓ tests/bench.test.ts > recorded twin benches > refuses a guest date frame, a frame that breaks the protocol, and a guest that is not QNX
- ✓ tests/bench.test.ts > where the panel starts > opens a public page on the recorded bench and calls no local address
- ✓ tests/bench.test.ts > where the panel starts > tries the live bridge on the bench machine, or when asked
- ✓ tests/bench.test.ts > where the panel starts > says a recorded bench sent no receipt hash, and shows one when a bench sends it
+ ✓ tests/site-content.test.ts > index.html > leaves no template marker behind
+ ✓ tests/site-content.test.ts > index.html > asks search engines to stay away until the site is switched to indexable
+ ✓ tests/site-content.test.ts > index.html > says nothing about a codelab until its link is published
+ ✓ tests/site-content.test.ts > evidence.html > leaves no template marker behind
+ ✓ tests/site-content.test.ts > evidence.html > asks search engines to stay away until the site is switched to indexable
+ ✓ tests/site-content.test.ts > evidence.html > says nothing about a codelab until its link is published
+ ✓ tests/site-content.test.ts > judge.html > leaves no template marker behind
+ ✓ tests/site-content.test.ts > judge.html > asks search engines to stay away until the site is switched to indexable
+ ✓ tests/site-content.test.ts > judge.html > says nothing about a codelab until its link is published
+ ✓ tests/site-content.test.ts > panel.html > leaves no template marker behind
+ ✓ tests/site-content.test.ts > panel.html > asks search engines to stay away until the site is switched to indexable
+ ✓ tests/site-content.test.ts > panel.html > says nothing about a codelab until its link is published
+ ✓ tests/site-content.test.ts > links the codelab from Home, the judge guide and the footers once it is published
+ ✓ tests/site-content.test.ts > names the codelab by its real topic, SLM, once it is published
+ ✓ tests/site-content.test.ts > refuses a codelab link that is not https
+ ✓ tests/site-content.test.ts > draws the QNX map on the evidence page only, with a word beside every status icon
+ ✓ tests/site-content.test.ts > writes a robots.txt that blocks every crawler until the site is indexable
+ ✓ tests/site-content.test.ts > refuses a config without a true or false indexable switch
+ ✓ tests/site-content.test.ts > ships the site closed to search engines until submission day
+ ✓ tests/site-content.test.ts > index.html link preview > carries Open Graph and Twitter card tags with absolute addresses
+ ✓ tests/site-content.test.ts > index.html link preview > uses the page title and description, which say prototype and not a medical device
+ ✓ tests/site-content.test.ts > evidence.html link preview > carries Open Graph and Twitter card tags with absolute addresses
+ ✓ tests/site-content.test.ts > evidence.html link preview > uses the page title and description, which say prototype and not a medical device
+ ✓ tests/site-content.test.ts > judge.html link preview > carries Open Graph and Twitter card tags with absolute addresses
+ ✓ tests/site-content.test.ts > judge.html link preview > uses the page title and description, which say prototype and not a medical device
+ ✓ tests/site-content.test.ts > panel.html link preview > carries Open Graph and Twitter card tags with absolute addresses
+ ✓ tests/site-content.test.ts > panel.html link preview > uses the page title and description, which say prototype and not a medical device
+ ✓ tests/site-content.test.ts > ships the link preview image at the size the tags state
+ ✓ tests/site-content.test.ts > refuses a site address that is not a bare https origin
+ ✓ tests/site-content.test.ts > draws backtick spans as code and escapes the rest
+ ✓ tests/site-content.test.ts > splits sentences outside code spans only
+ ✓ tests/site-content.test.ts > shows one or two sentences on a QNX card and folds the rest under More
+ ✓ tests/site-content.test.ts > keeps the on -R command as code on the evidence page
+ ✓ tests/site-content.test.ts > draws the how-it-works diagram into Home at build time, in a wide and a tall layout
  ✓ tests/receipt.test.ts > receipt checks > names the host model only after its log matched
  ✓ tests/receipt.test.ts > receipt checks > claims no shared hash when the runs differ, and nothing about the guest for a model run
  ✓ tests/player.test.ts > opens on the recorded failure under reduced motion, never on a frozen start
@@ -233,4 +234,4 @@
  ✓ tests/evidence.test.ts > an incomplete guest pack > is refused when a case is missing, so 10 of 10 can never read as a full pass
  ✓ tests/evidence.test.ts > an incomplete guest pack > is refused when a case holds fewer than five runs, or lists one log twice
  Test Files  9 passed (9)
-      Tests  232 passed (232)
+      Tests  233 passed (233)

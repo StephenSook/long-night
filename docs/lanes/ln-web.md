@@ -146,8 +146,8 @@ panel. The model is named only as the second source.
 
 | What | Red | Green |
 |---|---|---|
-| Guest pack and bench frames match the committed evidence | `evidence/ln-web/pack-red.txt` (3 planted changes, each refused) | `evidence/ln-web/pack-green.txt` |
-| Browser tests, axe included | `evidence/ln-web/e2e-red-chromium-1440.txt`, `evidence/ln-web/e2e-red-phone-overflow.txt` | `evidence/ln-web/e2e-green.txt` (52 passed), and the same job green in CI |
+| Guest pack and bench frames match the committed evidence | `evidence/ln-web/pack-red.txt` (3 planted changes, each refused); the host tests plant two more | `evidence/ln-web/pack-green.txt` |
+| Browser tests, axe included | `evidence/ln-web/e2e-red-chromium-1440.txt`, `evidence/ln-web/e2e-red-phone-overflow.txt` | `evidence/ln-web/e2e-green.txt` (60 passed), and the same job green in CI |
 | Unit tests, with the tamper cases for the pack loader and the bench reader | the cases named "fails a run whose header changed", "refuses a guest date frame" and "fails a label whose proof is not in the code" assert the refusals | `evidence/ln-web/unit-green.txt` |
 | Lighthouse | not applicable | `evidence/ln-web/lighthouse.txt` |
 
@@ -158,13 +158,17 @@ engines to stay away (`indexable: false`).
 
 ## Second-model review
 
-One adversarial pass by a second model family over `88eb10d..71b7743` found
-eight items. Fixed: a short pack passing as complete; bench states shown beside
+Two adversarial passes by a second model family. The first, over
+`88eb10d..71b7743`, found eight items. Fixed: a short pack passing as complete; bench states shown beside
 the host model; the phone diagram drawing the breath pages from the watchdog;
 the link preview image not saying the line shapes are illustrative; a fallback
 test that could pass without the bridge being tried. Changed in part: the
 failure day now shows to six places on the defect cards and the failure
-milestone. Kept as is, with the reason:
+milestone. The second pass, over the fixes, found four more, all fixed: Home
+accepted an index that had lost the fixed-build case; the packer did not see a
+log that had no receipt; the restart line for screen readers stayed after a
+switch to the host model; the diagram check let an edge pass through another
+box. Kept as is from the first pass, with the reason:
 
 - "Same event hash on 5 of 5 guest runs" stays for the signed-counter case. It
   is a claim about the five guest runs only, the browser checks it, and the
