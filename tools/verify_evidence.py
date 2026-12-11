@@ -526,6 +526,67 @@ def _git_bytes(root: Path, *args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
 
 
+MAX_MERGE_TAILS = 6  # more appended parts than this in one merge are refused, never searched
+
+
+def _extends(old: bytes, new: bytes) -> bool:
+    """new keeps every line of old unchanged: old is a byte prefix of new, and
+    when old does not end a line, new must not continue old's last line."""
+    if not new.startswith(old):
+        return False
+    return not old or old.endswith(b"\n") or new[len(old):len(old) + 1] in (b"", b"\n")
+
+
+def _section_lines(data: bytes) -> list[bytes]:
+    """The lines of an appended part, exact, empty lines included. A final
+    newline ends the last line; it is not an extra empty line."""
+    lines = data.split(b"\n")
+    if data.endswith(b"\n"):
+        lines.pop()
+    return lines
+
+
+def _merge_is_append_only(base: bytes, parents: list[bytes], merged: bytes) -> bool:
+    """A merge keeps every pre-registered line: the merge base's docs/PREREG.md
+    is kept whole by every parent and by the result, and what the result adds
+    after the base is exactly the parents' appended parts, each whole with
+    every line exact (whitespace included), in some order, with only empty
+    lines between them."""
+    if not _extends(base, merged):
+        return False
+    # A merge may not drop the line ending a parent committed at the end of the file.
+    if any(p.endswith(b"\n") for p in parents if p) and not merged.endswith(b"\n"):
+        return False
+    tails: list[list[bytes]] = []
+    for parent in parents:
+        if not parent:
+            continue
+        if not _extends(base, parent):
+            return False
+        tail = _section_lines(parent[len(base):])
+        if tail and tail not in tails:
+            tails.append(tail)
+    # A part another parent also carries at its start (shared history) counts once.
+    # Known limit: a section cherry-picked onto both sides and then extended on
+    # each is refused (it would have to appear twice); that fails closed.
+    tails = [t for t in tails if not any(o != t and o[:len(t)] == t for o in tails)]
+    if len(tails) > MAX_MERGE_TAILS:
+        return False
+    rest = _section_lines(merged[len(base):])
+
+    def match(at: int, left: list[list[bytes]]) -> bool:
+        # Each part must appear with every line exact, its own empty lines
+        # included; only extra empty lines may sit between parts.
+        if not left:
+            return all(line == b"" for line in rest[at:])
+        if any(rest[at:at + len(t)] == t and match(at + len(t), [o for o in left if o is not t])
+               for t in left):
+            return True
+        return at < len(rest) and rest[at] == b"" and match(at + 1, left)
+
+    return match(0, tails)
+
+
 def verify_prereg(root: Path) -> bool:
     _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
              "prereg verification requires full git history")
@@ -535,8 +596,12 @@ def verify_prereg(root: Path) -> bool:
     created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
     _require(bool(created), "no prereg commit in git history")
     prereg = created[-1]
-    # Append-only by content: at every commit, merges included, each parent's
-    # docs/PREREG.md must be an exact prefix of the commit's own.
+    # Append-only by content. At an ordinary commit, the parent's docs/PREREG.md
+    # must be an exact prefix of the commit's own. At a merge, two branches may
+    # each have appended a dated section to the same base, so neither parent
+    # can be a prefix of the result; there the base must stay a prefix, each
+    # parent's appended part must appear whole with every non-blank line
+    # unchanged, and nothing else may be added (see _merge_is_append_only).
     blobs: dict[str, str] = {}
 
     def blob(commit: str) -> str:
@@ -545,16 +610,42 @@ def verify_prereg(root: Path) -> bool:
             blobs[commit] = listed[2] if len(listed) >= 3 else ""
         return blobs[commit]
 
+    def text(blob_id: str) -> bytes:
+        return _git_bytes(root, "cat-file", "blob", blob_id) if blob_id else b""
+
     for line in _git(root, "rev-list", "--parents", "HEAD").splitlines():
         commit, *parents = line.split()
         mine = blob(commit)
+        if len(parents) > 1:
+            changed = [p for p in parents if blob(p) and blob(p) != mine]
+            if changed:
+                # A criss-cross history can have several best bases: the merge
+                # passes if it is append-only against any of them.
+                mode = ["--all"] if len(parents) == 2 else ["--octopus"]
+                found = subprocess.run(["git", "merge-base", *mode, *parents], cwd=root,
+                                       capture_output=True, text=True)
+                bases = found.stdout.split() if found.returncode == 0 else []
+
+                def shares_rules(base_commit: str) -> bool:
+                    # The merge must join histories that share the pre-registration:
+                    # a base with no docs/PREREG.md (or none at all) would let a
+                    # whole foreign file pass as an appended section.
+                    return bool(blob(base_commit)) and subprocess.run(
+                        ["git", "merge-base", "--is-ancestor", prereg, base_commit], cwd=root,
+                        capture_output=True).returncode == 0
+
+                _require(any(shares_rules(b) and _merge_is_append_only(
+                                 text(blob(b)), [text(blob(p)) for p in parents], text(mine))
+                             for b in bases),
+                         f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
+            continue
         for parent in parents:
             theirs = blob(parent)
             if not theirs or theirs == mine:
                 continue
             old = _git_bytes(root, "cat-file", "blob", theirs)
             new = _git_bytes(root, "cat-file", "blob", mine) if mine else b""
-            _require(new.startswith(old),
+            _require(_extends(old, new),
                      f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())
