@@ -128,7 +128,9 @@ def _header(header: dict) -> None:
               and all(isinstance(arg, str) for arg in cmd)),
              "qemu_cmd must be a command string or an argv list")
     _require(UTC.fullmatch(header["started_utc"]) is not None, "started_utc must be UTC ISO 8601")
-    datetime.fromisoformat(header["started_utc"])
+    # Before Python 3.11, fromisoformat() refuses the "Z" suffix; "+00:00" is the same instant.
+    started = header["started_utc"]
+    datetime.fromisoformat(started[:-1] + "+00:00" if started.endswith("Z") else started)
 
 
 def _event(event: dict) -> None:
