@@ -62,7 +62,7 @@ def build_ventd(commit: str) -> Path:
     with tarfile.open(fileobj=io.BytesIO(out.stdout), mode="r") as tar:
         members = [m for m in tar.getmembers() if ".." not in m.name.split("/")]
         tar.extractall(dest, members=members, filter="data")
-    return dest / "ventd"
+    return dest / "ventd" / "ventd"
 
 
 def run_check(files: list[Path], expect_fail: bool) -> tuple[list[str], int, str]:
