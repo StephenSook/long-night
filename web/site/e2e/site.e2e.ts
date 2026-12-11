@@ -6,8 +6,9 @@ import { expect, test, type Page } from '@playwright/test'
 const shots = 'e2e-shots'
 mkdirSync(shots, { recursive: true })
 
+/** A picture for a person to look at. CSS pixels, so a long phone page stays inside the size a browser can capture. */
 async function shot(page: Page, project: string, name: string, fullPage = true) {
-  await page.screenshot({ path: `${shots}/${project}-${name}.png`, fullPage })
+  await page.screenshot({ path: `${shots}/${project}-${name}.png`, fullPage, scale: 'css' })
 }
 
 async function expectAccessible(page: Page) {
