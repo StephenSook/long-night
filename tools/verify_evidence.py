@@ -685,9 +685,11 @@ def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     rows = data.get("wrappers") if isinstance(data, dict) else None
     _require(isinstance(rows, list) and bool(rows), "coverage requires a nonempty wrappers list")
-    chains = None
-    if data.get("format") == "longnight-coverage/2":
-        chains = json.loads((root / "docs" / "coverage-chains.json").read_text(encoding="utf-8"))["chains"]
+    # Format 2 is the only register format: a row's mutant must leave out its
+    # whole libc chain (docs/PREREG.md, 2026-12-11), and a register that names
+    # any other format, or none, is refused rather than checked by older rules.
+    _require(data.get("format") == "longnight-coverage/2", "coverage register format must be longnight-coverage/2")
+    chains = json.loads((root / "docs" / "coverage-chains.json").read_text(encoding="utf-8"))["chains"]
     ok = True
     for index, row in enumerate(rows, 1):
         _require(isinstance(row, dict) and row.get("status") in ("COVERED", "UNCOVERED"),
