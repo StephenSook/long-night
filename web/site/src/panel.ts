@@ -1,6 +1,6 @@
 import './styles/panel.css'
 import { formatDay, loadEvidence, sourceLabel } from './evidence'
-import { bridgeAddress, defaultBridge, PanelLink, type Fault, type Hello, type LinkState,
+import { bridgeAddress, defaultBridge, faultHashRow, PanelLink, type Fault, type Hello, type LinkState,
   type PanelEvent, type Twin, type TwinName } from './panel-protocol'
 import { byId } from './shared'
 
@@ -118,7 +118,7 @@ function showLink(state: LinkState, note: string, finished = false) {
 function reset() {
   cancel()
   hello = undefined
-  replayButton.textContent = 'Replay the recorded run'
+  replayButton.textContent = 'Replay the reference model'
   replayFile.hidden = true
   faultCard.hidden = true
   byId('fault-announcement').textContent = ''
@@ -135,8 +135,9 @@ function showFault(fault: Fault) {
   const day = fault.virtual_day.toFixed(6)
   byId('fault-title').textContent = title
   byId('fault-day').textContent = day
-  byId('fault-hash-label').textContent = fault.mode ? 'Log SHA-256' : 'Receipt SHA-256'
-  byId('fault-hash').textContent = fault.receipt_sha256 ?? 'Pending'
+  const hash = faultHashRow(fault)
+  byId('fault-hash-label').textContent = hash.label
+  byId('fault-hash').textContent = hash.value
   byId('fault-forecast-row').hidden = !fault.forecast_interval
   byId('fault-forecast').textContent = fault.forecast_interval?.join(' to ') ?? ''
   const announcement = `Planted defect. ${title}. Virtual day ${day}.`
@@ -298,7 +299,7 @@ async function replay() {
     }, 100)
   } catch {
     if (controller.signal.aborted) return
-    showLink('REPLAY', 'The recorded run could not be loaded.', true)
+    showLink('REPLAY', 'The reference model log could not be loaded.', true)
     replayButton.hidden = false
   }
 }

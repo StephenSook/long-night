@@ -42,6 +42,7 @@ const overclaims = [
   /\b(?:safety-)?certified\b|\bFDA[- ]cleared\b|\bIEC 62304\b|\bISO 26262\b/i,
   /\d+(?:\.\d+)?% accura/i,
   /\bwould have (?:found|prevented|caught)\b/i,
+  /\bReplay the recorded run\b/,
 ]
 
 it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
@@ -77,4 +78,8 @@ it('calls the panel binary hash what the protocol sends: a 12-character prefix',
   const panel = read('panel.html')
   expect(panel).not.toMatch(/<dt>Binary SHA-256<\/dt>/)
   expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(2)
+})
+
+it('labels an uncalibrated forecast as uncalibrated', () => {
+  expect(read('panel.html')).toContain('<dt>Forecast interval (uncalibrated)</dt>')
 })

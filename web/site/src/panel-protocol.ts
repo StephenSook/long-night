@@ -25,6 +25,15 @@ export type Fault = ReplayMode & {
   receipt_sha256: string | null; forecast_interval?: [number, number]
 }
 
+/**
+ * The hash row on the fault card. A replay carries the log's normalized event hash.
+ * The live bench sends no receipt hash, and the row says so instead of "Pending".
+ */
+export function faultHashRow(fault: Fault): { label: string; value: string } {
+  if (fault.mode === 'REPLAY') return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'Unavailable' }
+  return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'No receipt hash for this live bench' }
+}
+
 export type PanelEvent = Hello | Breath | Twin | Fault |
   (ReplayMode & ({ type: 'date'; guest_date: string } | { type: 'watchdog'; state: 'UP' | 'DOWN' } | { type: 'heartbeat' }))
 

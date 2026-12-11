@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bridgeAddress, PanelLink, parseEvent, type PanelEvent } from '../src/panel-protocol'
+import { bridgeAddress, faultHashRow, PanelLink, parseEvent, type Fault, type PanelEvent } from '../src/panel-protocol'
 
 const encoder = new TextEncoder()
 const hello = { v: 1, boot_id: 'boot', guest_uname: 'QNX test\n' }
@@ -145,5 +145,18 @@ describe('bridge address', () => {
     'http://127.0.0.1@example.org', 'http://localhost/events', 'http://127.0.0.1?next=bad',
     'http://127.1', 'http://0x7f000001', 'file:///127.0.0.1', 'http://localhost:99999'])('rejects %s', (value) => {
     expect(() => bridgeAddress(value)).toThrow()
+  })
+})
+
+describe('fault hash row', () => {
+  const base: Fault = { type: 'fault', twin: 'aged', defect: 'table', virtual_day: 170.666667, receipt_sha256: null }
+  it('names a replayed hash as the normalized event hash', () => {
+    expect(faultHashRow({ ...base, mode: 'REPLAY', receipt_sha256: 'b'.repeat(64) })).toEqual({ label: 'Event SHA-256', value: 'b'.repeat(64) })
+  })
+  it('says the live bench sends no receipt hash instead of showing Pending', () => {
+    expect(faultHashRow(base)).toEqual({ label: 'Receipt SHA-256', value: 'No receipt hash for this live bench' })
+  })
+  it('shows a live receipt hash when one arrives', () => {
+    expect(faultHashRow({ ...base, receipt_sha256: 'c'.repeat(64) })).toEqual({ label: 'Receipt SHA-256', value: 'c'.repeat(64) })
   })
 })
