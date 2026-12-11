@@ -80,7 +80,7 @@ class EvidenceTest(unittest.TestCase):
                           qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
                                                          .encode()).hexdigest(),
                           binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")},
-                          ventd_argv=counted_ventd_argv(run.case))
+                          ventd_argv=counted_ventd_argv(run.case), guest_rc=0)
             record.update(edits)
             for key in drop:
                 record.pop(key)
@@ -166,6 +166,33 @@ class EvidenceTest(unittest.TestCase):
         rundef["profile"]["period_ms"] = 120000
         with self.assertRaisesRegex(ValueError, "is not 60000"):
             counted_ventd_argv("table", rundef)
+
+    def test_runner_counts_only_a_clean_run_and_never_a_smoke_run(self):
+        from engine.run_counted import runner_verdict
+        log = "/tmp/ln/table-1.jsonl"
+        ok = f"run1-status {log} ventd=3 warpd=0\n"
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0)["runner_verdict"], "COUNTED")
+        for args, why in [((ok, 0, "VOID", 0), "the log is VOID"),
+                          ((ok, 1, "FAIL_DETECTED", 0), "guest command exit 1"),
+                          ((ok, 0, "FAIL_DETECTED", 1), "the log does not verify"),
+                          ((ok + ok.replace("warpd=0", "warpd=1"), 0, "FAIL_DETECTED", 0), "2 status lines"),
+                          (("ventd exit 3\nwarpd exit 0\n", 0, "FAIL_DETECTED", 0), "0 status lines"),
+                          ((f"run1-status /tmp/ln/other.jsonl ventd=3 warpd=0\n", 0, "FAIL_DETECTED", 0),
+                           "0 status lines")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, *args)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True)["runner_verdict"],
+                         "SMOKE")
+
+    def test_format_2_receipts_need_guest_rc_zero(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        for edits in ({"guest_rc": 1}, {"guest_rc": False}, {"runner_verdict": "SMOKE"}):
+            with self.subTest(edits=edits):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
 
     def test_format_1_receipts_are_read_and_say_what_they_lack(self):
         fail = event(2, TABLE_NS, "fail", reason="table")

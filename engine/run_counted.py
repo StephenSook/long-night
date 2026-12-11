@@ -114,8 +114,33 @@ def has_footer(log: Path) -> bool:
     return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
 
 
+def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outcome: str, verify_rc: int,
+                   note: str = "", smoke: bool = False) -> dict:
+    """Decide whether one run counts, from run1.sh's status line and the pulled log.
+
+    COUNTED needs exactly one status line for this run's log, the guest
+    command's exit 0, warpd exit 0, the ventd exit the case requires, a log
+    that verifies and is not VOID, and a counted (not smoke) run.
+    """
+    lines = re.findall(rf"^run1-status {re.escape(remote_log)} ventd=(\d+) warpd=(\d+)$", stdout, re.M)
+    ventd_exit, warpd_exit = (int(lines[0][0]), int(lines[0][1])) if len(lines) == 1 else (None, None)
+    why = [w for w in (
+        note,
+        "smoke run, never counted" if smoke else "",
+        f"{len(lines)} status lines for this run, want 1" if len(lines) != 1 else "",
+        f"guest command exit {guest_rc}, want 0" if guest_rc != 0 else "",
+        f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
+        f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}" if ventd_exit != EXPECTED_VENTD_EXIT[case] else "",
+        "the log is VOID" if outcome == "VOID" else "",
+        f"the log does not verify (rc {verify_rc})" if verify_rc != 0 else "",
+    ) if w]
+    verdict = "SMOKE" if smoke else ("VOID" if why else "COUNTED")
+    return {"ventd_exit": ventd_exit, "warpd_exit": warpd_exit, "guest_rc": guest_rc,
+            "runner_verdict": verdict, "runner_note": "; ".join(why)}
+
+
 def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
-            out_root: Path) -> dict:
+            out_root: Path, smoke: bool) -> dict:
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
@@ -154,19 +179,11 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
     (ROOT / ".private" / "timing" / f"{run_id}.txt").write_text(
         f"real_s={real_s:.1f}\nguest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
-    ventd_rc = re.search(r"^ventd exit (\d+)$", res.stdout, re.M)
-    warpd_rc = re.search(r"^warpd exit (\d+)$", res.stdout, re.M)
-    ventd_exit = int(ventd_rc.group(1)) if ventd_rc else None
-    warpd_exit = int(warpd_rc.group(1)) if warpd_rc else None
-    # The run counts only with normal warpd completion and the ventd status its
-    # case requires; tools/verify_evidence.py --runs applies the same rule.
-    why_void = [w for w in (note,
-                            f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
-                            f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}"
-                            if ventd_exit != EXPECTED_VENTD_EXIT[case] else "") if w]
     footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(log)],
                             capture_output=True, text=True)
+    status = runner_verdict(case, remote_log, res.stdout, res.returncode, footer["outcome"], verify.returncode,
+                            note, smoke)
     return {
         "run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(),
         "outcome": footer["outcome"], "failure_vns": footer["failure_vns"],
@@ -174,8 +191,7 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
         "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
         "log_sha256": sha256(log), "guest_uname": uname, "ventd_argv": ventd_argv,
         "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
-        "ventd_exit": ventd_exit, "warpd_exit": warpd_exit,
-        "runner_verdict": "VOID" if why_void else "COUNTED", "runner_note": "; ".join(why_void),
+        **status,
         "verify": verify.stdout.strip().splitlines()[-1] if verify.stdout.strip() else verify.stderr.strip(),
         "verify_rc": verify.returncode,
     }
@@ -246,7 +262,7 @@ def main(argv: list[str]) -> int:
             print(f"run_counted: {error}")
             return 2
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root)
+            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke)
             rec["code_sha"] = git("rev-parse", "HEAD")
             rec["binary_sha256"] = binaries
             rec["profile"] = rundef["profile"]["name"]

@@ -4,7 +4,8 @@
 #
 # usage: run1.sh <log> <header> -- <ventd args...>
 # The host runner builds the whole ventd command line (engine/run_counted.py).
-# Prints "ventd exit N" and "warpd exit N". The event log is written by warpd.
+# Prints one line "run1-status <log> ventd=N warpd=N", which the runner reads.
+# The event log is written by warpd.
 # ventd starts from a launcher subshell, and warpd admits only that process
 # tree (--admit-from), so no other guest process can join the run or log.
 L=$1; H=$2
@@ -20,11 +21,10 @@ sudo -n $B/warpd --runmask 8 --admit-from $VP --log "$L" --header "$H" --exit-wh
 WP=$!
 wait $VP
 VS=$?
-echo "ventd exit $VS"
 wait $WP
 WS=$?
-echo "warpd exit $WS"
 cat "$L.warpd.err"
+echo "run1-status $L ventd=$VS warpd=$WS"
 # The host runner reads both statuses and decides whether the run counts; this
 # script's own status only says whether warpd finished normally.
 [ "$WS" -eq 0 ]

@@ -133,8 +133,12 @@ with `--no-receipts`, which checks the logs alone and says so.
 
 A run counts only if warpd exited 0 and ventd exited with the status its
 case requires (3 for `table` and `wrap`, failure detected; 0 for `none`,
-horizon reached). The runner records the run as `VOID` otherwise, with the
-reason, and the verifier applies the same rule to the receipt.
+horizon reached). The runner reads both from one status line that run1.sh
+prints for that run's log, and also needs the guest command to exit 0 and
+the pulled log to verify and not be `VOID`. It records the run as `VOID`
+otherwise, with the reason; a smoke run is recorded as `SMOKE` and never
+counts. The verifier applies the exit rule to the receipt, and for format 2
+also needs `guest_rc` 0.
 
 ventd reports a failure at the first wake after it happens, so the logged
 day depends on the wake period. The windows assume one wake per virtual

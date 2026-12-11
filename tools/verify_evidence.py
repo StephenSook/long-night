@@ -271,6 +271,8 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
     if type(warpd_exit) is not int or type(ventd_exit) is not int or warpd_exit != 0 or ventd_exit != expected:
         return (f"VOID by exit status: warpd {record.get('warpd_exit')} (want 0), "
                 f"ventd {record.get('ventd_exit')} (want {expected})")
+    if record["_format"] >= 2 and (type(record.get("guest_rc")) is not int or record["guest_rc"] != 0):
+        return f"receipt guest_rc {record.get('guest_rc')!r}, want 0"
     if record.get("runner_verdict") != "COUNTED":
         return f"runner verdict {record.get('runner_verdict')!r}: {record.get('runner_note', '')}"
     return None
