@@ -36,7 +36,7 @@
   },
   {
     "name": "Watchdog with a private pulse timer",
-    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing for three of its periods or its process dies, UP otherwise. A beat more than one period late counts as a miss; the count stays on the guest",
+    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing for three of its periods (at least 1 s, so 1 s at the default 100 ms) or its process dies, UP otherwise. A beat more than one period late counts as a miss; the count stays on the guest",
     "status": "WIRED"
   },
   {

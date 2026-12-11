@@ -107,8 +107,11 @@ pass its window or duration check. Each case must have one shared hash.
 ward-seeded forecast trials separately from the repeated ward-quiet runs.
 
 `--prereg` checks Git ancestry in the current branch's full history. The
-last commit that changed `docs/PREREG.md` must strictly precede every commit
-that added evidence. The check needs at least one committed addition.
+commit that created `docs/PREREG.md` must strictly precede every commit that
+added evidence, and every later commit may only append to it: at each commit,
+merges included, each parent's file must be an exact prefix of the commit's.
+A change is recorded by appending a dated section. The check needs at least
+one committed addition.
 
 The coverage register is an object with a `code_sha` and a `wrappers` array.
 Give each row a `status` of `COVERED` or `UNCOVERED`. A covered row needs
@@ -151,9 +154,12 @@ once each, then only `--days` with at most 36,525); the runner builds it the
 same way and refuses any other ventd option. It also records the exact
 warp-run and warpd arguments `run1.sh` launched with and whether warpd's
 reader self-test passed. They must be exactly `warpd --runmask 8 --admit-only
-<pid> --exit-when-empty` and `warp-run --lib <dir>/libwarp.so --member 0
---events --one-thread`, with no flag added or repeated, and the self-test
-must have passed. Format 2 receipts (no launch record) are refused. Format 1
+<pid> --exit-when-empty` (run1.sh then adds `--log <log> --header <header>`
+for the run's own files) and `warp-run --lib <dir>/libwarp.so --member 0
+--events --one-thread`, with no flag added or repeated, where `<dir>` is the
+batch folder named for the commit (`/tmp/ln/batch-<sha[:12]>-<12 hex>`)
+that holds the hashed binaries and is the same for every run of a case, and
+the self-test must have passed. Format 2 receipts (no launch record) are refused. Format 1
 receipts (`evidence/counted-2/`) record none of this, and the verifier says
 so; that set predates `--admit-only`, `--one-thread` and the self-test.
 Format 1 is accepted only for that one file, pinned by its SHA-256 in
