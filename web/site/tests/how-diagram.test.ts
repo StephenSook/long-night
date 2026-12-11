@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { edges, frameLabels, howDiagram, links, parts } from '../src/how-diagram'
+import { crosses, edges, frameLabels, howDiagram, links, parts } from '../src/how-diagram'
 
 const root = resolve(import.meta.dirname, '../../..')
 const files = new Map<string, string>()
@@ -68,4 +68,14 @@ it('names both breath pages and both start scripts where the edges say they come
   expect(read('config/bench/start-rt.sh')).toMatch(/--breath-shm \/ln-breath-rt/)
   expect(read('config/bench/start-aged.sh')).toMatch(/--breath-shm \/ln-breath-aged/)
   expect(read('engine/lnbridge/main.cpp')).toMatch(/ln-breath-rt, \/ln-breath-aged/)
+})
+
+it('knows when a piece of an edge runs through a box', () => {
+  const box = { x: 100, y: 100, w: 80, h: 40 }
+  expect(crosses(box, [140, 60], [140, 200])).toBe(true)
+  expect(crosses(box, [60, 120], [240, 120])).toBe(true)
+  // Along a side, in the gap beside it, or stopping at its edge is not through it.
+  expect(crosses(box, [190, 60], [190, 200])).toBe(false)
+  expect(crosses(box, [180, 60], [180, 200])).toBe(false)
+  expect(crosses(box, [140, 60], [140, 100])).toBe(false)
 })

@@ -165,6 +165,15 @@ function touches(at: Box, [x, y]: [number, number]): boolean {
   return inside && onSide
 }
 
+/** True when a straight, axis-aligned piece of an edge passes through the inside of a box. */
+export function crosses(at: Box, [x1, y1]: [number, number], [x2, y2]: [number, number]): boolean {
+  const left = Math.min(x1, x2)
+  const right = Math.max(x1, x2)
+  const top = Math.min(y1, y2)
+  const bottom = Math.max(y1, y2)
+  return left < at.x + at.w && right > at.x && top < at.y + at.h && bottom > at.y
+}
+
 /** Builds the edge drawer for one layout. Each edge must leave its own box and reach its own box. */
 function edgesFor(at: Layout, size: number, head: string) {
   const drawn: string[] = []
@@ -175,6 +184,12 @@ function edgesFor(at: Layout, size: number, head: string) {
     }
     if (!touches(at[from], points[0]) || !touches(at[to], points[points.length - 1])) {
       throw new Error(`Edge ${id} does not run from ${from} to ${to}`)
+    }
+    for (const [name, other] of Object.entries(at)) {
+      if (name === from || name === to) continue
+      for (let index = 1; index < points.length; index++) {
+        if (crosses(other, points[index - 1], points[index])) throw new Error(`Edge ${id} runs through ${name}`)
+      }
     }
     drawn.push(`${id}:${from}:${to}`)
     const { colour, dash } = strokes[found.kind]
