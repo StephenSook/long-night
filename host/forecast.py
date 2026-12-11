@@ -30,6 +30,13 @@ class Forecast:
     high: float
 
 
+@dataclass(frozen=True)
+class _Calibration:
+    block_hits: int
+    iid_hits: int
+    mean_width: float
+
+
 def samples_before(records, cutoff_day: float) -> tuple[list[tuple[int, int]], int]:
     if not math.isfinite(cutoff_day) or cutoff_day <= 0:
         raise ValueError("cutoff day must be finite and positive")
@@ -87,12 +94,62 @@ def _percentile(sorted_values: list[float], proportion: float) -> float:
     return sorted_values[math.ceil(proportion * len(sorted_values)) - 1]
 
 
+def _prediction_errors(residuals, weights, length, effects, rng, resamples,
+                       crossing_offset, sxx) -> list[float] | None:
+    """Bootstrap occupancy prediction errors at the fitted crossing hour."""
+    n = len(residuals)
+    if n // length < 3:
+        return None
+
+    # A block's contribution to the error of the extrapolated occupancy.
+    # Cache the design terms used to remove the fitted mean and slope.
+    slope_weight = crossing_offset / sxx
+    design = []
+    observed = []
+    for start in range(0, n, length):
+        block_x = weights[start:start + length]
+        block_y = residuals[start:start + length]
+        x_sum = sum(block_x)
+        design.append((len(block_x) / n + slope_weight * x_sum,
+                       x_sum / n + slope_weight * sumprod(block_x, block_x)))
+        observed.append(sum(block_y) / n + slope_weight * sumprod(block_x, block_y))
+    observed_se = math.hypot(*observed)
+    if observed_se == 0:
+        return None
+
+    errors = []
+    starts = range(n - length + 1)
+    for _ in range(resamples):
+        offsets = rng.choices(starts, k=len(effects))
+        blocks = [block[offset] for block, offset in zip(effects, offsets)]
+        mean_shift = sum(dy for dy, _ in blocks) / n
+        slope_shift = sum(dxy for _, dxy in blocks) / sxx
+        fit_error = mean_shift + crossing_offset * slope_shift
+        sample_se = math.hypot(*(
+            dy / n + slope_weight * dxy - mean_shift * mean_term - slope_shift * slope_term
+            for (dy, dxy), (mean_term, slope_term) in zip(blocks, design)
+        ))
+        if sample_se > 0:
+            fit_error *= observed_se / sample_se
+        elif fit_error != 0:
+            fit_error = math.copysign(math.inf, fit_error)
+        errors.append(fit_error - rng.choice(residuals))
+    return errors
+
+
 def forecast(samples: list[tuple[int, int]], capacity: int, *,
              resamples: int = DEFAULT_RESAMPLES, seed: int = 0, iid: bool = False,
              block_hours: float = DEFAULT_BLOCK_HOURS) -> Forecast:
     n = len(samples)
-    if n < 3 or resamples < 1 or not math.isfinite(block_hours) or block_hours <= 0:
+    if (n < 3 or type(resamples) is not int or resamples < 1
+            or not math.isfinite(block_hours) or block_hours <= 0):
         raise ValueError("need three samples, positive resamples and a positive block duration")
+    if type(capacity) is not int or capacity < 1:
+        raise ValueError("capacity must be a positive integer")
+    if any(type(vns) is not int or vns < 0 for vns, _ in samples):
+        raise ValueError("sample times must be nonnegative integer nanoseconds")
+    if any(type(value) is not int or not 0 <= value < capacity for _, value in samples):
+        raise ValueError("forecast requires an unfilled table and nonnegative integer occupancy")
     times = [vns / HOUR_NS for vns, _ in samples]
     if any(b <= a for a, b in zip(times, islice(times, 1, None))):
         raise ValueError("sample times must be strictly increasing")
@@ -102,13 +159,17 @@ def forecast(samples: list[tuple[int, int]], capacity: int, *,
     weights = [t - mean_x for t in times]
     sxx = sumprod(weights, weights)
     slope = sumprod(weights, used) / sxx
-    if slope <= 0 or max(used) >= capacity:
+    if slope <= 0:
         raise ValueError("forecast requires positive growth and an unfilled table")
     residuals = [y - mean_y - slope * x for x, y in zip(weights, used)]
     rng = random.Random(seed)
 
     def crossing(y: float, growth: float) -> float:
         return (mean_x + (capacity - y) / growth) / 24 if growth > 0 else math.inf
+
+    day = crossing(mean_y, slope)
+    if not any(residuals):
+        return Forecast(day, day, day)
 
     predictions = []
     if iid:
@@ -121,6 +182,16 @@ def forecast(samples: list[tuple[int, int]], capacity: int, *,
         # two possible starts and truncate the last block at the sample count.
         length = min(n - 1, max(1, round(block_hours * (n - 1) / (times[-1] - times[0]))))
         effects = _block_effects(residuals, weights, length)
+        crossing_offset = (capacity - mean_y) / slope
+        errors = _prediction_errors(residuals, weights, length, effects, rng, resamples,
+                                    crossing_offset, sxx)
+        if errors is not None:
+            errors.sort()
+            # Convert occupancy error to crossing time using the fitted rate.
+            return Forecast(day, day + _percentile(errors, 0.025) / slope / 24,
+                            day + _percentile(errors, 0.975) / slope / 24)
+        # Use the original percentile interval when too few blocks can
+        # estimate error, or all observed block contributions are zero.
         starts = range(n - length + 1)
         for _ in range(resamples):
             offsets = rng.choices(starts, k=len(effects))
@@ -131,24 +202,47 @@ def forecast(samples: list[tuple[int, int]], capacity: int, *,
                 sum_xy += dxy
             predictions.append(crossing(mean_y + sum_y / n, slope + sum_xy / sxx))
     predictions.sort()
-    return Forecast(crossing(mean_y, slope), _percentile(predictions, 0.025),
+    return Forecast(day, _percentile(predictions, 0.025),
                     _percentile(predictions, 0.975))
 
 
 def calibrate(*, seeds: int = CALIBRATION_SEEDS, resamples: int = DEFAULT_RESAMPLES,
-              seed: int = 0, cutoff_day: float = DEFAULT_CUTOFF) -> tuple[int, int]:
-    if seeds < 1:
+              seed: int = 0, cutoff_day: float = DEFAULT_CUTOFF,
+              start_seed: int = 0) -> tuple[int, int]:
+    """Return block and iid hit counts over consecutive scenario seeds."""
+    result = _calibration(seeds=seeds, resamples=resamples, seed=seed,
+                          cutoff_day=cutoff_day, start_seed=start_seed)
+    return result.block_hits, result.iid_hits
+
+
+def _calibration(*, seeds: int = CALIBRATION_SEEDS, resamples: int = DEFAULT_RESAMPLES,
+                 seed: int = 0, cutoff_day: float = DEFAULT_CUTOFF,
+                 start_seed: int = 0) -> _Calibration:
+    if type(seeds) is not int or seeds < 1:
         raise ValueError("calibration needs at least one scenario seed")
     block_hits = iid_hits = 0
-    for scenario_seed in range(seeds):
+    total_width = 0.0
+    for scenario_seed in range(start_seed, start_seed + seeds):
         records = list(events("ward-seeded", scenario_seed))
         samples, capacity = samples_before(records, cutoff_day)
+        if records[-1]["kind"] != "fail":
+            raise ValueError(f"no failure day for scenario seed {scenario_seed}")
         true_day = records[-1]["vns"] / DAY_NS
         block = forecast(samples, capacity, resamples=resamples, seed=seed + scenario_seed)
         iid = forecast(samples, capacity, resamples=resamples, seed=seed + scenario_seed, iid=True)
         block_hits += block.low <= true_day <= block.high
         iid_hits += iid.low <= true_day <= iid.high
-    return block_hits, iid_hits
+        total_width += block.high - block.low
+    return _Calibration(block_hits, iid_hits, total_width / seeds)
+
+
+def _wilson_95(hits: int, n: int) -> tuple[float, float]:
+    z = 1.959963984540054
+    rate = hits / n
+    denominator = 1 + z * z / n
+    center = (rate + z * z / (2 * n)) / denominator
+    half_width = z * math.sqrt((rate * (1 - rate) + z * z / (4 * n)) / n) / denominator
+    return max(0.0, center - half_width), min(1.0, center + half_width)
 
 
 def _read_records(path: Path):
@@ -173,11 +267,15 @@ def main() -> int:
         parser.error("provide either a log or --calibrate")
     try:
         if args.calibrate:
-            block, iid = calibrate(seed=args.seed, cutoff_day=args.cutoff_day)
+            result = _calibration(seed=args.seed, cutoff_day=args.cutoff_day)
             n = CALIBRATION_SEEDS
+            block, iid = result.block_hits, result.iid_hits
             passed = PASS_BAND[0] <= block / n <= PASS_BAND[1]
+            low, high = _wilson_95(block, n)
             print(f"moving-block: {block}/{n} ({block / n:.1%}), "
                   f"{'PASS' if passed else 'UNCALIBRATED'}")
+            print(f"Wilson 95% interval: [{low:.2%}, {high:.2%}]")
+            print(f"mean interval width: {result.mean_width:.6f} days")
             print(f"iid: {iid}/{n} ({iid / n:.1%}), planted under-coverage "
                   f"{'reproduced' if iid / n < PASS_BAND[0] else 'not reproduced'}")
             return 0 if passed else 1

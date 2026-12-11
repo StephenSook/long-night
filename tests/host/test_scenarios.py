@@ -51,9 +51,9 @@ class ScenariosTest(unittest.TestCase):
         self.assertEqual(last["detail"]["used"], 0)
 
     def test_seeded_adds_then_frees_the_same_alarm_after_twelve_hours(self):
-        records = list(events("ward-seeded", 1))
-        self.assertEqual(records, list(events("ward-seeded", 1)))
-        self.assertNotEqual(records, list(events("ward-seeded", 0)))
+        records = list(events("ward-seeded", 10_000))
+        self.assertEqual(records, list(events("ward-seeded", 10_000)))
+        self.assertNotEqual(records, list(events("ward-seeded", 10_001)))
         live = {}
         saw_expiry = False
         for seq, event in enumerate(records):
