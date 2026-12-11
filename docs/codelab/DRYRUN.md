@@ -99,10 +99,5 @@ If the runner aborts before cleanup, read the lab log and inspect the guest's pr
 
 ## Source notes
 
-Paths starting with `research/` are relative to the local **QNX Global Hackathon** research workspace. Other source paths are relative to this repo.
-
-- `research/sponsor/SP1-answer-key.md:32` records the example survey and the documented XML features. Line 199 records the repair actions, default restart, backoff, and retry limit. The [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html) supplies the exact stateless, pathname wait, and global recovery syntax.
-- `research/sponsor/SP2-stack-people-contrib-risks.md:262` records SLM on the image and the proposed `slay` demo. Lines 258 and 364 explain why kernel and middleware timings stay out of the article.
-- `research/TECH-AND-SPONSORS.md:255` records which utilities are on the guest. Line 272 records the official code example gap.
-- `research/CORRECTIONS-WAVE2-2026-12-10.md:9` names QPLMS as the HAM replacement and records its absence from this image. Line 10 records SLM presence and deprecation status.
-- `docs/ASSUMPTIONS.md:98` to `101` and `probes/run_p8.sh:12` to `18` and `42` to `55` give the earlier one-component probe. `docs/QNX-MAP.md:25` records the planned aged-twin restart in Long Night.
+- The [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html) supplies the XML syntax, the repair actions and the global recovery option. The [QNX slay reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html) supplies `slay -m pid`.
+- `docs/ASSUMPTIONS.md` (P8) and `probes/run_p8.sh` in this repo give the earlier one-component SLM probe on the same guest.

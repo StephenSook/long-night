@@ -1,5 +1,5 @@
 id: keep-a-qnx-service-alive-with-slm
-title: Keep a QNX 8.0 service alive with SLM: start order, restart with backoff, and a test that proves it
+title: Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that proves it
 summary: Use QNX System Launch and Monitor to start two services in order. Kill one and check that only that service restarts.
 categories: Operating System, Reliability
 tags: intermediate
@@ -10,7 +10,7 @@ status: draft
 authors: Stephen Sookra
 feedback_link: https://github.com/qnx/codelabs/issues
 
-# Keep a QNX 8.0 service alive with SLM: start order, restart with backoff, and a test that proves it
+# Keep a QNX 8.0 service alive with SLM: start order, a repair rule, and a test that proves it
 
 ## Overview
 Duration: 2:00
@@ -28,7 +28,6 @@ System Launch and Monitor (SLM) starts the programs in the order you set. You wi
 <!-- source: docs/ASSUMPTIONS.md:3 -->
 <!-- source: docs/ASSUMPTIONS.md:99 -->
 <!-- source: docs/ASSUMPTIONS.md:101 -->
-<!-- source: research/TECH-AND-SPONSORS.md:255 -->
 
 Negative
 : Use a test guest and a separate SLM instance. Leave the guest's boot configuration and system SLM alone.
@@ -127,8 +126,6 @@ Save this as `slm.xml`.
 <!-- source: probes/run_p8.sh:13 -->
 <!-- source: probes/run_p8.sh:14 -->
 <!-- source: probes/run_p8.sh:15 -->
-<!-- source: research/sponsor/SP1-answer-key.md:32 -->
-<!-- source: research/sponsor/SP1-answer-key.md:199 -->
 <!-- VERIFY on guest: V1. Confirm the XML loads, wait="pathname" gates the first start, and state="stateless" leaves reporterd running through repair. -->
 
 <!-- file: slm.xml -->
@@ -148,7 +145,7 @@ Save this as `slm.xml`.
 
 The dependency tells SLM to start `heartbeatd` first, even though `reporterd` appears first in the file. The pathname wait holds `reporterd` until the marker appears. The stateless dependency lets `reporterd` keep running during repair. It holds no connection to the old heartbeat process.
 
-The repair rule tells SLM to wait before it restarts `heartbeatd` after an abnormal exit. This wait is called backoff. If a restart attempt fails, SLM adds the same delay to the next wait. After a successful start, SLM resets the delay. SLM can stop retrying if the service fails too often. [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html)
+The repair rule tells SLM to wait before it restarts `heartbeatd` after an abnormal exit. This wait is called backoff. If a restart attempt fails, SLM adds the same delay to the next wait. After a successful start, SLM resets the delay. SLM can stop retrying if the service fails too often. This lab checks that the service comes back; it does not measure the delay. [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html)
 
 Positive
 : Clear the ready marker before you start a new SLM instance. Use the PID and start records to check recovery.
@@ -246,10 +243,18 @@ stop_lab() {
     done
     kill -TERM "$lab_pid" || return 2
     wait "$lab_pid" || :
-    [ ! -e "$node" ] &&
-        [ "$(system_slm)" = "$system_pid" ] &&
-        ! kill -0 "$saved_heartbeat" 2>/dev/null &&
-        ! kill -0 "$saved_reporter" 2>/dev/null || return 2
+    # SLM stops its components as it exits; give them time to go.
+    remaining=$N
+    while [ "$remaining" -gt 0 ]; do
+        if [ ! -e "$node" ] &&
+            ! kill -0 "$saved_heartbeat" 2>/dev/null &&
+            ! kill -0 "$saved_reporter" 2>/dev/null; then
+            break
+        fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+    [ "$remaining" -gt 0 ] && [ "$(system_slm)" = "$system_pid" ] || return 2
     lab_pid=
 }
 
@@ -296,7 +301,6 @@ Duration: 4:00
 
 Check that the private SLM instance owns the heartbeat PID before you send the signal. `slay` uses an unusual exit status, so check the process state directly. [QNX slay reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html)
 
-<!-- source: research/sponsor/SP2-stack-people-contrib-risks.md:262 -->
 <!-- VERIFY on guest: V5. Confirm slay -9 -m pid stops just the selected lab process and the next heartbeat PID writes a new tick. -->
 
 <!-- dry-run: manual -->
@@ -415,9 +419,8 @@ Run the test with the repair rule in place. Start a fresh lab instance for each 
 
 <!-- dry-run: first-green -->
 ```sh
-stop_lab &&
-    start_lab "$PWD/slm.xml" &&
-    sh test-restart.sh
+stop_lab && start_lab "$PWD/slm.xml" || exit 2
+sh test-restart.sh
 ```
 
 ```console
@@ -426,7 +429,6 @@ PASTE REAL OUTPUT FROM THE GUEST DRY RUN
 
 Make a copy of the config with only the heartbeat repair rule removed. Run the same test with that copy. The heartbeat must stay down, the reporter must stay active, and the test must exit with status 1.
 
-<!-- source: research/sponsor/SP1-answer-key.md:199 -->
 <!-- dry-run: red -->
 ```sh
 stop_lab &&
@@ -447,9 +449,8 @@ Start with the original config again. Run the same test and check that it passes
 
 <!-- dry-run: restored-green -->
 ```sh
-stop_lab &&
-    start_lab "$PWD/slm.xml" &&
-    sh test-restart.sh
+stop_lab && start_lab "$PWD/slm.xml" || exit 2
+sh test-restart.sh
 ```
 
 ```console
