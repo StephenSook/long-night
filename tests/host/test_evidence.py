@@ -613,8 +613,12 @@ class EvidenceTest(unittest.TestCase):
             target = self.root / row[field]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((ROOT / row[field]).read_bytes())
+        chains = self.root / "docs/coverage-chains.json"
+        chains.parent.mkdir(parents=True, exist_ok=True)
+        chains.write_bytes((ROOT / "docs/coverage-chains.json").read_bytes())
         coverage = self.root / "coverage.json"
-        coverage.write_text(json.dumps({"code_sha": register["code_sha"], "wrappers": [row, {"status": "UNCOVERED"}]}))
+        coverage.write_text(json.dumps({"format": "longnight-coverage/2", "code_sha": register["code_sha"],
+                                        "wrappers": [row, {"status": "UNCOVERED"}]}))
         return coverage, row
 
     def check_coverage(self, path, root=None):
@@ -637,23 +641,50 @@ class EvidenceTest(unittest.TestCase):
     def test_the_committed_coverage_register_passes(self):
         ok, out = self.check_coverage(ROOT / "docs/coverage.json", ROOT)
         self.assertTrue(ok, out)
-        self.assertIn("13 COVERED: PASS", out)
+        self.assertIn("33 COVERED: PASS", out)
+
+    def test_a_register_in_another_format_is_refused(self):
+        coverage, _ = self.copy_coverage_row()
+        register = json.loads(coverage.read_text())
+        for fmt in ("longnight-coverage/1", None):
+            with self.subTest(format=fmt):
+                if fmt is None:
+                    register.pop("format", None)
+                else:
+                    register["format"] = fmt
+                coverage.write_text(json.dumps(register))
+                with self.assertRaisesRegex(ValueError, "format must be longnight-coverage/2"):
+                    self.check_coverage(coverage)
 
     def test_a_row_relabelled_covered_whose_mutant_passed_fails(self):
-        register = json.loads((ROOT / "docs/coverage.json").read_text())
-        for row in register["wrappers"]:
-            if row["wrapper"] == "usleep":
-                row["status"] = "COVERED"
+        # The first register's usleep files: its one-wrapper mutant passed.
+        row = {"wrapper": "usleep", "status": "COVERED", "file": "libwarp/warp_sleep.c",
+               "green_log": "evidence/coverage/usleep-green.txt", "red_mutant_log": "evidence/coverage/usleep-red.txt",
+               "static_hit": "evidence/coverage/static/usleep.txt",
+               "mutant_leaves_out": json.loads((ROOT / "docs/coverage-chains.json").read_text())["chains"]["usleep"]}
         path = self.root / "coverage.json"
-        path.write_text(json.dumps(register))
+        path.write_text(json.dumps({"format": "longnight-coverage/2", "code_sha": "d018db646da615ef8d48ad41686621574851b69f",
+                                    "wrappers": [row]}))
         ok, out = self.check_coverage(path, ROOT)
         self.assertFalse(ok, out)
         self.assertIn("(usleep): red: guest output says PASS usleep, exit 0", out)
 
+    def test_a_row_whose_mutant_left_out_less_than_its_chain_fails(self):
+        coverage, row = self.copy_coverage_row()
+        register = json.loads(coverage.read_text())
+        register["wrappers"][0]["mutant_leaves_out"] = [row["wrapper"]]
+        coverage.write_text(json.dumps(register))
+        ok, out = self.check_coverage(coverage)
+        self.assertFalse(ok, out)
+        self.assertIn("mutant_leaves_out is not this wrapper's chain", out)
+
     def test_each_coverage_file_is_checked_for_what_it_must_say(self):
         coverage, row = self.copy_coverage_row()
         green, red, static = (self.root / row[f] for f in ("green_log", "red_mutant_log", "static_hit"))
-        lib_hash = "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f"
+        code = json.loads(coverage.read_text())["code_sha"]
+        lib_hash = next(line.rsplit("sha256 ", 1)[1].rstrip(")") for line in static.read_text().splitlines()
+                        if line.startswith("libwarp.so exports clock_gettime:"))
+        chain = " ".join(row["mutant_leaves_out"])
         tampers = {
             "green guest exit 124": (green, "guest exit: 0", "guest exit: 124"),
             "green second status": (green, "PASS clock_gettime\n", "PASS clock_gettime\nPASS clock_gettime\n"),
@@ -668,7 +699,13 @@ class EvidenceTest(unittest.TestCase):
             "static mutant exports": (static, "libwarp-no-clock_gettime.so exports clock_gettime: no",
                                       "libwarp-no-clock_gettime.so exports clock_gettime: yes"),
             "static other library": (static, lib_hash, "e" * 64),
-            "red other code_sha": (red, "code_sha: d018db6", "code_sha: e018db6"),
+            "red other code_sha": (red, f"code_sha: {code}", f"code_sha: {'e' if code[0] != 'e' else 'f'}{code[1:]}"),
+            "static shorter chain": (static, f"(docs/coverage-chains.json): {chain}\n",
+                                     "(docs/coverage-chains.json): clock_gettime\n"),
+            "static mutant exports the chain": (static, "libwarp-no-clock_gettime.so exports none of them: yes",
+                                                "libwarp-no-clock_gettime.so exports none of them: no"),
+            "static library lacks the chain": (static, "libwarp.so exports all of them: yes",
+                                               "libwarp.so exports all of them: no"),
         }
         for name, (path, old, new) in tampers.items():
             with self.subTest(name):

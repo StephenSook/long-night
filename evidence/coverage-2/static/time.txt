@@ -1,0 +1,9 @@
+wrapper: time
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports time: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-time.so exports time: no (sha256 42c37a7079989e076d1a2e74373729ca240de6f31415c276c3e7320c2272ba55)
+wraptest imports time: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): time ClockTime
+libwarp.so exports all of them: yes
+libwarp-no-time.so exports none of them: yes
+static hit: yes

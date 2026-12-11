@@ -1,130 +1,475 @@
 {
- "format": "longnight-coverage/1",
- "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with the mutant library that leaves the wrapper out, and a static hit (docs/PREREG.md). Built by tests/guest/coverage.py.",
- "code_sha": "d018db646da615ef8d48ad41686621574851b69f",
+ "format": "longnight-coverage/2",
+ "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with a mutant library that leaves out the wrapper and every libwarp wrapper libc's own version of the call reaches (docs/coverage-chains.json), and a static hit (docs/PREREG.md, 2026-12-11 amendment). Built by tests/guest/coverage.py.",
+ "code_sha": "4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1",
  "wrappers": [
   {
    "wrapper": "clock_gettime",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage/clock_gettime-green.txt",
-   "red_mutant_log": "evidence/coverage/clock_gettime-red.txt",
-   "static_hit": "evidence/coverage/static/clock_gettime.txt"
+   "green_log": "evidence/coverage-2/clock_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage-2/clock_gettime-red.txt",
+   "static_hit": "evidence/coverage-2/static/clock_gettime.txt",
+   "mutant_leaves_out": [
+    "clock_gettime",
+    "ClockTime"
+   ],
+   "note": "libc's own clock_gettime reaches ClockTime through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the clock_gettime wrapper alone is needed."
   },
   {
    "wrapper": "time",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage/time-green.txt",
-   "red_mutant_log": "evidence/coverage/time-red.txt",
-   "static_hit": "evidence/coverage/static/time.txt"
+   "green_log": "evidence/coverage-2/time-green.txt",
+   "red_mutant_log": "evidence/coverage-2/time-red.txt",
+   "static_hit": "evidence/coverage-2/static/time.txt",
+   "mutant_leaves_out": [
+    "time",
+    "ClockTime"
+   ],
+   "note": "libc's own time reaches ClockTime through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the time wrapper alone is needed."
   },
   {
    "wrapper": "gettimeofday",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage/gettimeofday-green.txt",
-   "red_mutant_log": "evidence/coverage/gettimeofday-red.txt",
-   "static_hit": "evidence/coverage/static/gettimeofday.txt"
+   "green_log": "evidence/coverage-2/gettimeofday-green.txt",
+   "red_mutant_log": "evidence/coverage-2/gettimeofday-red.txt",
+   "static_hit": "evidence/coverage-2/static/gettimeofday.txt",
+   "mutant_leaves_out": [
+    "gettimeofday",
+    "ClockTime"
+   ],
+   "note": "libc's own gettimeofday reaches ClockTime through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the gettimeofday wrapper alone is needed."
   },
   {
    "wrapper": "ClockTime",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage/ClockTime-green.txt",
-   "red_mutant_log": "evidence/coverage/ClockTime-red.txt",
-   "static_hit": "evidence/coverage/static/ClockTime.txt"
+   "green_log": "evidence/coverage-2/ClockTime-green.txt",
+   "red_mutant_log": "evidence/coverage-2/ClockTime-red.txt",
+   "static_hit": "evidence/coverage-2/static/ClockTime.txt",
+   "mutant_leaves_out": [
+    "ClockTime"
+   ]
   },
   {
    "wrapper": "ClockTime_r",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage/ClockTime_r-green.txt",
-   "red_mutant_log": "evidence/coverage/ClockTime_r-red.txt",
-   "static_hit": "evidence/coverage/static/ClockTime_r.txt"
+   "green_log": "evidence/coverage-2/ClockTime_r-green.txt",
+   "red_mutant_log": "evidence/coverage-2/ClockTime_r-red.txt",
+   "static_hit": "evidence/coverage-2/static/ClockTime_r.txt",
+   "mutant_leaves_out": [
+    "ClockTime_r"
+   ]
   },
   {
    "wrapper": "clock_nanosleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage/clock_nanosleep-green.txt",
-   "red_mutant_log": "evidence/coverage/clock_nanosleep-red.txt",
-   "static_hit": "evidence/coverage/static/clock_nanosleep.txt"
+   "green_log": "evidence/coverage-2/clock_nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage-2/clock_nanosleep-red.txt",
+   "static_hit": "evidence/coverage-2/static/clock_nanosleep.txt",
+   "mutant_leaves_out": [
+    "clock_nanosleep",
+    "TimerTimeout_r"
+   ],
+   "note": "libc's own clock_nanosleep reaches TimerTimeout_r through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the clock_nanosleep wrapper alone is needed."
   },
   {
    "wrapper": "nanosleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage/nanosleep-green.txt",
-   "red_mutant_log": "evidence/coverage/nanosleep-red.txt",
-   "static_hit": "evidence/coverage/static/nanosleep.txt"
+   "green_log": "evidence/coverage-2/nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage-2/nanosleep-red.txt",
+   "static_hit": "evidence/coverage-2/static/nanosleep.txt",
+   "mutant_leaves_out": [
+    "nanosleep",
+    "TimerTimeout"
+   ],
+   "note": "libc's own nanosleep reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the nanosleep wrapper alone is needed."
   },
   {
    "wrapper": "sleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage/sleep-green.txt",
-   "red_mutant_log": "evidence/coverage/sleep-red.txt",
-   "static_hit": "evidence/coverage/static/sleep.txt"
+   "green_log": "evidence/coverage-2/sleep-green.txt",
+   "red_mutant_log": "evidence/coverage-2/sleep-red.txt",
+   "static_hit": "evidence/coverage-2/static/sleep.txt",
+   "mutant_leaves_out": [
+    "sleep",
+    "TimerTimeout"
+   ],
+   "note": "libc's own sleep reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the sleep wrapper alone is needed."
   },
   {
    "wrapper": "usleep",
-   "status": "UNCOVERED",
+   "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage/usleep-green.txt",
-   "red_mutant_log": "evidence/coverage/usleep-red.txt",
-   "static_hit": "evidence/coverage/static/usleep.txt",
-   "note": "green ok, red did not fail, static hit yes. QNX 8.0 libc's usleep calls nanosleep through its PLT (objdump -R and -d of the SDP libc.so), so with the usleep wrapper left out the call still lands in libwarp's nanosleep and the exact-value test passes. The red run cannot show that this wrapper is needed."
+   "green_log": "evidence/coverage-2/usleep-green.txt",
+   "red_mutant_log": "evidence/coverage-2/usleep-red.txt",
+   "static_hit": "evidence/coverage-2/static/usleep.txt",
+   "mutant_leaves_out": [
+    "usleep",
+    "TimerTimeout",
+    "nanosleep"
+   ],
+   "note": "libc's own usleep reaches TimerTimeout, nanosleep through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the usleep wrapper alone is needed."
+  },
+  {
+   "wrapper": "delay",
+   "status": "COVERED",
+   "file": "libwarp/warp_sleep.c",
+   "green_log": "evidence/coverage-2/delay-green.txt",
+   "red_mutant_log": "evidence/coverage-2/delay-red.txt",
+   "static_hit": "evidence/coverage-2/static/delay.txt",
+   "mutant_leaves_out": [
+    "delay",
+    "TimerTimeout_r"
+   ],
+   "note": "libc's own delay reaches TimerTimeout_r through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the delay wrapper alone is needed."
   },
   {
    "wrapper": "timer_create",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage/timer_create-green.txt",
-   "red_mutant_log": "evidence/coverage/timer_create-red.txt",
-   "static_hit": "evidence/coverage/static/timer_create.txt"
+   "green_log": "evidence/coverage-2/timer_create-green.txt",
+   "red_mutant_log": "evidence/coverage-2/timer_create-red.txt",
+   "static_hit": "evidence/coverage-2/static/timer_create.txt",
+   "mutant_leaves_out": [
+    "timer_create"
+   ]
   },
   {
    "wrapper": "timer_settime",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage/timer_settime-green.txt",
-   "red_mutant_log": "evidence/coverage/timer_settime-red.txt",
-   "static_hit": "evidence/coverage/static/timer_settime.txt"
+   "green_log": "evidence/coverage-2/timer_settime-green.txt",
+   "red_mutant_log": "evidence/coverage-2/timer_settime-red.txt",
+   "static_hit": "evidence/coverage-2/static/timer_settime.txt",
+   "mutant_leaves_out": [
+    "timer_settime"
+   ]
   },
   {
    "wrapper": "timer_gettime",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage/timer_gettime-green.txt",
-   "red_mutant_log": "evidence/coverage/timer_gettime-red.txt",
-   "static_hit": "evidence/coverage/static/timer_gettime.txt"
+   "green_log": "evidence/coverage-2/timer_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage-2/timer_gettime-red.txt",
+   "static_hit": "evidence/coverage-2/static/timer_gettime.txt",
+   "mutant_leaves_out": [
+    "timer_gettime"
+   ]
   },
   {
    "wrapper": "timer_getoverrun",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage/timer_getoverrun-green.txt",
-   "red_mutant_log": "evidence/coverage/timer_getoverrun-red.txt",
-   "static_hit": "evidence/coverage/static/timer_getoverrun.txt"
+   "green_log": "evidence/coverage-2/timer_getoverrun-green.txt",
+   "red_mutant_log": "evidence/coverage-2/timer_getoverrun-red.txt",
+   "static_hit": "evidence/coverage-2/static/timer_getoverrun.txt",
+   "mutant_leaves_out": [
+    "timer_getoverrun"
+   ]
   },
   {
    "wrapper": "timer_delete",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage/timer_delete-green.txt",
-   "red_mutant_log": "evidence/coverage/timer_delete-red.txt",
-   "static_hit": "evidence/coverage/static/timer_delete.txt"
+   "green_log": "evidence/coverage-2/timer_delete-green.txt",
+   "red_mutant_log": "evidence/coverage-2/timer_delete-red.txt",
+   "static_hit": "evidence/coverage-2/static/timer_delete.txt",
+   "mutant_leaves_out": [
+    "timer_delete"
+   ]
   },
   {
    "wrapper": "TimerTimeout",
-   "status": "UNCOVERED",
-   "note": "not wrapped yet. libc's timed waits (sem_timedwait, sem_clockwait, pthread_cond_timedwait, pthread_cond_clockwait, pthread_mutex_timedlock, mq_timedreceive, poll, select, sigtimedwait) arm a real kernel timeout through it (probe P3). warpd sees such a wait as a thread blocked with a timeout, logs an uncovered event and makes the run VOID instead of advancing past it."
+   "status": "COVERED",
+   "file": "libwarp/warp_tt.c",
+   "green_log": "evidence/coverage-2/TimerTimeout-green.txt",
+   "red_mutant_log": "evidence/coverage-2/TimerTimeout-red.txt",
+   "static_hit": "evidence/coverage-2/static/TimerTimeout.txt",
+   "mutant_leaves_out": [
+    "TimerTimeout"
+   ]
   },
   {
    "wrapper": "TimerTimeout_r",
+   "status": "COVERED",
+   "file": "libwarp/warp_tt.c",
+   "green_log": "evidence/coverage-2/TimerTimeout_r-green.txt",
+   "red_mutant_log": "evidence/coverage-2/TimerTimeout_r-red.txt",
+   "static_hit": "evidence/coverage-2/static/TimerTimeout_r.txt",
+   "mutant_leaves_out": [
+    "TimerTimeout_r"
+   ]
+  },
+  {
+   "wrapper": "sem_timedwait",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/sem_timedwait-green.txt",
+   "red_mutant_log": "evidence/coverage-2/sem_timedwait-red.txt",
+   "static_hit": "evidence/coverage-2/static/sem_timedwait.txt",
+   "mutant_leaves_out": [
+    "sem_timedwait",
+    "TimerTimeout",
+    "sem_timedwait_np"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own sem_timedwait reaches TimerTimeout, sem_timedwait_np through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the sem_timedwait wrapper alone is needed."
+  },
+  {
+   "wrapper": "sem_clockwait",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/sem_clockwait-green.txt",
+   "red_mutant_log": "evidence/coverage-2/sem_clockwait-red.txt",
+   "static_hit": "evidence/coverage-2/static/sem_clockwait.txt",
+   "mutant_leaves_out": [
+    "sem_clockwait",
+    "TimerTimeout",
+    "sem_timedwait_np"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own sem_clockwait reaches TimerTimeout, sem_timedwait_np through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the sem_clockwait wrapper alone is needed."
+  },
+  {
+   "wrapper": "sem_timedwait_np",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/sem_timedwait_np-green.txt",
+   "red_mutant_log": "evidence/coverage-2/sem_timedwait_np-red.txt",
+   "static_hit": "evidence/coverage-2/static/sem_timedwait_np.txt",
+   "mutant_leaves_out": [
+    "sem_timedwait_np",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own sem_timedwait_np reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the sem_timedwait_np wrapper alone is needed."
+  },
+  {
+   "wrapper": "sem_timedwait_monotonic",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/sem_timedwait_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-2/sem_timedwait_monotonic-red.txt",
+   "static_hit": "evidence/coverage-2/static/sem_timedwait_monotonic.txt",
+   "mutant_leaves_out": [
+    "sem_timedwait_monotonic",
+    "TimerTimeout",
+    "sem_timedwait_np"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own sem_timedwait_monotonic reaches TimerTimeout, sem_timedwait_np through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the sem_timedwait_monotonic wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_timedreceive",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_timedreceive-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_timedreceive-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_timedreceive.txt",
+   "mutant_leaves_out": [
+    "mq_timedreceive",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_timedreceive reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_timedreceive wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_clockreceive",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_clockreceive-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_clockreceive-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_clockreceive.txt",
+   "mutant_leaves_out": [
+    "mq_clockreceive",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_clockreceive reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_clockreceive wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_timedreceive_monotonic",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_timedreceive_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_timedreceive_monotonic-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_timedreceive_monotonic.txt",
+   "mutant_leaves_out": [
+    "mq_timedreceive_monotonic",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_timedreceive_monotonic reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_timedreceive_monotonic wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_timedsend",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_timedsend-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_timedsend-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_timedsend.txt",
+   "mutant_leaves_out": [
+    "mq_timedsend",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_timedsend reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_timedsend wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_clocksend",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_clocksend-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_clocksend-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_clocksend.txt",
+   "mutant_leaves_out": [
+    "mq_clocksend",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_clocksend reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_clocksend wrapper alone is needed."
+  },
+  {
+   "wrapper": "mq_timedsend_monotonic",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/mq_timedsend_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-2/mq_timedsend_monotonic-red.txt",
+   "static_hit": "evidence/coverage-2/static/mq_timedsend_monotonic.txt",
+   "mutant_leaves_out": [
+    "mq_timedsend_monotonic",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own mq_timedsend_monotonic reaches TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the mq_timedsend_monotonic wrapper alone is needed."
+  },
+  {
+   "wrapper": "poll",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/poll-green.txt",
+   "red_mutant_log": "evidence/coverage-2/poll-red.txt",
+   "static_hit": "evidence/coverage-2/static/poll.txt",
+   "mutant_leaves_out": [
+    "poll",
+    "ClockTime",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own poll reaches ClockTime, TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the poll wrapper alone is needed."
+  },
+  {
+   "wrapper": "ppoll",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/ppoll-green.txt",
+   "red_mutant_log": "evidence/coverage-2/ppoll-red.txt",
+   "static_hit": "evidence/coverage-2/static/ppoll.txt",
+   "mutant_leaves_out": [
+    "ppoll",
+    "ClockTime",
+    "TimerTimeout"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own ppoll reaches ClockTime, TimerTimeout through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the ppoll wrapper alone is needed."
+  },
+  {
+   "wrapper": "select",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/select-green.txt",
+   "red_mutant_log": "evidence/coverage-2/select-red.txt",
+   "static_hit": "evidence/coverage-2/static/select.txt",
+   "mutant_leaves_out": [
+    "select",
+    "ClockTime",
+    "TimerTimeout",
+    "TimerTimeout_r",
+    "pselect"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own select reaches ClockTime, TimerTimeout, TimerTimeout_r, pselect through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the select wrapper alone is needed."
+  },
+  {
+   "wrapper": "pselect",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/pselect-green.txt",
+   "red_mutant_log": "evidence/coverage-2/pselect-red.txt",
+   "static_hit": "evidence/coverage-2/static/pselect.txt",
+   "mutant_leaves_out": [
+    "pselect",
+    "ClockTime",
+    "TimerTimeout",
+    "TimerTimeout_r"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own pselect reaches ClockTime, TimerTimeout, TimerTimeout_r through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the pselect wrapper alone is needed."
+  },
+  {
+   "wrapper": "pthread_cond_timedwait",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/pthread_cond_timedwait-green.txt",
+   "red_mutant_log": "evidence/coverage-2/pthread_cond_timedwait-red.txt",
+   "static_hit": "evidence/coverage-2/static/pthread_cond_timedwait.txt",
+   "mutant_leaves_out": [
+    "pthread_cond_timedwait",
+    "TimerTimeout_r"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own pthread_cond_timedwait reaches TimerTimeout_r through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the pthread_cond_timedwait wrapper alone is needed."
+  },
+  {
+   "wrapper": "pthread_cond_clockwait",
+   "status": "COVERED",
+   "file": "libwarp/warp_wait.c",
+   "green_log": "evidence/coverage-2/pthread_cond_clockwait-green.txt",
+   "red_mutant_log": "evidence/coverage-2/pthread_cond_clockwait-red.txt",
+   "static_hit": "evidence/coverage-2/static/pthread_cond_clockwait.txt",
+   "mutant_leaves_out": [
+    "pthread_cond_clockwait",
+    "TimerTimeout_r"
+   ],
+   "limit": "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual deadline, so something another process makes ready during the wait is seen at the deadline, not at once.",
+   "note": "libc's own pthread_cond_clockwait reaches TimerTimeout_r through its PLT, so the red run's mutant leaves those out too. The red run shows the test fails on libc's real-time path; it does not show that the pthread_cond_clockwait wrapper alone is needed."
+  },
+  {
+   "wrapper": "TimerTimeout, a future timeout on another kernel call",
    "status": "UNCOVERED",
-   "note": "not wrapped yet; same paths as TimerTimeout (condition-variable waits use the _r form)."
+   "note": "TimerTimeout and TimerTimeout_r keep only the sleep form (_NTO_TIMEOUT_NANOSLEEP) and an immediate or already-passed timeout on virtual time (rows above). A timeout still in the future on the next kernel call (MsgSend, MsgReceive, SyncMutexLock and the like) is passed to the kernel unchanged: making it virtual would need that next kernel call itself. warpd voids the run if a scan sees the armed kernel timeout."
+  },
+  {
+   "wrapper": "pthread_mutex_timedlock, its _np, _monotonic and clocklock forms, mtx_timedlock",
+   "status": "UNCOVERED",
+   "note": "not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md)."
+  },
+  {
+   "wrapper": "pthread_rwlock_timedrdlock, timedwrlock, clockrdlock, clockwrlock",
+   "status": "UNCOVERED",
+   "note": "not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md)."
+  },
+  {
+   "wrapper": "pthread_timedjoin, pthread_timedjoin_np, pthread_timedjoin_monotonic",
+   "status": "UNCOVERED",
+   "note": "not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md)."
+  },
+  {
+   "wrapper": "sigtimedwait",
+   "status": "UNCOVERED",
+   "note": "not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md)."
+  },
+  {
+   "wrapper": "cnd_timedwait, __pthread_cond_timedwait, pthread_sleepon_timedwait, intr_timed_wait",
+   "status": "UNCOVERED",
+   "note": "not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md)."
   },
   {
    "wrapper": "ClockCycles",

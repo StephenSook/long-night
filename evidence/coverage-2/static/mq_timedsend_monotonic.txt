@@ -1,0 +1,9 @@
+wrapper: mq_timedsend_monotonic
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports mq_timedsend_monotonic: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-mq_timedsend_monotonic.so exports mq_timedsend_monotonic: no (sha256 f3ca5dcfe14b939bc7b0a38467f3a2acfd31b3ec18dcecd523408a851b7494b9)
+wraptest imports mq_timedsend_monotonic: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): mq_timedsend_monotonic TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-mq_timedsend_monotonic.so exports none of them: yes
+static hit: yes
