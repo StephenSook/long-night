@@ -278,8 +278,9 @@ export async function loadGuestPack(
     'Invalid guest log index')
   const listed = index.cases.map((value: unknown) => {
     requireThat(object(value) && (value.case === 'table' || value.case === 'wrap' || value.case === 'none') &&
-      value.body === `${value.case}.body.jsonl` && Array.isArray(value.runs) && value.runs.length > 0,
-    'Invalid guest log index entry')
+      value.body === `${value.case}.body.jsonl` && Array.isArray(value.runs), 'Invalid guest log index entry')
+    // A short pack must not pass as a complete one: the count comes from the pre-registration, not from the pack.
+    requireThat(value.runs.length === prereg.runsPerCase, `Expected ${prereg.runsPerCase} runs for the ${value.case} case`)
     const runs = value.runs.map((run: unknown) => {
       requireThat(object(run) && typeof run.log === 'string' && typeof run.header === 'string' &&
         !/[\r\n]/.test(run.header) && typeof run.log_sha256 === 'string' && sha.test(run.log_sha256),
@@ -288,10 +289,11 @@ export async function loadGuestPack(
       requireThat(parts && parts[1] === value.case, 'Invalid guest log path')
       return { repo: run.log, file: parts[2], header: run.header, receipt: run.log_sha256 }
     })
+    requireThat(new Set(runs.map((run) => run.repo)).size === runs.length, 'A guest log is listed twice')
     return { case: value.case as RunCase, body: value.body as string, runs }
   }).filter((entry) => cases.includes(entry.case))
-  requireThat(listed.length > 0 && new Set(listed.map((entry) => entry.case)).size === listed.length,
-    'No guest logs listed')
+  requireThat(cases.length > 0 && listed.length === cases.length &&
+    cases.every((kind) => listed.filter((entry) => entry.case === kind).length === 1), 'The guest pack is missing a case')
 
   const downloads = await Promise.allSettled(listed.map((entry) => read(entry.body)))
   onTransfer(downloads.every((result) => result.status === 'fulfilled'))

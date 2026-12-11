@@ -241,3 +241,29 @@ print(run.digest, passes_window(run))
     expect(rows.filter((row) => row.error?.includes('404')).length).toBe(5)
   })
 })
+
+describe('an incomplete guest pack', () => {
+  const pack = resolve(logs, 'counted-3')
+  const withIndex = (change: (index: { cases: { case: string; runs: unknown[] }[] }) => void) =>
+    vi.fn(async (path: string) => {
+      const name = path.split('/').at(-1) ?? ''
+      const text = readFileSync(resolve(pack, name), 'utf8')
+      if (name !== 'index.json') return new Response(text)
+      const index = JSON.parse(text)
+      change(index)
+      return new Response(JSON.stringify(index))
+    })
+
+  it('is refused when a case is missing, so 10 of 10 can never read as a full pass', async () => {
+    const fetcher = withIndex((index) => { index.cases = index.cases.filter((entry) => entry.case !== 'wrap') })
+    await expect(loadGuestPack(undefined, undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
+    await expect(loadGuestPack(['table', 'wrap'], undefined, fetcher)).rejects.toThrow('The guest pack is missing a case')
+  })
+
+  it('is refused when a case holds fewer than five runs, or lists one log twice', async () => {
+    const short = withIndex((index) => { for (const entry of index.cases) entry.runs.pop() })
+    await expect(loadGuestPack(undefined, undefined, short)).rejects.toThrow('Expected 5 runs for the table case')
+    const twice = withIndex((index) => { index.cases[1].runs[4] = index.cases[1].runs[0] })
+    await expect(loadGuestPack(undefined, undefined, twice)).rejects.toThrow('A guest log is listed twice')
+  })
+})
