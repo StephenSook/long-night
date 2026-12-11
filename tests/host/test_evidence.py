@@ -725,6 +725,12 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
+    def test_a_merge_that_drops_the_final_line_ending_is_refused(self):
+        self._parallel_sections()
+        self._commit_merge("rule one\n\n## 2026-12-11: main change\nmain line\n\n## 2026-12-11: side change\nside line")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
     def test_an_octopus_merge_with_a_shared_section_passes(self):
         self.git("init", "-q", "-b", "main")
         self.add_commit("docs/PREREG.md", "R\n")

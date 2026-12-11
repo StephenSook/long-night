@@ -554,6 +554,9 @@ def _merge_is_append_only(base: bytes, parents: list[bytes], merged: bytes) -> b
     lines between them."""
     if not _extends(base, merged):
         return False
+    # A merge may not drop the line ending a parent committed at the end of the file.
+    if any(p.endswith(b"\n") for p in parents if p) and not merged.endswith(b"\n"):
+        return False
     tails: list[list[bytes]] = []
     for parent in parents:
         if not parent:
