@@ -11,7 +11,7 @@ $B/bin/warp-run --lib $B/bin/libwarp.so --member 0 --runmask 8 --prio 10 --event
     $B/bin/ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged > $B/aged.out 2>&1 &
 v=$!
 echo $v >> $B/aged.starts
-trap 'kill -TERM $v 2>/dev/null; exit 0' TERM INT
+trap 'echo "ventd-aged pid $v stopped by bench" >> $B/aged.exits; kill -TERM $v 2>/dev/null; exit 0' TERM INT
 wait $v
 echo "ventd-aged pid $v exit $?" >> $B/aged.exits
 exec sleep 1000000

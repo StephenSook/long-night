@@ -20,9 +20,13 @@ the start records, and checks:
   - the guest kept two aged warpd runs with different run ids in their headers
 
 Evidence goes to evidence/bench/<run_id>/ (the state frames in order and a
-count of the rest, the snapshot, both aged logs and headers, the start and exit records, SLM's log,
-and each bench process's priority and runmask from pidin) and
-evidence/bench/runs.json. The programs' stderr stays in .private/bench/.
+count of the rest, the snapshot, both aged logs and headers, the start and
+exit records, SLM's log, each bench process's priority and runmask from
+pidin, and teardown.txt) and evidence/bench/runs.json. teardown.txt and the
+runs.json record mark each aged run ENDED (warpd ended it on its own) or
+STOPPED BY BENCH: the bench stops the last one at teardown, and that run's
+NO_FAILURE footer is not a result. The programs' stderr stays in
+.private/bench/.
 
 Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial]
 Exit status: 0 when every check passes, 1 otherwise, 2 when the bench could
@@ -33,6 +37,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -67,6 +72,39 @@ SCRIPTS = {
 }
 EVIDENCE = ROOT / "evidence" / "bench"
 MANIFEST = EVIDENCE / "runs.json"
+ENDED = "ENDED"
+STOPPED_BY_BENCH = "STOPPED BY BENCH"
+
+
+def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
+    """ENDED or STOPPED BY BENCH for each aged warpd run, from aged.exits.
+
+    start-warpd.sh writes `warpd run N exit S` when warpd ends on its own (its
+    member left) and `warpd run N stopped by bench` once the bench has begun
+    its teardown. A run with no exit line is treated as stopped: nothing says
+    it ended on its own, so its footer is not a result.
+    """
+    out = []
+    for run_id in run_ids:
+        m = re.match(r"bench-aged-(\d+)-", run_id)
+        if not m:
+            raise ValueError(f"not an aged run id: {run_id}")
+        n = m.group(1)
+        stopped = re.search(rf"^warpd run {n} stopped by bench$", exits, re.M)
+        ended = re.search(rf"^warpd run {n} exit \d+$", exits, re.M)
+        out.append((run_id, ENDED if ended and not stopped else STOPPED_BY_BENCH))
+    return out
+
+
+def teardown_text(statuses: list[tuple[str, str]]) -> str:
+    lines = []
+    for run_id, status in statuses:
+        if status == ENDED:
+            lines.append(f"{run_id}: ENDED. warpd ended this run on its own when its member left.")
+        else:
+            lines.append(f"{run_id}: STOPPED BY BENCH. The bench stopped this aged run at teardown; "
+                         "its NO_FAILURE footer is not a result.")
+    return "\n".join(lines) + "\n"
 
 
 def sha256(path: Path) -> str:
@@ -135,6 +173,8 @@ def placement(lines: list[str]) -> str:
 
 def stop() -> list[str]:
     """Stops SLM and returns the bench processes still running afterwards."""
+    # From here on, a warpd run that ends was stopped by the bench (start-warpd.sh).
+    sh(f"touch {B}/teardown")
     slm = [line.split()[0] for line in bench_processes() if f"slm -n {NODE}" in line]
     if slm:
         sh(f"sudo -n kill -TERM {slm[0]}; i=0; "
@@ -304,6 +344,12 @@ def main(argv: list[str]) -> int:
         ["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(first)],
         capture_output=True, text=True).returncode == 0
     checks.append(("the first aged run's log passes tools/verify_evidence.py", verified))
+    exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
+    statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
+    (out / "teardown.txt").write_text(teardown_text(statuses))
+    checks.append(("teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",
+                   bool(statuses) and statuses[-1][1] == STOPPED_BY_BENCH
+                   and all(status == ENDED for _, status in statuses[:-1])))
     for name, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}")
     rc = 0 if checks and all(ok for _, ok in checks) else 1
@@ -313,6 +359,7 @@ def main(argv: list[str]) -> int:
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "binary_sha256": hashes,
                              "frames": len(frames), "checks": [{"name": n, "pass": ok} for n, ok in checks],
+                             "aged_runs": [{"run_id": r, "status": st} for r, st in statuses],
                              "rc": rc})
     MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")
