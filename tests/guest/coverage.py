@@ -48,11 +48,13 @@ FILES = {
 }
 WRAPPERS = [w for names in FILES.values() for w in names]
 FILE_OF = {w: f for f, names in FILES.items() for w in names}
-# Rows added on 2026-12-11 run with warpd --epoch in the past, so a red run's
+# The timed-wait rows run with warpd --epoch in the past, so a red run's
 # real-time absolute deadline has already passed and the run ends at once.
-# The tests read the clock, so they hold for any epoch.
+# Their tests read the clock, so they hold for any epoch. The TimerTimeout
+# rows keep warpd's default 2027 epoch: their test needs a virtual
+# CLOCK_REALTIME ahead of the real one.
 PAST_EPOCH = "1000000000"
-NEW_ROWS = {"delay"} | set(FILES["warp_tt.c"]) | set(FILES["warp_wait.c"])
+PAST_EPOCH_ROWS = set(FILES["warp_wait.c"])
 UNWRAPPED_TIMED = ("not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still "
                    "in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd "
                    "voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md).")
@@ -104,14 +106,15 @@ def imports(path: Path, name: str) -> bool:
     return any(s.name == name and not s.defined for s in read_symbols(path))
 
 
-def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha: str) -> tuple[Path, bool]:
+def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha: str,
+             out_dir: Path) -> tuple[Path, bool]:
     """Run one arm on the guest and judge it with tools/verify_evidence.coverage_arm.
 
     The checker that later reads the transcript is the one that decides here,
     so the harness cannot accept a transcript the checker would refuse (a
     failed guest command, a missing or repeated status line).
     """
-    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}" + (f" {PAST_EPOCH}" if wrapper in NEW_ROWS else "")
+    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}" + (f" {PAST_EPOCH}" if wrapper in PAST_EPOCH_ROWS else "")
     res = guest("run", "--timeout", "120", "--", cmd, timeout=120)
     body = (
         f"wrapper: {wrapper}\nrun: {kind} ({'expects PASS' if kind == 'green' else 'expects FAIL'})\n"
@@ -121,7 +124,7 @@ def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha
         f"guest command: {cmd}\nguest exit: {res.returncode}\n"
         f"--- guest output ---\n{res.stdout.strip()}\n--- end ---\n")
     problem, _ = coverage_arm(body + "verdict: as expected\n", wrapper, kind)
-    out = COV / f"{wrapper}-{kind}.txt"
+    out = out_dir / f"{wrapper}-{kind}.txt"
     out.write_text(body + ("verdict: as expected\n" if problem is None else f"verdict: NOT as expected ({problem})\n"))
     return out, problem is None
 
@@ -154,23 +157,36 @@ def main(argv: list[str]) -> int:
     if problem:
         print(f"coverage: {problem}")
         return 2
+    # The chains were read from one libc: refuse to run on a guest whose libc differs.
+    libc_copy = ROOT / ".private" / "coverage-libc.so.6"
+    libc_copy.parent.mkdir(parents=True, exist_ok=True)
+    if guest("pull", "/usr/lib/libc.so.6", str(libc_copy)).returncode != 0:
+        print("coverage: could not pull the guest's /usr/lib/libc.so.6 to check it against the chains")
+        return 2
+    want_libc = json.loads(CHAINS.read_text())["libc_sha256"]
+    if sha(libc_copy) != want_libc:
+        print(f"coverage: the guest libc hashes {sha(libc_copy)}; docs/coverage-chains.json was read from {want_libc}")
+        return 2
     pushes = dict(built, **{"cover1.sh": "tests/guest/cover1.sh"})
     guest("run", "--timeout", "20", "--", "mkdir -p /tmp/ln/mutants")
     for remote, local in pushes.items():
         if guest("push", str(ROOT / local), f"/tmp/ln/{remote}", "--exec").returncode != 0:
             print(f"coverage: push of {local} failed")
             return 2
-    (COV / "static").mkdir(parents=True, exist_ok=True)
+    # A partial run is for development: its files go to .private/, never next
+    # to a register they could contradict.
+    out_dir = COV if not argv else ROOT / ".private" / "coverage-partial"
+    (out_dir / "static").mkdir(parents=True, exist_ok=True)
     rows = []
     for w in wanted:
         mutant = ROOT / "build-qnx" / "libwarp" / "mutants" / f"libwarp-no-{w}.so"
-        green, g_ok = run_case("/tmp/ln/libwarp.so", lib, w, "green", code_sha)
-        red, r_ok = run_case(f"/tmp/ln/mutants/libwarp-no-{w}.so", mutant, w, "red", code_sha)
+        green, g_ok = run_case("/tmp/ln/libwarp.so", lib, w, "green", code_sha, out_dir)
+        red, r_ok = run_case(f"/tmp/ln/mutants/libwarp-no-{w}.so", mutant, w, "red", code_sha, out_dir)
         chain = chains[w]
         lib_all = all(exports(lib, c) for c in chain)
         mutant_none = not any(exports(mutant, c) for c in chain)
         hit = exports(lib, w) and not exports(mutant, w) and imports(test, w) and lib_all and mutant_none
-        static = COV / "static" / f"{w}.txt"
+        static = out_dir / "static" / f"{w}.txt"
         static.write_text(
             f"wrapper: {w}\ncode_sha: {code_sha}\n"
             f"libwarp.so exports {w}: {'yes' if exports(lib, w) else 'no'} (sha256 {sha(lib)})\n"
@@ -184,6 +200,10 @@ def main(argv: list[str]) -> int:
         row = {"wrapper": w, "status": "COVERED" if covered else "UNCOVERED", "file": f"libwarp/{FILE_OF[w]}",
                "green_log": green.relative_to(ROOT).as_posix(), "red_mutant_log": red.relative_to(ROOT).as_posix(),
                "static_hit": static.relative_to(ROOT).as_posix(), "mutant_leaves_out": chain}
+        if w in FILES["warp_wait.c"]:
+            row["limit"] = ("exact for single-thread members (the counted shape): the thread parks on warpd until "
+                            "the virtual deadline, so something another process makes ready during the wait is "
+                            "seen at the deadline, not at once.")
         if len(chain) > 1:
             row["note"] = (f"libc's own {w} reaches {', '.join(chain[1:])} through its PLT, so the red run's mutant "
                            f"leaves those out too. The red run shows the test fails on libc's real-time path; it does "
@@ -200,7 +220,7 @@ def main(argv: list[str]) -> int:
     for name, why in UNCOVERED:
         rows.append({"wrapper": name, "status": "UNCOVERED", "note": why})
     doc = {
-        "format": "longnight-coverage/1",
+        "format": "longnight-coverage/2",
         "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with a mutant library "
                  "that leaves out the wrapper and every libwarp wrapper libc's own version of the call reaches "
                  "(docs/coverage-chains.json), and a static hit (docs/PREREG.md, 2026-12-11 amendment). "
