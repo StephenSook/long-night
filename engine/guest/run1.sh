@@ -1,20 +1,34 @@
 #!/bin/sh
-# One counted or smoke run on the QNX guest. Pushed to /tmp/ln/ by
-# engine/run_counted.py together with warpd, warp-run, libwarp.so and ventd.
+# One counted or smoke run on the QNX guest. engine/run_counted.py makes a
+# private folder for each batch of runs (mkdir -m 700), pushes warpd,
+# warp-run, libwarp.so, ventd, this script and SUMS (the SHA-256 of each
+# binary it checked) into it, and launches everything from that folder, so
+# another tool writing /tmp/ln (coverage, a planted test) cannot swap a binary
+# under the run.
 #
-# usage: run1.sh <log> <header> -- <ventd args...>
+# usage: run1.sh <dir> <log> <header> -- <ventd args...>
 # The host runner builds the whole ventd command line (engine/run_counted.py).
-# Prints one line "run1-status <log> ventd=N warpd=N", which the runner reads.
-# The event log is written by warpd.
+# Right before the launch it re-hashes every binary against <dir>/SUMS and
+# prints "run1-hashes <dir> ok"; on any difference it stops with exit 3 and
+# no status line. Then it prints one line "run1-status <log> ventd=N warpd=N",
+# which the runner reads. The event log is written by warpd.
 # ventd starts from a launcher subshell that execs warp-run and then ventd,
 # so ventd keeps the subshell's pid; warpd admits only that one process
 # (--admit-only), so no other guest process, not even a child of ventd, can
 # join the run or log.
-L=$1; H=$2
-if [ "$3" != "--" ]; then echo "run1: usage: run1.sh <log> <header> -- <ventd args...>"; exit 2; fi
-shift 3
-B=/tmp/ln
+B=$1; L=$2; H=$3
+if [ "$4" != "--" ]; then echo "run1: usage: run1.sh <dir> <log> <header> -- <ventd args...>"; exit 2; fi
+shift 4
 if [ -e /dev/warp ]; then echo "run1: /dev/warp already exists; another warpd is running"; exit 90; fi
+n=0
+while read -r want name; do
+  got=$(openssl dgst -sha256 -r "$B/$name")
+  got=${got%% *}
+  if [ "$got" != "$want" ]; then echo "run1: $name hash $got differs from the batch's $want"; exit 3; fi
+  n=$((n+1))
+done < "$B/SUMS"
+if [ "$n" -ne 4 ]; then echo "run1: $B/SUMS lists $n binaries, want 4"; exit 3; fi
+echo "run1-hashes $B ok"
 ( i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
   exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd "$@" ) &

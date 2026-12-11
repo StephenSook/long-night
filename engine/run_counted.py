@@ -9,10 +9,15 @@ tools/verify_evidence.py. Every run is kept, whatever its outcome; a log
 without a result footer is closed here as VOID, with a void event that says
 the runner wrote it.
 
-Each run gets a receipt in <out>/runs.json (format longnight-receipt/1): the
+Each batch of runs uses its own guest folder, /tmp/ln/batch-<commit>-<random>
+(mkdir -m 700): the binaries and run1.sh are pushed there, pulled back and
+re-hashed, their hashes written to SUMS in that folder, and every run starts
+from there. run1.sh re-hashes the binaries against SUMS right before each
+launch and prints "run1-hashes <folder> ok"; a run without that line is VOID.
+
+Each run gets a receipt in <out>/runs.json (format longnight-receipt/2): the
 SHA-256 of the whole pulled log, the run id, case, code SHA, guest uname,
-the hashes of the binaries pushed (each pulled back from the guest and
-re-hashed first) and the warpd and ventd exit statuses. After the runs,
+the hashes of the binaries pushed and the warpd and ventd exit statuses. After the runs,
 tools/verify_evidence.py --counted --runs <out>/runs.json checks each case.
 evidence/counted/ holds the first set, made before receipts, and
 evidence/counted-2/ the second, with format 1 receipts; this script refuses
@@ -32,7 +37,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import posixpath
 import re
+import secrets
 import shlex
 import subprocess
 import sys
@@ -141,16 +148,20 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
                    note: str = "", smoke: bool = False) -> dict:
     """Decide whether one run counts, from run1.sh's status line and the pulled log.
 
-    COUNTED needs exactly one status line for this run's log, the guest
+    COUNTED needs exactly one line saying run1.sh re-hashed the binaries in
+    the run's own batch folder, exactly one status line for this run's log, the guest
     command's exit 0, warpd exit 0, the ventd exit the case requires, a log
     that verifies and is not VOID, and a counted (not smoke) run.
     """
     lines = re.findall(rf"^run1-status {re.escape(remote_log)} ventd=(\d+) warpd=(\d+)$", stdout, re.M)
+    batch = posixpath.dirname(remote_log)
+    hashed = re.findall(rf"^run1-hashes {re.escape(batch)} ok$", stdout, re.M)
     ventd_exit, warpd_exit = (int(lines[0][0]), int(lines[0][1])) if len(lines) == 1 else (None, None)
     why = [w for w in (
         note,
         "smoke run, never counted" if smoke else "",
         f"{len(lines)} status lines for this run, want 1" if len(lines) != 1 else "",
+        f"{len(hashed)} binary re-hash lines for {batch}, want 1" if len(hashed) != 1 else "",
         f"guest command exit {guest_rc}, want 0" if guest_rc != 0 else "",
         f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
         f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}" if ventd_exit != EXPECTED_VENTD_EXIT[case] else "",
@@ -163,7 +174,7 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
 
 
 def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
-            out_root: Path, smoke: bool, code_sha: str) -> dict:
+            out_root: Path, smoke: bool, code_sha: str, batch: str) -> dict:
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
@@ -178,12 +189,12 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
     tmp.mkdir(parents=True, exist_ok=True)
     hdr_local = tmp / f"{run_id}.hdr"
     hdr_local.write_text(json.dumps(header, sort_keys=True, separators=(",", ":")) + "\n")
-    remote_log, remote_hdr = f"{GUEST_DIR}/{run_id}.jsonl", f"{GUEST_DIR}/{run_id}.hdr"
+    remote_log, remote_hdr = f"{batch}/{run_id}.jsonl", f"{batch}/{run_id}.hdr"
     if guest("push", str(hdr_local), remote_hdr).returncode != 0:
         raise SystemExit(f"run_counted: could not push the header for {run_id}")
     # The whole ventd command line comes from counted_ventd_argv: --defect and
     # --period-ms once each, then only the case's own extra options.
-    command = shlex.join([f"{GUEST_DIR}/run1.sh", remote_log, remote_hdr, "--", *ventd_argv])
+    command = shlex.join([f"{batch}/run1.sh", batch, remote_log, remote_hdr, "--", *ventd_argv])
     t0 = time.monotonic()
     res = guest("run", "--timeout", "3600", "--", command, timeout=3600)
     real_s = time.monotonic() - t0
@@ -248,11 +259,16 @@ def main(argv: list[str]) -> int:
     if problem and not args.smoke:
         print(f"run_counted: {problem}")
         return 2
+    # A private folder for this batch: nothing else on the guest writes there.
+    batch = f"{GUEST_DIR}/batch-{code_sha[:12]}-{secrets.token_hex(6)}"
+    if guest("run", "--timeout", "30", "--", f"mkdir -p {GUEST_DIR} && mkdir -m 700 {batch}").returncode != 0:
+        print(f"run_counted: could not make the batch folder {batch}")
+        return 2
     for name, rel in BINARIES.items():
-        if guest("push", str(ROOT / rel), f"{GUEST_DIR}/{name}", "--exec").returncode != 0:
+        if guest("push", str(ROOT / rel), f"{batch}/{name}", "--exec").returncode != 0:
             print(f"run_counted: push of {name} failed")
             return 2
-    if guest("push", str(ROOT / SCRIPT), f"{GUEST_DIR}/run1.sh", "--exec").returncode != 0:
+    if guest("push", str(ROOT / SCRIPT), f"{batch}/run1.sh", "--exec").returncode != 0:
         return 2
     u = guest("run", "--timeout", "30", "--", "uname -a")
     uname = u.stdout.strip().splitlines()[-1] if u.returncode == 0 and u.stdout.strip() else ""
@@ -265,9 +281,15 @@ def main(argv: list[str]) -> int:
     back.mkdir(parents=True, exist_ok=True)
     for name in BINARIES:
         copy = back / name
-        if guest("pull", f"{GUEST_DIR}/{name}", str(copy)).returncode != 0 or sha256(copy) != binaries[name]:
+        if guest("pull", f"{batch}/{name}", str(copy)).returncode != 0 or sha256(copy) != binaries[name]:
             print(f"run_counted: {name} on the guest does not match the binary pushed")
             return 2
+    sums = back / "SUMS"
+    sums.write_text("".join(f"{binaries[name]} {name}\n" for name in BINARIES))
+    if guest("push", str(sums), f"{batch}/SUMS").returncode != 0:
+        print("run_counted: push of SUMS failed")
+        return 2
+    print(f"run_counted: batch folder {batch}", flush=True)
 
     out_root = ROOT / ".private" / "smoke" / "receipts" if args.smoke else (ROOT / args.out).resolve()
     if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
@@ -294,7 +316,7 @@ def main(argv: list[str]) -> int:
             print(f"run_counted: {error}")
             return 2
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke, code_sha)
+            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2

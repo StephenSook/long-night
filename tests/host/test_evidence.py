@@ -178,15 +178,21 @@ class EvidenceTest(unittest.TestCase):
 
     def test_runner_counts_only_a_clean_run_and_never_a_smoke_run(self):
         from engine.run_counted import runner_verdict
-        log = "/tmp/ln/table-1.jsonl"
-        ok = f"run1-status {log} ventd=3 warpd=0\n"
+        batch = "/tmp/ln/batch-aaaa-01"
+        log = f"{batch}/table-1.jsonl"
+        status = f"run1-status {log} ventd=3 warpd=0\n"
+        ok = f"run1-hashes {batch} ok\n" + status
         self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0)["runner_verdict"], "COUNTED")
-        for args, why in [((ok, 0, "VOID", 0), "the log is VOID"),
+        for args, why in [((status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines for " + batch),
+                          (("run1-hashes /tmp/ln ok\n" + status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines"),
+                          (("run1: libwarp.so hash x differs\n", 3, "VOID", 0), "0 binary re-hash lines"),
+                          ((ok, 0, "VOID", 0), "the log is VOID"),
                           ((ok, 1, "FAIL_DETECTED", 0), "guest command exit 1"),
                           ((ok, 0, "FAIL_DETECTED", 1), "the log does not verify"),
-                          ((ok + ok.replace("warpd=0", "warpd=1"), 0, "FAIL_DETECTED", 0), "2 status lines"),
+                          ((ok + status.replace("warpd=0", "warpd=1"), 0, "FAIL_DETECTED", 0), "2 status lines"),
                           (("ventd exit 3\nwarpd exit 0\n", 0, "FAIL_DETECTED", 0), "0 status lines"),
-                          ((f"run1-status /tmp/ln/other.jsonl ventd=3 warpd=0\n", 0, "FAIL_DETECTED", 0),
+                          ((f"run1-hashes {batch} ok\nrun1-status /tmp/ln/other.jsonl ventd=3 warpd=0\n", 0,
+                            "FAIL_DETECTED", 0),
                            "0 status lines")]:
             with self.subTest(why=why):
                 verdict = runner_verdict("table", log, *args)
