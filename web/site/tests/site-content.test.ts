@@ -39,7 +39,8 @@ it('links the codelab from Home, the judge guide and the footers once it is publ
 
 it('names the codelab by its real topic, SLM, once it is published', () => {
   const html = fillPage(read('index.html'), site('https://codelab.example/long-night'), pieces)
-  expect(html).toContain('Keep a QNX 8.0 service alive with SLM, and prove it recovered.')
+  expect(html).toContain('Keep a QNX 8.0 service alive with SLM, and check it recovered.')
+  expect(html).not.toMatch(/prove it recovered/i)
   expect(html).not.toMatch(/virtual clock on QNX/i)
 })
 
