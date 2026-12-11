@@ -31,6 +31,10 @@ Run `npm ci` and `npm run dev` here. Open `/panel` on the local site.
 If the guest is unavailable, select **Replay the reference model**. The
 panel takes the fault from a verified model log, draws illustrative
 breaths and labels it REFERENCE MODEL.
+The guest date appears only in LIVE mode on a page served from this
+machine (`localhost`, `127.0.0.1` or `[::1]`). Replay mode and the
+deployed site render no guest date element at all, so no public page
+pairs a real date with a virtual day.
 See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
 
 ## Evidence files

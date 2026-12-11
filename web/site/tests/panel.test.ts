@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bridgeAddress, faultHashRow, PanelLink, parseEvent, type Fault, type PanelEvent } from '../src/panel-protocol'
+import { bridgeAddress, faultHashRow, guestDateView, PanelLink, parseEvent, type Fault, type PanelEvent } from '../src/panel-protocol'
 
 const encoder = new TextEncoder()
 const hello = { v: 1, boot_id: 'boot', guest_uname: 'QNX test\n' }
@@ -158,5 +158,28 @@ describe('fault hash row', () => {
   })
   it('shows a live receipt hash when one arrives', () => {
     expect(faultHashRow({ ...base, receipt_sha256: 'c'.repeat(64) })).toEqual({ label: 'Receipt SHA-256', value: 'c'.repeat(64) })
+  })
+})
+
+describe('guest date', () => {
+  // A real date beside a virtual day is never public: only a person running the bench
+  // on their own machine sees it, and only while the stream is LIVE.
+  it('is shown in LIVE mode on the local machine', () => {
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      expect(guestDateView('LIVE', host, 'Fri Dec 11 2026')).toEqual({ show: true, text: 'Fri Dec 11 2026' })
+    }
+  })
+  it('is not rendered in replay mode, even locally', () => {
+    expect(guestDateView('REPLAY', 'localhost', 'Fri Dec 11 2026')).toEqual({ show: false })
+  })
+  it('is not rendered on the deployed site, even if a live stream reaches it', () => {
+    expect(guestDateView('LIVE', 'long-night-web.vercel.app', 'Fri Dec 11 2026')).toEqual({ show: false })
+    expect(guestDateView('LIVE', 'localhost.example.com', 'Fri Dec 11 2026')).toEqual({ show: false })
+  })
+  it('is not rendered before a date arrives or once the stream ends', () => {
+    expect(guestDateView('LIVE', 'localhost', undefined)).toEqual({ show: false })
+    for (const state of ['CONNECTING', 'STREAM LOST', 'STREAM ERROR'] as const) {
+      expect(guestDateView(state, 'localhost', 'Fri Dec 11 2026')).toEqual({ show: false })
+    }
   })
 })

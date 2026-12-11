@@ -109,3 +109,8 @@ it('says what the browser check covers and points to the Python verifier', () =>
   expect(read('judge.html')).toContain(line)
   expect(read('src/evidence-page.ts')).toContain("'Normalized event SHA-256'")
 })
+
+it('ships the panel with no guest date element or placeholder', () => {
+  const panel = read('panel.html')
+  expect(panel).not.toMatch(/guest-date|Guest date/)
+})
