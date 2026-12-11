@@ -70,6 +70,33 @@ class CommittedBenchTest(unittest.TestCase):
                 self.assertEqual(marks[last], STOPPED_BY_BENCH)
                 self.assertTrue(all(marks[r] == ENDED for r in logs if r != last), marks)
 
+    def test_committed_evidence_pairs_no_real_clock_with_the_virtual_one(self):
+        # The live stream may carry real_ms and guest_date; nothing committed or
+        # published may, and no count that grows with real time (heartbeats,
+        # dates, breaths, total frames) is kept either.
+        public = [p for root in (ROOT / "evidence", ROOT / "web" / "site" / "public")
+                  for p in root.rglob("*") if p.is_file()]
+        self.assertGreater(len(public), 0)
+        for path in public:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for key in ('"guest_date"', '"real_ms"'):
+                self.assertNotIn(key, text, path.relative_to(ROOT).as_posix())
+        for folder in sorted(p for p in BENCH.iterdir() if p.is_dir()):
+            with self.subTest(folder.name):
+                kinds = {json.loads(line)["event"] for line in (folder / "frames.jsonl").read_text().splitlines()}
+                self.assertLessEqual(kinds, {"hello", "twin", "fault", "watchdog"})
+                self.assertFalse((folder / "frame-counts.json").exists())
+                seen = json.loads((folder / "frame-kinds.json").read_text())
+                self.assertTrue(seen and all(v is True for v in seen.values()), seen)
+                self.assertNotIn("date", json.loads((folder / "snapshot.json").read_text()))
+        for record in json.loads((BENCH / "runs.json").read_text())["runs"]:
+            self.assertNotIn("frames", record)
+
+    def test_the_panel_never_reads_the_real_time_clock(self):
+        # The panel draws breaths from seq and value; real_ms is parsed, never shown.
+        panel = (ROOT / "web" / "site" / "src" / "panel.ts").read_text()
+        self.assertNotIn("real_ms", panel)
+
     def test_runs_json_agrees_with_the_marker_where_it_lists_aged_runs(self):
         manifest = json.loads((BENCH / "runs.json").read_text())
         listed = 0

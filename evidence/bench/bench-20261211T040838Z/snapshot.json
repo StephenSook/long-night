@@ -1,8 +1,4 @@
 {
- "date": {
-  "guest_date": "Fri Dec 11 04:09:24 UTC 2026\n",
-  "v": 1
- },
  "fault": {
   "defect": "table",
   "receipt_sha256": null,

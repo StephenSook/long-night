@@ -20,7 +20,7 @@ the start records, and checks:
   - the guest kept two aged warpd runs with different run ids in their headers
 
 Evidence goes to evidence/bench/<run_id>/ (the state frames in order and a
-count of the rest, the snapshot, both aged logs and headers, the start and
+list of the other kinds seen (no counts), the snapshot without its date, both aged logs and headers, the start and
 exit records, SLM's log, each bench process's priority and runmask from
 pidin, and teardown.txt) and evidence/bench/runs.json. teardown.txt and the
 runs.json record mark each aged run ENDED (warpd ended it on its own) or
@@ -94,6 +94,22 @@ def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
         ended = re.search(rf"^warpd run {n} exit \d+$", exits, re.M)
         out.append((run_id, ENDED if ended and not stopped else STOPPED_BY_BENCH))
     return out
+
+
+STATE_FRAMES = ("hello", "twin", "fault", "watchdog")
+
+
+def write_public_frames(out: Path, frames: list, snapshot: dict) -> None:
+    """The committed view of the stream: state frames in order, kinds seen, snapshot without a date."""
+    kinds: dict[str, bool] = {}
+    with (out / "frames.jsonl").open("w", encoding="utf-8") as f:
+        for event, data, _ in frames:
+            kinds[f"breath {data['twin']}" if event == "breath" else event] = True
+            if event in STATE_FRAMES:
+                f.write(json.dumps({"event": event, "data": data}, sort_keys=True) + "\n")
+    (out / "frame-kinds.json").write_text(json.dumps(kinds, indent=1, sort_keys=True) + "\n")
+    public = {k: v for k, v in snapshot.items() if k != "date"}
+    (out / "snapshot.json").write_text(json.dumps(public, indent=1, sort_keys=True) + "\n")
 
 
 def teardown_text(statuses: list[tuple[str, str]]) -> str:
@@ -318,23 +334,17 @@ def main(argv: list[str]) -> int:
         hdr = out / (name[:-len(".jsonl")] + ".hdr")
         headers.append(json.loads(hdr.read_text()) if hdr.exists() else {})
         logs.append((out / name).read_text() if (out / name).exists() else "")
-    # Every frame goes to .private. The committed file keeps the state frames
-    # (hello, twin, fault, watchdog) and the first date frame in order, and
-    # only counts breath, heartbeat and later date frames: read together, the
-    # real-time copy's clock and the aged copy's clock, or the dates around the
-    # fault, would give the run's speed, which stays private.
+    # Every frame goes to .private. Nothing committed pairs a real clock with
+    # the virtual one: the committed file keeps only the state frames (hello,
+    # twin, fault, watchdog) in order, frame-kinds.json says which other kinds
+    # arrived without counting them (heartbeats, dates and breaths come at real
+    # time intervals, so a count is a real duration), and the committed
+    # snapshot drops its guest date.
     with (private / "frames.jsonl").open("w", encoding="utf-8") as f:
         for event, data, _ in frames:
             f.write(json.dumps({"event": event, "data": data}, sort_keys=True) + "\n")
-    counts: dict[str, int] = {}
-    with (out / "frames.jsonl").open("w", encoding="utf-8") as f:
-        for event, data, _ in frames:
-            key = f"breath {data['twin']}" if event == "breath" else event
-            counts[key] = counts.get(key, 0) + 1
-            if event in ("hello", "twin", "fault", "watchdog") or (event == "date" and counts[key] == 1):
-                f.write(json.dumps({"event": event, "data": data}, sort_keys=True) + "\n")
-    (out / "frame-counts.json").write_text(json.dumps(counts, indent=1, sort_keys=True) + "\n")
-    (out / "snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n")
+    (private / "snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n")
+    write_public_frames(out, frames, snapshot)
     (out / "placement.txt").write_text(placed)
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
@@ -358,7 +368,7 @@ def main(argv: list[str]) -> int:
         return rc
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "binary_sha256": hashes,
-                             "frames": len(frames), "checks": [{"name": n, "pass": ok} for n, ok in checks],
+                             "checks": [{"name": n, "pass": ok} for n, ok in checks],
                              "aged_runs": [{"run_id": r, "status": st} for r, st in statuses],
                              "rc": rc})
     MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")

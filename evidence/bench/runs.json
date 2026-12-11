@@ -84,7 +84,6 @@
     }
    ],
    "code_sha": "da3c3432a94d9af916de76794133336bbc5f9ab9",
-   "frames": 341,
    "rc": 0,
    "run_id": "bench-20261211T040838Z"
   },
@@ -186,7 +185,6 @@
     }
    ],
    "code_sha": "43e5f6ef89b1e8500b2ccd2aae751f0bd4cb0b29",
-   "frames": 378,
    "rc": 0,
    "run_id": "bench-20261211T044959Z"
   }
