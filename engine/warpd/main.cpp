@@ -794,9 +794,14 @@ void try_release()
     // not polled.
     bool fired = idle_poll_fired;
     idle_poll_fired = false;
-    // Until every admitted process has joined or died, keep looking: one can
-    // die without ever sending warpd a message.
-    if (!group_formed()) arm_poll(opt.idle_poll_us);
+    if (!group_formed()) {
+        // Until every admitted process has joined or died, keep looking: one
+        // can die without ever sending warpd a message. Under --hold, scan as
+        // well, so a member that joined and then dies meanwhile is let go.
+        if (fired && opt.hold && !members.empty()) group_quiet();
+        arm_poll(opt.idle_poll_us);
+        return;
+    }
     if (!heap.empty() || members.empty()) return;
     if (opt.hold && (!opt.quiesce_check || !opt.closed_group)) {
         // Keep scanning while members exist, even when the group is quiet: a
@@ -1455,6 +1460,10 @@ int main(int argc, char **argv)
                  "admitted=%zu\n",
                  opt.hold ? 1 : 0, opt.closed_group ? 1 : 0, opt.quiesce_check ? 1 : 0, opt.real_clock_ties ? 1 : 0,
                  opt.allow_threads ? 1 : 0, admits.size());
+
+    // With admitted processes, look at them even if none ever sends a message
+    // (all of them may die before they join).
+    if (!admits.empty()) arm_poll(opt.idle_poll_us);
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {
