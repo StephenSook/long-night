@@ -52,7 +52,8 @@ python3 -I tools/guest.py run -- 'sudo -n true &&
     test ! -e /tmp/qnx-slm-lab &&
     command -v slog2info >/dev/null &&
     command -v slay >/dev/null &&
-    python3 -c "import time; time.monotonic_ns()" &&
+    command -v sleep >/dev/null &&
+    command -v rm >/dev/null &&
     mkdir -m 700 /tmp/qnx-slm-lab-inbox'
 python3 -I tools/guest.py push "$work/heartbeatd" /tmp/qnx-slm-lab-inbox/heartbeatd
 python3 -I tools/guest.py push "$work/reporterd" /tmp/qnx-slm-lab-inbox/reporterd
@@ -94,7 +95,7 @@ If the runner aborts before cleanup, read the lab log and inspect the guest's pr
 3. **V3** Check `-n` on the private endpoint and `-V` for console logging. Confirm the background PID is the lab instance, and TERM stops just that instance and its children. Check the final node and system PID assertions.
 4. **V4** Confirm the active query with a PID and `listall` return the expected component names on this image. Check the slog2 buffer filter and the timestamp-free tick lines on startup and after repair.
 5. **V5** Confirm `slay -9 -m pid` targets the saved lab heartbeat PID. Check its disappearance, the new active PID, the new ticks, and the unchanged reporter PID.
-6. **V6** Run the shell test against all three fresh instances. Confirm Python supplies a monotonic clock and the test prints only PIDs and restart counts. Require exit statuses 0, 1, and 0. The negative control passes the lab only when the test itself fails with status 1 for the missing restart.
+6. **V6** Run the shell test against all three fresh instances. Confirm it checks for recovery up to 20 times and prints the check count when the heartbeat stays down. The test prints PIDs and restart counts without elapsed times. Require exit statuses 0, 1, and 0. The negative control passes the lab only when the test itself fails with status 1 for the missing restart.
 
 ## Source notes
 

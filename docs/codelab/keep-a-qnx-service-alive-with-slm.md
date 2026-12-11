@@ -23,7 +23,7 @@ System Launch and Monitor (SLM) starts the programs in the order you set. You wi
 
 - A QNX Everywhere license and a host with QNX SDP 8.0.
 - A disposable QNX 8.0 x86_64 QEMU quickstart guest with root access.
-- The guest's `slogger2`, `slog2info`, `slay`, and Python 3.
+- The guest's `slogger2`, `slog2info`, `slay`, `sleep`, and `rm`.
 
 <!-- source: docs/ASSUMPTIONS.md:3 -->
 <!-- source: docs/ASSUMPTIONS.md:99 -->
@@ -219,7 +219,7 @@ active() {
 
 start_lab() {
     [ ! -e "$node" ] || return 2
-    python3 -c 'from pathlib import Path; Path("heartbeat.ready").unlink(missing_ok=True)' || return 2
+    rm -f heartbeat.ready || return 2
     : > starts.log || return 2
     /proc/boot/slm -n "$node" -V -r none "$1" > slm.log 2>&1 &
     lab_pid=$!
@@ -330,9 +330,9 @@ PASTE REAL OUTPUT FROM THE GUEST DRY RUN
 ## Test the repair rule
 Duration: 7:00
 
-Save this as `test-restart.sh`. Pass it `N`, the test deadline in seconds. The test passes if the old heartbeat is gone, a new PID is active, and the restart count increased before the deadline. It also checks that the original reporter stays active. The restart count is the number of heartbeat starts after the first one.
+Save this as `test-restart.sh`. The test checks for recovery up to 20 times. It passes if the old heartbeat is gone, a new PID is active, and the restart count has increased. It also checks that the original reporter stays active. The restart count is the number of heartbeat starts after the first one.
 
-<!-- VERIFY on guest: V6. Confirm the shell test and monotonic clock support the green, red, green sequence. Treat a setup error or an incomplete run as a failed dry run. -->
+<!-- VERIFY on guest: V6. Confirm the bounded shell test gives the green, red, green sequence and reports the check count when the heartbeat stays down. Treat a setup error or an incomplete run as a failed dry run. -->
 
 <!-- file: test-restart.sh -->
 ```sh
@@ -366,24 +366,21 @@ read_starts() {
     heartbeat_pid=$1 heartbeat_starts=$2 reporter_pid=$3 reporter_starts=$4
 }
 
-now() {
-    python3 -c 'import time; print(time.monotonic_ns() // 1000000000)'
-}
-
-case ${1-} in
-    ''|0*|*[!0-9]*) fail_setup "give the test a positive timeout in seconds" ;;
-esac
 read_starts
 active heartbeatd "$heartbeat_pid" || fail_setup "heartbeatd is not active"
 active reporterd "$reporter_pid" || fail_setup "reporterd is not active"
 old_pid=$heartbeat_pid old_starts=$heartbeat_starts
 saved_reporter=$reporter_pid saved_reports=$reporter_starts
 
-started=$(now) || fail_setup "cannot read the clock"
-deadline=$((started + $1))
 # slay uses a process count as its status. Check that the old PID goes away.
 slay -9 -m pid "$old_pid" || :
-while :; do
+max_checks=20
+checks=0
+while [ "$checks" -lt "$max_checks" ]; do
+    if [ "$checks" -gt 0 ]; then
+        sleep 1
+    fi
+    checks=$((checks + 1))
     read_starts
     if [ "$reporter_pid" -ne "$saved_reporter" ] ||
        [ "$reporter_starts" -ne "$saved_reports" ] ||
@@ -394,17 +391,11 @@ while :; do
        [ "$heartbeat_pid" -ne "$old_pid" ] &&
        [ "$heartbeat_starts" -gt "$old_starts" ] &&
        active heartbeatd "$heartbeat_pid"; then
-        observed=$(now) || fail_setup "cannot read the clock"
-        if [ "$observed" -lt "$deadline" ]; then
-            printf 'PASS: heartbeatd PID %s -> %s, restarts %s -> %s, reporterd PID %s\n' \
-                "$old_pid" "$heartbeat_pid" "$((old_starts - 1))" \
-                "$((heartbeat_starts - 1))" "$reporter_pid"
-            exit 0
-        fi
+        printf 'PASS: heartbeatd PID %s -> %s, restarts %s -> %s, reporterd PID %s\n' \
+            "$old_pid" "$heartbeat_pid" "$((old_starts - 1))" \
+            "$((heartbeat_starts - 1))" "$reporter_pid"
+        exit 0
     fi
-    observed=$(now) || fail_setup "cannot read the clock"
-    [ "$observed" -lt "$deadline" ] || break
-    sleep 1
 done
 
 if kill -0 "$old_pid" 2>/dev/null; then
@@ -413,8 +404,8 @@ fi
 if [ "$heartbeat_starts" -ne "$old_starts" ]; then
     fail_setup "heartbeatd started but did not pass the recovery check"
 fi
-printf 'FAIL: heartbeatd stayed down, restarts %s -> %s, reporterd PID %s\n' \
-    "$((old_starts - 1))" "$((heartbeat_starts - 1))" "$reporter_pid"
+printf 'FAIL: heartbeatd stayed down after %s checks, restarts %s -> %s, reporterd PID %s\n' \
+    "$checks" "$((old_starts - 1))" "$((heartbeat_starts - 1))" "$reporter_pid"
 exit 1
 ```
 
@@ -424,7 +415,7 @@ Run the test with the repair rule in place. Start a fresh lab instance for each 
 ```sh
 stop_lab &&
     start_lab "$PWD/slm.xml" &&
-    sh test-restart.sh "$N"
+    sh test-restart.sh
 ```
 
 ```console
@@ -441,7 +432,7 @@ stop_lab &&
     start_lab "$PWD/no-repair.xml" || exit 2
 
 red_status=0
-sh test-restart.sh "$N" || red_status=$?
+sh test-restart.sh || red_status=$?
 printf 'Negative control exit status %s\n' "$red_status"
 [ "$red_status" -eq 1 ] || exit 2
 ```
@@ -456,7 +447,7 @@ Start with the original config again. Run the same test and check that it passes
 ```sh
 stop_lab &&
     start_lab "$PWD/slm.xml" &&
-    sh test-restart.sh "$N"
+    sh test-restart.sh
 ```
 
 ```console

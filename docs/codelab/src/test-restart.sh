@@ -28,24 +28,21 @@ read_starts() {
     heartbeat_pid=$1 heartbeat_starts=$2 reporter_pid=$3 reporter_starts=$4
 }
 
-now() {
-    python3 -c 'import time; print(time.monotonic_ns() // 1000000000)'
-}
-
-case ${1-} in
-    ''|0*|*[!0-9]*) fail_setup "give the test a positive timeout in seconds" ;;
-esac
 read_starts
 active heartbeatd "$heartbeat_pid" || fail_setup "heartbeatd is not active"
 active reporterd "$reporter_pid" || fail_setup "reporterd is not active"
 old_pid=$heartbeat_pid old_starts=$heartbeat_starts
 saved_reporter=$reporter_pid saved_reports=$reporter_starts
 
-started=$(now) || fail_setup "cannot read the clock"
-deadline=$((started + $1))
 # slay uses a process count as its status. Check that the old PID goes away.
 slay -9 -m pid "$old_pid" || :
-while :; do
+max_checks=20
+checks=0
+while [ "$checks" -lt "$max_checks" ]; do
+    if [ "$checks" -gt 0 ]; then
+        sleep 1
+    fi
+    checks=$((checks + 1))
     read_starts
     if [ "$reporter_pid" -ne "$saved_reporter" ] ||
        [ "$reporter_starts" -ne "$saved_reports" ] ||
@@ -56,17 +53,11 @@ while :; do
        [ "$heartbeat_pid" -ne "$old_pid" ] &&
        [ "$heartbeat_starts" -gt "$old_starts" ] &&
        active heartbeatd "$heartbeat_pid"; then
-        observed=$(now) || fail_setup "cannot read the clock"
-        if [ "$observed" -lt "$deadline" ]; then
-            printf 'PASS: heartbeatd PID %s -> %s, restarts %s -> %s, reporterd PID %s\n' \
-                "$old_pid" "$heartbeat_pid" "$((old_starts - 1))" \
-                "$((heartbeat_starts - 1))" "$reporter_pid"
-            exit 0
-        fi
+        printf 'PASS: heartbeatd PID %s -> %s, restarts %s -> %s, reporterd PID %s\n' \
+            "$old_pid" "$heartbeat_pid" "$((old_starts - 1))" \
+            "$((heartbeat_starts - 1))" "$reporter_pid"
+        exit 0
     fi
-    observed=$(now) || fail_setup "cannot read the clock"
-    [ "$observed" -lt "$deadline" ] || break
-    sleep 1
 done
 
 if kill -0 "$old_pid" 2>/dev/null; then
@@ -75,6 +66,6 @@ fi
 if [ "$heartbeat_starts" -ne "$old_starts" ]; then
     fail_setup "heartbeatd started but did not pass the recovery check"
 fi
-printf 'FAIL: heartbeatd stayed down, restarts %s -> %s, reporterd PID %s\n' \
-    "$((old_starts - 1))" "$((heartbeat_starts - 1))" "$reporter_pid"
+printf 'FAIL: heartbeatd stayed down after %s checks, restarts %s -> %s, reporterd PID %s\n' \
+    "$checks" "$((old_starts - 1))" "$((heartbeat_starts - 1))" "$reporter_pid"
 exit 1
