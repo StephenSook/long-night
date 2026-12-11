@@ -3,6 +3,10 @@
 Branch `lane/ln-depth`. Every guest run below ran on guest ln-c (QNX 8.0
 x86_64 under QEMU TCG on the Mac, 4 vCPUs) from binaries built by
 `engine/build.py` at commit `92eb9bb`, the commit each record names.
+After merging main (LN-Q1's warpd with `--hold` and `WARP_BYE`, LN-WEB's
+site), the twin bench and the cold-boot check were recorded again at the
+merged head `ee1b20e`: `evidence/twin-bench/twin-fkey-20261211T195712Z/`
+(39 of 39 checks) and `evidence/boot/boot-pass-20261211T200722Z/`.
 Prototype, not for real-world use.
 
 ## What is new, in one table
@@ -204,6 +208,14 @@ Accepted, with the reason:
   must not send F; live control stays on the operator's Mac.
 - On ln-c the console sometimes reported 1 for another nonzero exit status
   through `tools/guest.py`; `boot_check.py` reads the status the guest echoes.
+- The site's how-it-works diagram (`web/site/src/how-diagram.ts`) now says
+  SLM restarts the watchdog, bridge or real-time copy if one dies, and the
+  aged copy after its fault; its guard test checks the four restarts. Changed
+  in this lane with the orchestrator's OK, because this lane changed the facts.
+- `tools/verify_evidence.py --prereg` fails on main and here alike, on LN-Q1's
+  merge commit 6e484ce: both sides appended a PREREG section, and the merge
+  put LN-DOCS's section before LN-Q1's, which the append-only rule rejects.
+  This lane does not touch `docs/PREREG.md`.
 
 ## Not done
 
