@@ -19,6 +19,11 @@
 //   the members. A thread blocked with a real kernel timeout is an escape: the
 //   group is not quiescent and warpd logs an `uncovered` event. The scan is
 //   sound for single-thread members only; a second live thread voids the run.
+// - A member process that is exiting (the kernel has marked it terminating,
+//   or libwarp has said goodbye) is not quiet, but its waits are not escapes:
+//   QNX 8.0 closes an exiting process's connections from that process's own
+//   thread, with a kernel timeout. warpd waits for its close instead of
+//   voiding the run.
 // - Virtual timers deliver an event the member registered with
 //   MsgRegisterEvent on its /dev/warp connection (MsgDeliverEvent).
 // - Lines written to /dev/warp by a member become events in an append-only
@@ -93,6 +98,7 @@ struct Member {
     std::uint32_t slot = 0;
     int ctl_fd = -1;
     iofunc_ocb_t *hello_ocb = nullptr;
+    bool leaving = false; // it said goodbye (DCMD_WARP_BYE): it is exiting
 };
 
 enum DueKind : std::uint32_t { kTimer = 0, kPark = 1 };
@@ -249,6 +255,19 @@ void uncovered_wait(const Member &m, const procfs_status &st)
 {
     unsigned s = st.state;
     if (!uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) return;
+    // Diagnostic for development (stderr only): the kernel call the thread is
+    // in, its timeout flags, for SEND or REPLY the server it waits on, and the
+    // member process's flags.
+    procfs_info pi;
+    std::memset(&pi, 0, sizeof pi);
+    int pr = devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr);
+    std::fprintf(stderr,
+                 "warpd: uncovered member=%" PRIu32 " pid=%d tid=%d state=%s syscall=%d timeout=0x%x flags=0x%x "
+                 "tid_flags=0x%x blocked_pid=%d blocked_chid=%d warpd_pid=%d process_flags=0x%x (rc %d)\n",
+                 m.slot, static_cast<int>(m.pid), st.tid, state_name(s), st.syscall, st.timeout, st.flags,
+                 st.tid_flags, s == STATE_SEND || s == STATE_REPLY ? static_cast<int>(st.blocked.connect.pid) : 0,
+                 s == STATE_SEND || s == STATE_REPLY ? st.blocked.connect.chid : 0, static_cast<int>(self_pid),
+                 static_cast<unsigned>(pi.flags), pr);
     char who[80];
     std::snprintf(who, sizeof who, "{\"member\":%" PRIu32 ",\"state\":", m.slot);
     std::string detail = who;
@@ -357,12 +376,35 @@ int tid_status(int ctl_fd, procfs_status &st)
     return devctl(ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
 }
 
+// A member process the kernel is tearing down (terminating, or a zombie), or
+// one that is already gone (procfs then refuses the read). QNX 8.0 closes an
+// exiting process's connections from that process's own thread: the thread
+// reads SEND or REPLY in MsgSendv with a SEND and REPLY kernel timeout armed,
+// on warpd for its /dev/warp descriptors and on every other server it had
+// open (docs/lanes/ln-q1.md, "Why 2 of 5 development runs went VOID"). Those
+// are not escaped waits. group_quiet reads the process flags before any
+// thread of the member: one that is exiting is not quiet and its threads are
+// not read. A process can still start its teardown between the flags read
+// and the thread read; libwarp's goodbye at exit (DCMD_WARP_BYE) marks a
+// member as leaving before that, for every exit through exit().
+bool member_exiting(const Member &m)
+{
+    procfs_info pi;
+    std::memset(&pi, 0, sizeof pi);
+    if (devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr) != EOK) return true; // gone or being torn down
+    return (pi.flags & (_NTO_PF_TERMING | _NTO_PF_ZOMBIE)) != 0;
+}
+
 // Every thread of every member is read on every scan, even after one is found
 // not quiet, so the thread count does not depend on which thread was busy.
 bool group_quiet()
 {
     bool quiet = true;
     for (auto &[pid, m] : members) {
+        if (m.leaving || member_exiting(m)) { // exiting: not quiet, and its waits are not read
+            quiet = false;
+            continue;
+        }
         procfs_status st;
         std::memset(&st, 0, sizeof st);
         st.tid = 1;
@@ -831,6 +873,19 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     return _RESMGR_NOREPLY;
 }
 
+// libwarp at exit: the member is leaving. It stays a member (its log lines
+// still count) until its connections close, but it is not quiet. Any thread
+// may say it; it is not a request that needs the member's first thread.
+int on_bye(resmgr_context_t *ctp, io_devctl_t *msg)
+{
+    Member *m = member_of(ctp->info.pid);
+    if (!m) return EPERM;
+    m->leaving = true;
+    union warp_msg out;
+    std::memset(&out, 0, sizeof out);
+    return devctl_reply(ctp, msg, out);
+}
+
 int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg in)
 {
     Member *m = member_of(ctp->info.pid);
@@ -888,7 +943,8 @@ int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
     if (status != _RESMGR_DEFAULT) return status;
     int dcmd = msg->i.dcmd;
     if (dcmd != DCMD_WARP_HELLO && dcmd != DCMD_WARP_PARK && dcmd != DCMD_WARP_TIMER_NEW &&
-        dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL)
+        dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL &&
+        dcmd != DCMD_WARP_BYE)
         return ENOTTY;
     if (msg->i.nbytes < sizeof(union warp_msg)) return EINVAL;
     union warp_msg in;
@@ -896,6 +952,7 @@ int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
     switch (dcmd) {
     case DCMD_WARP_HELLO: return on_hello(ctp, msg, ocb, in);
     case DCMD_WARP_PARK: return on_park(ctp, msg, in);
+    case DCMD_WARP_BYE: return on_bye(ctp, msg);
     default: return on_timer(ctp, msg, dcmd, in);
     }
 }
