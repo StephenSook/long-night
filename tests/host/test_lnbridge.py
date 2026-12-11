@@ -490,11 +490,13 @@ def table_used(day, seq):
 class CardTest(BridgeTestCase):
     """The live failure card: the run's event hash and the forecast made before the fault."""
 
-    def helper(self, body, delay=0.0):
+    def helper(self, body, delay=0.0, hide_log=False):
         script = self.bench / "helper.py"
-        script.write_text(f"import sys, time\ntime.sleep({delay})\n"
-                          f"a = sys.argv\nopen(a[a.index('--log') + 1] + '.args', 'w').write(' '.join(a[1:]))\n"
-                          f"print({body!r})\n")
+        script.write_text(f"import os, sys, time\ntime.sleep({delay})\n"
+                          f"a = sys.argv\nlog = a[a.index('--log') + 1]\n"
+                          f"open(log + '.args', 'w').write(' '.join(a[1:]))\n"
+                          + ("os.rename(log, log + '.gone')\n" if hide_log else "")
+                          + f"print({body!r})\n")
         return script
 
     def aged_log(self, *lines):
@@ -548,6 +550,35 @@ class CardTest(BridgeTestCase):
         self.assertFalse(record["on_fault_card"])
         self.assertTrue(record["fail_line_in_log_when_done"])
 
+    def test_a_log_that_cannot_be_read_keeps_the_forecast_off_the_card(self):
+        helper = self.helper('{"high": 170.8, "low": 170.5}', hide_log=True)
+        log = self.aged_log(table_used(21, 1))
+        self.start("--forecast-helper", str(helper), "--python", sys.executable)
+        time.sleep(1.0)
+        record = json.loads((self.bench / "forecast-bench-aged-1-X.json").read_text())
+        self.assertFalse(record["log_read_to_end"])
+        self.assertFalse(record["on_fault_card"])
+        Path(str(log) + ".gone").rename(log)
+        with log.open("a") as f:
+            f.write(FAIL)
+        faults = [d for e, d in self.frames(1.0) if e == "fault"]
+        self.assertTrue(faults)
+        self.assertNotIn("forecast_interval", faults[-1])
+
+    def test_a_second_run_with_the_same_fault_gets_its_own_frame(self):
+        footer = (f'{{"events":9,"failure_vns":14745600000000000,"normalized_sha256":"{HASH}",'
+                  '"outcome":"FAIL_DETECTED","type":"result"}\n')
+        self.aged_log(FAIL, footer)
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.4)
+        second = self.bench / "bench-aged-2-X.jsonl"
+        second.write_text('{"seed":7,"type":"header"}\n' + FAIL + footer)  # fail and footer in one read
+        (self.bench / "aged.logs").write_text(f"{self.bench / 'bench-aged-1-X.jsonl'}\n{second}\n")
+        faults = [d for e, d in self.read_for(s, 1.0) if e == "fault"]
+        self.assertEqual(len(faults), 2, faults)  # the opening fault, then the second run's
+        self.assertEqual(faults[0], faults[1])
+
     def test_no_forecast_before_the_cutoff_day(self):
         helper = self.helper('{"low":1,"high":2}')
         self.aged_log(table_used(19, 1))
@@ -575,6 +606,16 @@ class SwapTest(BridgeTestCase):
     def calls(self):
         f = self.bench / "warpctl.calls"
         return f.read_text().splitlines() if f.exists() else []
+
+    def start(self, *extra):
+        # Here the client is the host itself (127.0.0.1); on the guest the
+        # host's forward arrives from 10.0.2.2, the default.
+        super().start("--swap-peer", "127.0.0.1", *extra)
+
+    def test_a_client_inside_the_guest_may_not_press_f(self):
+        BridgeTestCase.start(self, "--warpctl", str(self.warpctl(0)))  # default peer 10.0.2.2
+        self.assertEqual(self.post()[0], "403")
+        self.assertEqual(self.calls(), [])
 
     def test_a_recorded_swap_is_200_and_runs_warpctl_swap_fixed(self):
         self.start("--warpctl", str(self.warpctl(0)))

@@ -89,6 +89,10 @@ struct Options {
     std::string forecast_helper;                // off unless given
     std::string python = "python3";
     unsigned forecast_cutoff_day = 20;
+    // POST /swap-fixed is taken only from this peer: QEMU user networking's
+    // host forward arrives from 10.0.2.2, so a process inside the guest cannot
+    // ask the bridge (which runs as root) to swap for it.
+    std::string swap_peer = "10.0.2.2";
     // This image has no date binary; busybox's date applet is the guest's date.
     std::string date_command = "/usr/bin/busybox date";
 };
@@ -118,7 +122,7 @@ constexpr std::uint64_t kDayNs = 86'400'000'000'000ULL;
     std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--shm-prefix NAME]\n"
                          "                [--max-clients N] [--request-deadline-ms N] [--twin-exe NAME]\n"
                          "                [--date-command \"PATH ARGS\"] [--warpctl PATH] [--forecast-helper PATH]\n"
-                         "                [--python PATH] [--forecast-cutoff-day N]\n");
+                         "                [--python PATH] [--forecast-cutoff-day N] [--swap-peer IPV4]\n");
     std::exit(2);
 }
 
@@ -376,14 +380,16 @@ struct LogFollower {
         }
     }
 
-    void follow(const std::string &path)
+    // Reads one log from where the last read stopped. True only when the file
+    // was read through to its end.
+    bool follow(const std::string &path)
     {
         int fd = open(path.c_str(), O_RDONLY);
-        if (fd < 0) return;
+        if (fd < 0) return false;
         RunLog &r = runs[path];
         if (lseek(fd, static_cast<off_t>(r.offset), SEEK_SET) < 0) {
             close(fd);
-            return;
+            return false;
         }
         char chunk[65536];
         ssize_t n;
@@ -392,12 +398,14 @@ struct LogFollower {
             r.offset += static_cast<std::uint64_t>(n);
         }
         close(fd);
+        bool through = n == 0;
         std::size_t start = 0, nl;
         while ((nl = r.partial.find('\n', start)) != std::string::npos) {
             take(r.partial.substr(start, nl - start), r);
             start = nl + 1;
         }
         r.partial.erase(0, start);
+        return through;
     }
 
     // warpd writes canonical JSON, one object per line: the header, events such
@@ -546,6 +554,7 @@ struct Client {
     bool closing = false;
     bool rejected = false; // over the cap: answered 503 once its request line is in
     bool swap_pending = false; // POST /swap-fixed: answered when its warpctl child ends
+    std::string peer;          // the client's IPv4 address
 };
 
 std::vector<std::unique_ptr<Client>> clients;
@@ -580,6 +589,7 @@ struct Bench {
     Twin twins[2] = {Twin("rt"), Twin("aged")};
     LogFollower logs;
     std::string fault_sent; // the last fault payload sent; empty until the first fault
+    std::string fault_run;  // the log of the run that fault came from
     Helper forecaster;
     std::string forecast_path; // the log the running forecast reads
     std::string date, watchdog;
@@ -610,14 +620,20 @@ struct Bench {
     void refresh_fault()
     {
         const RunLog *latest = nullptr;
+        std::string run;
         for (const std::string &path : logs.order) {
             auto it = logs.runs.find(path);
-            if (it != logs.runs.end() && it->second.failed) latest = &it->second;
+            if (it != logs.runs.end() && it->second.failed) {
+                latest = &it->second;
+                run = path;
+            }
         }
         if (latest == nullptr) return;
+        // A new run's fault goes out even when it reads exactly like the last.
         std::string payload = fault_payload(*latest);
-        if (payload != fault_sent) {
+        if (payload != fault_sent || run != fault_run) {
             fault_sent = payload;
+            fault_run = run;
             broadcast("fault", payload);
         }
     }
@@ -655,9 +671,11 @@ struct Bench {
         if (forecaster.running()) {
             int status = 0;
             if (!forecaster.service(now, kForecastLimitNs, &status)) return;
-            logs.poll(); // the log to its end: was its fail line already there?
+            // That run's log, read through to its end now: was its fail line
+            // already there? If it cannot be read, the forecast stays off the card.
+            bool read = logs.follow(forecast_path);
             RunLog &r = logs.runs[forecast_path];
-            bool ok = status == 0 && interval(forecaster.out, r.low, r.high);
+            bool ok = read && status == 0 && interval(forecaster.out, r.low, r.high);
             r.forecast = ok ? 2 : 3;
             r.forecast_before_fail = ok && !r.failed;
             std::string stem = forecast_path.substr(forecast_path.rfind('/') + 1);
@@ -665,6 +683,7 @@ struct Bench {
             std::ofstream(opt.bench + "/forecast-" + stem + ".json")
                 << "{\"log\":" << jstr(stem + ".jsonl") << ",\"cutoff_day\":" << opt.forecast_cutoff_day
                 << ",\"helper_exit\":" << status << ",\"helper_output\":" << jstr(forecaster.out)
+                << ",\"log_read_to_end\":" << (read ? "true" : "false")
                 << ",\"fail_line_in_log_when_done\":" << (r.failed ? "true" : "false")
                 << ",\"on_fault_card\":" << (r.forecast_before_fail ? "true" : "false") << "}\n";
             refresh_fault();
@@ -987,6 +1006,10 @@ void start_swap(Client &c, const std::string &head)
         answer(c, "400 Bad Request", "{\"v\":1,\"error\":\"POST /swap-fixed takes no body\"}");
         return;
     }
+    if (c.peer != opt.swap_peer) {
+        answer(c, "403 Forbidden", "{\"v\":1,\"error\":\"only the host's forward may press F\"}");
+        return;
+    }
     if (header_value(head, "origin", origin) && !allowed_origin(origin)) {
         answer(c, "403 Forbidden", "{\"v\":1,\"error\":\"this page may not press F\"}");
         return;
@@ -1099,6 +1122,10 @@ Options parse(int argc, char **argv)
             o.twin_exe = v;
             continue;
         }
+        if (a == "--swap-peer") {
+            o.swap_peer = v;
+            continue;
+        }
         if (a == "--warpctl" || a == "--forecast-helper" || a == "--python") {
             if (a != "--python" && v[0] != '/') usage();
             (a == "--warpctl" ? o.warpctl : a == "--python" ? o.python : o.forecast_helper) = v;
@@ -1209,8 +1236,14 @@ int main(int argc, char **argv)
             int fd, accepted = 0;
             // At most kAcceptsPerPass new connections per pass, so a busy
             // listener cannot starve the clients already connected.
-            while (accepted < kAcceptsPerPass && (fd = accept(ls, nullptr, nullptr)) >= 0) {
+            struct sockaddr_in from;
+            socklen_t from_len = sizeof from;
+            while (accepted < kAcceptsPerPass &&
+                   (fd = accept(ls, reinterpret_cast<sockaddr *>(&from), &from_len)) >= 0) {
                 accepted++;
+                char peer[INET_ADDRSTRLEN] = "";
+                if (from.sin_family == AF_INET) inet_ntop(AF_INET, &from.sin_addr, peer, sizeof peer);
+                from_len = sizeof from;
                 // Past --max-clients a connection is answered 503 once its request is
                 // in, or dropped at the deadline; past twice that it is closed at once.
                 std::size_t active = static_cast<std::size_t>(
@@ -1221,7 +1254,7 @@ int main(int argc, char **argv)
                 }
                 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
                 fcntl(fd, F_SETFD, FD_CLOEXEC);
-                clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false}));
+                clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false, false, peer}));
                 clients.back()->rejected = active >= opt.max_clients;
             }
         }
