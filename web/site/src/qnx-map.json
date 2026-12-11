@@ -1,0 +1,10 @@
+[
+  { "name": "Message passing", "sentence": "A timed wait becomes a message to the clock server, which replies in deadline order.", "status": "PLANNED" },
+  { "name": "Resource manager /dev/warp", "sentence": "Reading /dev/warp shows the current virtual instant.", "status": "PLANNED" },
+  { "name": "Clock page", "sentence": "The program reads the virtual date from a read-only clock page.", "status": "PLANNED" },
+  { "name": "Thread states", "sentence": "Time jumps only when the kernel reports that every thread of the program is waiting.", "status": "PLANNED" },
+  { "name": "Timer events", "sentence": "The program's timers fire on the virtual clock.", "status": "PLANNED" },
+  { "name": "Library interposition", "sentence": "LD_PRELOAD puts the virtual clock under the program, so it is not rebuilt.", "status": "PLANNED" },
+  { "name": "Channel disconnect", "sentence": "If the clock server stops, the run is marked VOID and never falls back to real time.", "status": "PLANNED" },
+  { "name": "Priorities and runmask", "sentence": "The watchdog and the real-time copy keep real time while the aged copy runs ahead.", "status": "PLANNED" }
+]

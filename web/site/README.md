@@ -1,0 +1,94 @@
+# Long Night website
+
+Run the site from this directory with Node 22.13 or a newer LTS and Python 3.
+
+```sh
+npm ci
+npm run dev
+npm run lint
+npm run test
+npm run build
+npm run preview
+```
+
+Vite builds separate HTML entries for Home, Evidence and Judge guide. The
+preview resolves `/`, `/evidence` and `/judge` directly. For Vercel, set the
+project root to `web/site`. The Vercel config serves `dist` with clean URLs.
+The verifier needs a secure browser context such as HTTPS or localhost for
+WebCrypto.
+
+## Evidence files
+
+`public/evidence/manifest.json` lists the public logs, their source and
+whether Home can replay them. To switch to guest evidence, add the guest
+JSONL files and update the manifest. Use `qnx-guest` for guest logs whose
+`guest_uname` starts with `QNX`. Use `reference-model` for model logs.
+Set `replay` to true for the planted runs you want on Home, with one entry
+per defect. Keep repeats and fixed cases on Evidence by setting it to false.
+
+From the repository root, rebuild the original reference fixtures with
+`python3 -m web.site.scripts.model_evidence`. This writes the model manifest,
+the two model logs and the rule values used by the Python verifier.
+Regenerating the fixtures restores the model manifest. For a scratch run,
+pass `--output` with a separate directory.
+
+Verify either log on its own with the command on its card. A browser PASS
+covers a single log. The Python verifier also supports a counted set from
+the QNX guest. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
+
+## Replay controls
+
+On a large viewport, scroll through the clock or press Play. Play and the
+other controls move the page with the playhead, so scroll and clock agree.
+On a phone, use Play, the slider or the milestone buttons. The machine
+screen stays in view while you use them. Use the arrow keys on the slider
+to step one virtual week. Home and End go to the start and end. With
+reduced motion, Play shows the final reading and the same controls step
+through the run without animation.
+
+Picking a defect re-aims the clock, the stack and the receipt at that run.
+The stack replays the picked run when it comes into view. The stack falls
+on the failure day from the log. The run ID seeds how the blocks land.
+
+## Night shutter
+
+The shutter shows once per browser session on Home. Its progress counts
+real work: fonts, log downloads and hash checks. It never blocks: Skip,
+Escape and two timers open it. A link with a hash, such as `/#run`, skips
+it. Add `?shutter=on` to see it again or `?shutter=off` to skip it. With
+reduced motion it fades.
+
+## Content files
+
+- `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
+  empty, the pages say the codelab is not published yet. Set it to publish
+  the link on Home, Judge guide and the footers.
+- `src/qnx-map.json`: the QNX 8.0 pieces listed on Home, one sentence each,
+  with a status of `PLANNED` or `WIRED`. Keep it in step with
+  [the QNX map](../../docs/QNX-MAP.md). Change a status to `WIRED` only when
+  that row is WIRED there.
+- `vite.config.ts` fills both into the HTML at build time.
+
+## Design notes
+
+- Layout: `src/styles/base.css` (tokens, type, shared parts),
+  `src/styles/home.css` and `src/styles/pages.css` (Evidence, Judge guide).
+- Home scripts: `src/home.ts` starts the page. `src/home/player.ts` holds
+  the selected run and the playhead. Each scene in `src/home/` draws from it.
+  `src/replay-model.ts` holds the pure rules and has tests.
+- State is never colour alone: PASS, FAIL, Planned, Wired, Reached and the
+  failure state each carry an icon and a word.
+- Text and ground pairs, contrast ratio: paper on night 13.38, lamp on ink
+  11.96, ink on dusk 9.37, paper on twilight 7.79, ok on ink 8.68, alarm on
+  ink 6.25, paper on alarm-deep 4.81, ink on dawn 14.36.
+
+## Art and licences
+
+The window, the machine, the defect icons and the mark were drawn for this
+site in SVG and CSS. Two files are labelled placeholders for final images
+and are not linked from any page: `public/art/PLACEHOLDER-social-card.svg`
+and `public/art/PLACEHOLDER-hero-ward-at-night.svg`.
+
+The build ships license notices for Lenis, GSAP and the self-hosted OFL
+fonts (Bricolage Grotesque, Inter, IBM Plex Mono) under `dist/licenses`.
+GSAP uses its [Standard No Charge license](https://gsap.com/standard-license/).

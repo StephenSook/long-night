@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e1a">
+  <meta name="description" content="See the day a QNX test program would break after months without a restart. Long Night is a development prototype, not for real-world use.">
+  <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
+  <title>Long Night | See the day it would break</title>
+  <script>
+    // The night shutter shows once per browser session. Deep links and ?shutter=off skip it.
+    (function () {
+      var root = document.documentElement
+      var flag = new URLSearchParams(location.search).get('shutter')
+      var seen = false
+      try { seen = sessionStorage.getItem('ln-shutter') === '1' } catch (error) { seen = false }
+      if (flag === 'on' || (flag !== 'off' && !seen && !location.hash)) {
+        root.classList.add('booting')
+        // Second failsafe. Nobody is locked out if the module never runs.
+        window.setTimeout(function () {
+          root.classList.remove('booting')
+          root.classList.add('entered')
+        }, 12000)
+      } else {
+        root.classList.add('entered')
+      }
+    })()
+  </script>
+</head>
+<body class="ground-dusk">
+  <section class="shutter" id="shutter" aria-label="Loading Long Night" hidden>
+    <div class="shutter-panel">
+      <img class="shutter-mark" src="/art/mark.svg" alt="" width="76" height="76">
+      <p class="shutter-title">Long Night</p>
+      <p class="shutter-sub mono">Virtual uptime replay</p>
+      <ol class="boot-steps mono" aria-hidden="true">
+        <li id="boot-fonts" data-state="wait"><i></i>Fonts</li>
+        <li id="boot-logs" data-state="wait"><i></i>Logs</li>
+        <li id="boot-hashes" data-state="wait"><i></i>Hashes</li>
+      </ol>
+      <div class="boot-track" aria-hidden="true"><div id="boot-fill"></div></div>
+      <p id="boot-status" class="mono" role="status">Opening. 0% loaded.</p>
+      <button id="skip-loader" class="button button-small" type="button">Skip</button>
+    </div>
+    <div class="shutter-rail" aria-hidden="true"><span></span></div>
+  </section>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="/" aria-current="page">Home</a>
+        <a href="/evidence">Evidence</a>
+        <a href="/judge">Judge guide</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="hero ground-dusk" aria-labelledby="headline">
+      <div class="frame hero-grid">
+        <div class="hero-copy">
+          <p class="pill pill-ink">Virtual uptime replay</p>
+          <h1 id="headline">A ventilator engineer sees today <mark>the day their machine would break</mark> after months without a restart, long before any patient is on it.</h1>
+          <p class="lede">Long Night runs a QNX 8.0 program through months of virtual time. The real long soak still runs for sign-off.</p>
+          <div class="actions">
+            <a class="button button-ink" href="#run">Watch a run <span aria-hidden="true">&#x2193;</span></a>
+            <a class="button" href="/evidence">Check the evidence</a>
+          </div>
+          <p class="proto mono"><span aria-hidden="true">&#x25B2;</span> Prototype. Not for real-world use.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <svg class="window" viewBox="0 0 480 500" width="480" height="500" focusable="false">
+            <rect x="34" y="36" width="424" height="430" rx="14" fill="#0b0e1a"/>
+            <rect x="20" y="22" width="424" height="430" rx="14" fill="#14204a" stroke="#0b0e1a" stroke-width="8"/>
+            <g fill="#f5ecd7">
+              <circle cx="70" cy="150" r="3"/><circle cx="118" cy="214" r="2"/><circle cx="182" cy="160" r="2.5"/>
+              <circle cx="96" cy="286" r="2"/><circle cx="392" cy="300" r="2.5"/><circle cx="408" cy="176" r="2"/>
+              <circle cx="262" cy="318" r="2"/><circle cx="166" cy="262" r="3"/>
+              <path d="M388 232v14m-7-7h14M58 232v10m-5-5h10" stroke="#f5ecd7" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+            <g class="window-moon">
+              <circle cx="296" cy="214" r="64" fill="#ffc247"/>
+              <path d="M296 150a64 64 0 0 1 0 128 78 78 0 0 0 0-128z" fill="#f2a541"/>
+              <circle cx="270" cy="196" r="10" fill="#f2a541"/><circle cx="286" cy="240" r="6" fill="#f2a541"/>
+              <circle cx="296" cy="214" r="64" fill="none" stroke="#0b0e1a" stroke-width="7"/>
+            </g>
+            <path d="M24 448v-64h38v-34h46v22h34v-58h40v40h30v-24h52v52h38v-36h46v40h54v-30h38v92z" fill="#0b0e1a"/>
+            <g fill="#ffc247">
+              <rect x="74" y="368" width="9" height="11"/><rect x="92" y="368" width="9" height="11"/><rect x="154" y="332" width="9" height="11"/>
+              <rect x="154" y="354" width="9" height="11"/><rect x="256" y="352" width="9" height="11"/><rect x="336" y="386" width="9" height="11"/>
+              <rect x="356" y="386" width="9" height="11"/><rect x="412" y="376" width="9" height="11"/>
+            </g>
+            <path d="M232 26v422M24 250h416" stroke="#0b0e1a" stroke-width="8"/>
+            <g fill="#dfe7f5" stroke="#0b0e1a" stroke-width="5">
+              <rect x="10" y="8" width="444" height="26" rx="7"/><rect x="10" y="36" width="444" height="26" rx="7"/>
+              <rect x="10" y="64" width="444" height="26" rx="7"/><rect x="10" y="92" width="444" height="26" rx="7"/>
+            </g>
+            <path d="M420 118v96" stroke="#0b0e1a" stroke-width="4"/>
+            <circle cx="420" cy="222" r="9" fill="#ff5a4e" stroke="#0b0e1a" stroke-width="4"/>
+            <rect x="4" y="448" width="456" height="26" rx="7" fill="#f5ecd7" stroke="#0b0e1a" stroke-width="6"/>
+          </svg>
+          <div class="machine machine-cart">
+            <div class="machine-body">
+              <div class="machine-screen">
+                <svg class="breath" viewBox="0 0 240 96" preserveAspectRatio="none" focusable="false">
+                  <path d="M0 76h18c14 0 18-6 26-22 14-30 28-40 52-38l14 2c12 2 14 44 26 58h10c14 0 18-6 26-22 14-30 28-40 52-38l14 2" fill="none" stroke="#ffc247" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+                </svg>
+              </div>
+              <div class="machine-panel"><span class="knob"></span><span class="port"></span><span class="port"></span><span class="vents"></span></div>
+            </div>
+            <div class="machine-neck"></div>
+            <div class="machine-base"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="edge" style="--from:var(--dusk);--to:var(--night)" aria-hidden="true"></div>
+
+    <section class="clock ground-night" id="run" aria-labelledby="run-heading">
+      <div class="clock-pin" id="clock-pin">
+        <div class="frame clock-layout">
+          <div class="clock-head">
+            <h2 id="run-heading" tabindex="-1">The uptime clock</h2>
+            <p class="lede"><span class="if-pinned">Scroll or press Play.</span><span class="if-loose">Press Play.</span> Months pass on the machine's clock.</p>
+            <p class="pill source" id="clock-source">Loading evidence</p>
+          </div>
+          <p id="run-error" class="run-error" role="status">Loading the replay.</p>
+          <noscript><p class="run-error">Turn on JavaScript to replay the logs, or use the commands on the evidence page.</p></noscript>
+          <div class="clock-stage" id="clock" hidden>
+            <div class="machine machine-console" id="machine">
+              <div class="machine-body">
+                <div class="machine-screen" id="screen">
+                  <div class="screen-top mono">
+                    <span>Virtual day</span>
+                    <span id="weeks"></span>
+                  </div>
+                  <div id="day" class="day mono" aria-hidden="true"></div>
+                  <p id="state" class="state"><span id="state-icon" class="state-icon" aria-hidden="true"></span><span id="state-word"></span></p>
+                  <p id="reading" class="reading mono"></p>
+                  <div class="gauge" id="gauge" aria-hidden="true"><i id="gauge-fill"></i></div>
+                </div>
+                <div class="machine-panel">
+                  <span class="knob"></span><span class="port"></span><span class="port"></span>
+                  <span class="plate mono" id="clock-case"></span>
+                </div>
+              </div>
+            </div>
+            <div class="milestones">
+              <h3 class="sr-only">Milestones</h3>
+              <ol id="milestones"></ol>
+            </div>
+            <div class="scrub">
+              <label for="playhead" class="sr-only">Virtual day playhead</label>
+              <input id="playhead" type="range" min="0" max="1000000" value="0">
+              <div id="week-ticks" class="week-ticks" aria-hidden="true"></div>
+              <div class="range-labels mono" aria-hidden="true"><span id="start-day"></span><span class="range-note">one tick per virtual week</span><span id="end-day"></span></div>
+            </div>
+            <div class="clock-actions">
+              <button id="play" type="button" class="button button-lamp">Play</button>
+              <button id="prev" type="button" class="button" aria-label="Back one virtual week"><span aria-hidden="true">&#x2190;</span> Week</button>
+              <button id="next" type="button" class="button" aria-label="Forward one virtual week">Week <span aria-hidden="true">&#x2192;</span></button>
+              <button id="jump" type="button" class="button">Jump to end</button>
+            </div>
+            <p id="clock-status" class="sr-only" role="status"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="edge" style="--from:var(--night);--to:var(--twilight)" aria-hidden="true"></div>
+
+    <section class="defects ground-twilight" id="defects" aria-labelledby="defect-heading">
+      <div class="frame">
+        <div class="section-head">
+          <h2 id="defect-heading">Pick the defect</h2>
+          <p class="lede">Each planted defect breaks on its own day.</p>
+        </div>
+        <div class="defect-grid" id="defect-grid"></div>
+        <p class="after-pick" id="after-pick"><a class="button button-lamp" href="#stack">Watch it stack <span aria-hidden="true">&#x2193;</span></a></p>
+        <p id="defect-status" class="sr-only" role="status"></p>
+      </div>
+    </section>
+    <div class="edge" style="--from:var(--twilight);--to:var(--ink)" aria-hidden="true"></div>
+
+    <section class="stack-section ground-ink" id="stack" aria-labelledby="stack-heading">
+      <div class="frame stack-layout">
+        <div class="stack-copy">
+          <h2 id="stack-heading" tabindex="-1">Days stack up</h2>
+          <p class="lede">One block lands for each full virtual week. The stack falls on the failure day.</p>
+          <p class="pill source" id="stack-source">Loading evidence</p>
+          <p id="stack-state" class="stack-state mono"></p>
+          <button id="restack" type="button" class="button button-lamp">Stack again</button>
+          <p id="stack-status" class="sr-only" role="status"></p>
+        </div>
+        <div class="stack-stage" id="stack-stage" aria-hidden="true">
+          <p id="stack-sign" class="stack-sign mono"></p>
+          <div id="stack-blocks" class="stack"></div>
+        </div>
+      </div>
+    </section>
+    <div class="edge" style="--from:var(--ink);--to:var(--dawn)" aria-hidden="true"></div>
+
+    <section class="receipt-section ground-dawn" id="receipt" aria-labelledby="receipt-heading">
+      <div class="frame receipt-layout">
+        <div class="receipt-copy">
+          <h2 id="receipt-heading">The run receipt</h2>
+          <p class="lede">Match this replay to its evidence.</p>
+          <p class="receipt-match mono">Same run ID. Same hash. Same day.</p>
+        </div>
+        <div class="printer">
+          <div class="printer-slot" aria-hidden="true"></div>
+          <div class="slip-window"><div id="receipt-card" class="slip"><p>Loading run details.</p></div></div>
+        </div>
+      </div>
+    </section>
+    <div class="edge" style="--from:var(--dawn);--to:var(--paper)" aria-hidden="true"></div>
+
+    <section class="how ground-paper" id="how" aria-labelledby="how-heading">
+      <div class="frame">
+        <h2 id="how-heading">How it works</h2>
+        <ol class="how-steps">
+          <li><span class="how-num" aria-hidden="true">1</span><h3>Your program asks for the time.</h3><p>Each clock read and each timed wait goes to Long Night.</p></li>
+          <li><span class="how-num" aria-hidden="true">2</span><h3>Long Night answers with a virtual clock.</h3><p>Time moves ahead only when every thread is waiting.</p></li>
+          <li><span class="how-num" aria-hidden="true">3</span><h3>Months pass. The defect shows up.</h3><p>The real long soak still runs for sign-off.</p></li>
+        </ol>
+        <div class="qnx">
+          <div class="qnx-head">
+            <h3 id="qnx-heading">The QNX 8.0 pieces</h3>
+            <p>Wired means a committed log shows it ran. Planned means it is not built yet.</p>
+          </div>
+          <ul class="qnx-list" aria-labelledby="qnx-heading"><!--qnx-map--></ul>
+          <p class="qnx-more"><a href="__REPO_URL__/blob/main/docs/QNX-MAP.md">Open the full QNX map</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="codelab-band ground-lamp" id="codelab" aria-labelledby="codelab-heading">
+      <div class="frame codelab-row">
+        <div>
+          <h2 id="codelab-heading">Codelab</h2>
+          <p class="lede">Build a virtual clock on QNX 8.0, one step at a time.</p>
+        </div>
+        <!--codelab-link-->
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer ground-ink">
+    <div class="frame footer-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <p class="footer-note"><strong>Prototype. Not for real-world use.</strong> Long Night is a development and test tool.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/evidence">Evidence</a>
+        <a href="/judge">Judge guide</a>
+        <a href="__REPO_URL__">Source code</a>
+        <!--codelab-footer-->
+      </nav>
+    </div>
+  </footer>
+  <script type="module" src="/src/home.ts"></script>
+  <script>
+    document.getElementById('shutter').hidden = false
+    document.getElementById('skip-loader').addEventListener('click', function () {
+      document.documentElement.classList.remove('booting')
+      document.documentElement.classList.add('entered')
+      document.getElementById('main').focus({ preventScroll: true })
+    })
+  </script>
+</body>
+</html>

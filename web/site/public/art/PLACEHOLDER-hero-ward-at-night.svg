@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Placeholder for a painted hero illustration">
+  <rect width="1200" height="900" fill="#f2a541"/>
+  <rect x="24" y="24" width="1152" height="852" rx="18" fill="none" stroke="#0b0e1a" stroke-width="6" stroke-dasharray="18 14"/>
+  <text x="600" y="380" text-anchor="middle" font-family="monospace" font-size="50" font-weight="700" fill="#0b0e1a">PLACEHOLDER: hero illustration, 4:3</text>
+  <text x="600" y="460" text-anchor="middle" font-family="monospace" font-size="30" fill="#0b0e1a">Final image should show: a test bench at night, a window with the</text>
+  <text x="600" y="506" text-anchor="middle" font-family="monospace" font-size="30" fill="#0b0e1a">moon, and an unbranded ventilator test unit with a lit screen.</text>
+  <text x="600" y="552" text-anchor="middle" font-family="monospace" font-size="30" fill="#0b0e1a">No patient, no brand, no real device model.</text>
+  <text x="600" y="660" text-anchor="middle" font-family="monospace" font-size="24" fill="#0b0e1a">The page uses the inline SVG window and CSS machine until this exists.</text>
+</svg>

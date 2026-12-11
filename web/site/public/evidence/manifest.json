@@ -1,0 +1,12 @@
+[
+  {
+    "file": "model-ward-quiet.jsonl",
+    "source": "reference-model",
+    "replay": true
+  },
+  {
+    "file": "model-wrap.jsonl",
+    "source": "reference-model",
+    "replay": true
+  }
+]

@@ -1,0 +1,6 @@
+{"case":"wrap","code_sha":"7a4ccf28143fd9c8c596c8979323210a759c412b","format":"longnight-evidence/1","guest_uname":"reference-model","prereg_sha":"39a1f5552214e17fac4f99fdfd809fa2b69c5b0b","qemu_cmd":["python3","host/refmodel.py","wrap","--events"],"run_id":"model-wrap-7a4ccf2","scenario":"wrap","seed":0,"started_utc":"2026-12-10T23:43:41Z","type":"header"}
+{"detail":{"tick":0},"kind":"read","member":0,"seq":0,"tid":0,"type":"event","vns":0}
+{"detail":{"tick":2147483647},"kind":"read","member":0,"seq":1,"tid":0,"type":"event","vns":21474836470000000}
+{"detail":{"tick":-2147483648},"kind":"read","member":0,"seq":2,"tid":0,"type":"event","vns":21474836480000000}
+{"detail":{"reason":"wrap"},"kind":"fail","member":0,"seq":3,"tid":0,"type":"event","vns":21474836480000000}
+{"events":4,"failure_vns":21474836480000000,"normalized_sha256":"b0f49d5577b677bfbf56e48f8a836ceb64ce9501bc0a48b52483abef962c38b2","outcome":"FAIL_DETECTED","type":"result"}
