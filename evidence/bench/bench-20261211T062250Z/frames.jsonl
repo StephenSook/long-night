@@ -1,0 +1,9 @@
+{"data": {"boot_id": "guest-aa68afa7ab2f768c", "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\n", "v": 1}, "event": "hello"}
+{"data": {"exe_sha256": "c24e04ba8384", "pid": 20406302, "restarts": 0, "state": "ALIVE", "twin": "rt", "v": 1}, "event": "twin"}
+{"data": {"exe_sha256": "c24e04ba8384", "pid": 20516896, "restarts": 0, "state": "ALIVE", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"state": "UP", "v": 1}, "event": "watchdog"}
+{"data": {"defect": "table", "receipt_sha256": null, "twin": "aged", "v": 1, "virtual_day": 170.666667}, "event": "fault"}
+{"data": {"exe_sha256": "c24e04ba8384", "pid": 20516896, "restarts": 0, "state": "STOPPED", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"exe_sha256": "c24e04ba8384", "pid": 20660256, "restarts": 1, "state": "ALIVE", "twin": "aged", "v": 1}, "event": "twin"}
+{"data": {"state": "DOWN", "v": 1}, "event": "watchdog"}
+{"data": {"state": "UP", "v": 1}, "event": "watchdog"}

@@ -312,6 +312,139 @@
    },
    "rc": 0,
    "run_id": "bench-20261211T052409Z"
+  },
+  {
+   "aged_runs": [
+    {
+     "run_id": "bench-aged-1-20261211T062319Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-2-20261211T062337Z",
+     "status": "STOPPED BY BENCH"
+    }
+   ],
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "lnbridge": "8a1dd383696761d17790783f9a9c8c439641834c90a700df1c73cd73811801d2",
+    "lnwatch": "35bbe18b631562d78416f6d324aea9205137fb6c7cceb299e9aa9e15d205de4d",
+    "ventd": "c24e04ba838463d40334c188ae1504c8cb53351da5c904a9f6abd3a9c9335679",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "b80c07fd388e6d8ed7617828a94e00321f93cae0c31a81968b5e8797ef36a312"
+   },
+   "checks": [
+    {
+     "name": "the stream starts with exactly one hello",
+     "pass": true
+    },
+    {
+     "name": "every frame is v1 JSON of at most 16 KiB",
+     "pass": true
+    },
+    {
+     "name": "hello names the QNX guest",
+     "pass": true
+    },
+    {
+     "name": "the aged copy reported a table fault on virtual day 170.666667",
+     "pass": true
+    },
+    {
+     "name": "the fault came before the aged copy's STOPPED",
+     "pass": true
+    },
+    {
+     "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+     "pass": true
+    },
+    {
+     "name": "no aged breath between its stop and its return",
+     "pass": true
+    },
+    {
+     "name": "the real-time copy stayed ALIVE with restarts = 0",
+     "pass": true
+    },
+    {
+     "name": "both copies report the pushed ventd's exe_sha256",
+     "pass": true
+    },
+    {
+     "name": "both copies sent breath frames",
+     "pass": true
+    },
+    {
+     "name": "the watchdog was UP",
+     "pass": true
+    },
+    {
+     "name": "the date frames carry the guest's date",
+     "pass": true
+    },
+    {
+     "name": "the start records: aged started twice, real-time once",
+     "pass": true
+    },
+    {
+     "name": "two aged warpd runs with different run ids",
+     "pass": true
+    },
+    {
+     "name": "the first aged run logged the table fail",
+     "pass": true
+    },
+    {
+     "name": "the snapshot lists rt then aged and holds the fault",
+     "pass": true
+    },
+    {
+     "name": "no bench process was left running after SLM stopped",
+     "pass": true
+    },
+    {
+     "name": "the aged copy launched (no exit record before it joined)",
+     "pass": true
+    },
+    {
+     "name": "the stream was never silent for 5 s (heartbeats every 400 ms)",
+     "pass": true
+    },
+    {
+     "name": "with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+     "pass": true
+    },
+    {
+     "name": "lnwatch counted the beats it missed while stopped",
+     "pass": true
+    },
+    {
+     "name": "pidin shows every bench program at its planned priority and runmask",
+     "pass": true
+    },
+    {
+     "name": "the first aged run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "every aged ventd ended with the planted failure (exit 3) or was stopped by the bench",
+     "pass": true
+    },
+    {
+     "name": "teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",
+     "pass": true
+    }
+   ],
+   "code_sha": "aac143c91e0cf687ac207b6cc595ebdc3e4b884d",
+   "config_sha256": {
+    "longnight.xml": "6f3fb627a3f004989512dcffa14d24b2cf66db1797b3ec4d3592c3308de039ce",
+    "start-aged.sh": "1602b78e284bf5ae15be67a93fcfbb38968160950165f266eb7f1df0e0cde342",
+    "start-lnbridge.sh": "ddaf14c0fe532a506c7c7d2dd163f5916f956a24849bbd1af8528336b1a6828f",
+    "start-lnwatch.sh": "c19d09cfeffe9dd4eda4398bf979dea2075171f675d46e48ffcb1db1e413a809",
+    "start-rt.sh": "9b298d378fdc3110ce9b2e19e9ca523f9bec1916496c57b122f2c0c2425e686b",
+    "start-warpd.sh": "3ed45fc49021b4af090f5e37ac25604aa0f7dc948e426266c29429d485f0cfbf"
+   },
+   "rc": 0,
+   "run_id": "bench-20261211T062250Z"
   }
  ]
 }
