@@ -46,6 +46,10 @@ const overclaims = [
   /\btheir machine would break\b/i,
   /\bonly when every thread is waiting\b/i,
   /\blisted clock reads and timed waits\b/i,
+  /\bthe same check\b/i,
+  /\bThe SHA-256 matches\b/,
+  /\bThe pre-registered rule holds\b/,
+  /\bsame hash\b[^.]*\bin your terminal\b/i,
 ]
 
 it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
@@ -97,4 +101,11 @@ it('says which waits count, when a run is VOID, and that a short wait can slip b
   const home = read('index.html')
   expect(home).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
   expect(home).toContain('In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.')
+})
+
+it('says what the browser check covers and points to the Python verifier', () => {
+  const line = 'The browser recomputes the normalized event hash and checks the displayed day rule. Use the Python verifier for the full check.'
+  expect(read('evidence.html')).toContain(line)
+  expect(read('judge.html')).toContain(line)
+  expect(read('src/evidence-page.ts')).toContain("'Normalized event SHA-256'")
 })

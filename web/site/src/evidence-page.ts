@@ -59,7 +59,7 @@ async function showEvidence() {
         const observed = run.outcome === 'VOID' ? 'Run marked VOID' : end
         for (const [label, value] of [
           ['Run ID', run.id], ['Observed result', observed],
-          ['Pre-registered rule', preregRule(run.case)], ['Recomputed SHA-256', run.digest],
+          ['Day rule (pre-registered)', preregRule(run.case)], ['Normalized event SHA-256', run.digest],
         ]) {
           const row = node('div', '')
           row.append(node('dt', label), node('dd', value, 'mono'))
