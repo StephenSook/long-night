@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Placeholder for the social sharing image">
-  <rect width="1200" height="630" fill="#14204a"/>
-  <rect x="24" y="24" width="1152" height="582" rx="18" fill="none" stroke="#f5ecd7" stroke-width="6" stroke-dasharray="18 14"/>
-  <text x="600" y="250" text-anchor="middle" font-family="monospace" font-size="54" font-weight="700" fill="#ffc247">PLACEHOLDER: social card, 1200 x 630</text>
-  <text x="600" y="330" text-anchor="middle" font-family="monospace" font-size="30" fill="#f5ecd7">Final image should show: the bedside machine with its screen</text>
-  <text x="600" y="376" text-anchor="middle" font-family="monospace" font-size="30" fill="#f5ecd7">on a failure day from a QNX guest log, the Long Night name,</text>
-  <text x="600" y="422" text-anchor="middle" font-family="monospace" font-size="30" fill="#f5ecd7">and the line "Prototype. Not for real-world use."</text>
-  <text x="600" y="520" text-anchor="middle" font-family="monospace" font-size="24" fill="#9aa3b8">Not linked from any page yet. Add og:image when the final file exists.</text>
-</svg>
