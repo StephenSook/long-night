@@ -168,12 +168,14 @@ Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging di
 
 <!-- dry-run: install -->
 ```sh
-umask 077
+umask u=rwx,go=
 mkdir /tmp/qnx-slm-lab &&
     cd /tmp/qnx-slm-lab &&
     cp "$staging"/heartbeatd "$staging"/reporterd "$staging"/slm.xml "$staging"/test-restart.sh . &&
     chmod u+x heartbeatd reporterd
 ```
+
+The `umask` keeps the new lab files private by removing permissions for the group and other users.
 
 If any command fails, stop and fix it. Keep the same root shell for the rest of the lab.
 
