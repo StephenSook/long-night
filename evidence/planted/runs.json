@@ -1496,6 +1496,142 @@
    "rc": 0,
    "run_id": "batch-swap-20261211T030411Z",
    "test": "batchswap"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_signal_worker": "d52c500ccdb494450da854156ec416a0d05656d7826d61f7e072da588e9df9a7",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "the worker woke the first thread",
+     "pass": true
+    },
+    {
+     "name": "the defect: no void, the run went on past the exited worker",
+     "pass": true
+    }
+   ],
+   "code_sha": "afd4d714236a06a65a235659f10bf45ff253df28",
+   "label": "old warpd, no thread limit",
+   "log": "evidence/planted/planted-signal-worker-20261211T030807Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-signal-worker-20261211T030807Z",
+   "test": "signalworker"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_signal_worker": "d52c500ccdb494450da854156ec416a0d05656d7826d61f7e072da588e9df9a7",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "the worker woke the first thread",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for the second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "afd4d714236a06a65a235659f10bf45ff253df28",
+   "label": "current warpd, no thread limit",
+   "log": "evidence/planted/planted-signal-worker-20261211T030825Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-signal-worker-20261211T030825Z",
+   "test": "signalworker"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_signal_worker": "d52c500ccdb494450da854156ec416a0d05656d7826d61f7e072da588e9df9a7",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "pthread_create failed with EAGAIN",
+     "pass": true
+    },
+    {
+     "name": "the member exited 7 with no second thread",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    }
+   ],
+   "code_sha": "afd4d714236a06a65a235659f10bf45ff253df28",
+   "label": "current warpd, warp-run --one-thread",
+   "log": "evidence/planted/planted-signal-worker-20261211T030843Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-signal-worker-20261211T030843Z",
+   "test": "signalworker"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_thread": "42d41a8087b30067c7f95cdef639cff8fb09e61bdb7a2bd3b6ded3a9fc0f1cee",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "afd4d714236a06a65a235659f10bf45ff253df28",
+   "label": "",
+   "log": "evidence/planted/planted-second-thread-20261211T030901Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-second-thread-20261211T030901Z",
+   "test": "thread"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_short_thread": "a111ad7bdb6430ac9df8be911d6c83f84e952778656ece2025aa283131c941be",
+    "warp-run": "3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a",
+    "warpd": "24b1e23886a53864cb7f9d38248f4b7ab6721b685a09b1da98359429863fb867"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run for a request from a second thread",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "afd4d714236a06a65a235659f10bf45ff253df28",
+   "label": "",
+   "log": "evidence/planted/planted-short-thread-20261211T030919Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-short-thread-20261211T030919Z",
+   "test": "shortthread"
   }
  ]
 }
