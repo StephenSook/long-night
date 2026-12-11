@@ -1,0 +1,13 @@
+wrapper: usleep
+run: green (expects PASS)
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+library: libwarp/libwarp.so sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f
+warpd sha256 c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f
+wraptest sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c
+guest command: /tmp/ln/cover1.sh /tmp/ln/libwarp.so usleep
+guest exit: 0
+--- guest output ---
+PASS usleep
+wraptest exit 0
+--- end ---
+verdict: as expected

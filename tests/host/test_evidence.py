@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 from host.refmodel import DAY_NS, HOUR_NS
-from tools.verify_evidence import passes_window, read_run, verify_coverage, verify_prereg
+from tools.verify_evidence import (counted_argv_problem, counted_ventd_argv, passes_window, read_run, verify_coverage,
+                                   verify_prereg)
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE_NS = 4096 * HOUR_NS
@@ -26,9 +27,9 @@ class EvidenceTest(unittest.TestCase):
         self.root = Path(directory.name)
 
     def write_log(self, run_id, records, case="table", outcome="FAIL_DETECTED",
-                  when=TABLE_NS, **footer_edits):
+                  when=TABLE_NS, scenario_name="ward-quiet", seed=0, **footer_edits):
         header = dict(type="header", format="longnight-evidence/1", run_id=run_id,
-                      case=case, scenario="ward-quiet", seed=0, code_sha="0" * 40,
+                      case=case, scenario=scenario_name, seed=seed, code_sha="0" * 40,
                       guest_uname="fixture", qemu_cmd=["qemu-system-x86_64", "-nographic"],
                       prereg_sha="a" * 40, started_utc="2026-12-10T18:00:00Z")
         body = "\n".join(json.dumps(e, sort_keys=True, separators=(",", ":")) for e in records)
@@ -47,12 +48,395 @@ class EvidenceTest(unittest.TestCase):
     def test_good_repeated_set_ignores_header_run_id_and_spacing(self):
         records = [event(0, 0, note="\u00f1"), event(2, TABLE_NS, "fail", reason="table")]
         logs = [self.write_log(f"run-{i}", records) for i in range(5)]
-        result = self.cli("--counted", *logs)
+        result = self.cli("--counted", "--no-receipts", *logs)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("table 5/5 in window; hashes identical: PASS", result.stdout)
+        self.assertIn("receipts: NOT CHECKED", result.stdout)
         self.assertEqual(self.cli(logs[0]).returncode, 0)
-        self.assertEqual(self.cli("--counted", logs[0]).returncode, 1)
+        self.assertEqual(self.cli("--counted", "--no-receipts", logs[0]).returncode, 1)
+        self.assertEqual(self.cli("--counted", *logs).returncode, 2)
         self.assertEqual(self.cli(*logs[:4]).returncode, 1)
+
+    def test_counted_runs_accept_events_from_member_zero_only(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        self.assertEqual(self.cli("--counted", "--no-receipts", *logs).returncode, 0)
+        intruder = dict(fail, member=1)
+        logs[2] = self.write_log("run-2", [event(0, 0), intruder])
+        result = self.cli("--counted", "--no-receipts", *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("events from member slots [1]", result.stdout)
+
+    def test_counted_runs_reject_member_events_from_a_second_thread(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        logs[3] = self.write_log("run-3", [event(0, 0, step=1), event(1, 0, step=2) | {"tid": 1}, fail])
+        self.assertEqual(self.cli(logs[3]).returncode, 0)  # a plain check allows threads
+        result = self.cli("--counted", "--no-receipts", *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("member events from thread indexes [1]", result.stdout)
+
+    def receipts_for(self, logs, drop=(), receipt_format="longnight-receipt/3", **edits):
+        runs = []
+        for log in logs:
+            run, data = read_run(log), log.read_bytes()
+            header = json.loads(data.split(b"\n", 1)[0])
+            record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
+                          code_sha=header["code_sha"], guest_uname=header["guest_uname"],
+                          log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
+                          normalized_sha256=run.digest, warpd_exit=0,
+                          ventd_exit=0 if header["case"] in ("none", "fixed") else 3,
+                          runner_verdict="COUNTED", period_ms=60000,
+                          qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
+                                                         .encode()).hexdigest(),
+                          binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")},
+                          ventd_argv=counted_ventd_argv(run.case), guest_rc=0,
+                          warpd_argv=["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"],
+                          warp_run_argv=["--lib", f"/tmp/ln/batch-{'0' * 12}-{'a' * 12}/libwarp.so", "--member", "0",
+                                         "--events", "--one-thread"],
+                          warpd_selftest="passed")
+            record.update(edits)
+            for key in drop:
+                record.pop(key)
+            runs.append(record)
+        path = self.root / "runs.json"
+        path.write_text(json.dumps({"format": receipt_format, "runs": runs}))
+        return path
+
+    def test_counted_logs_need_matching_runner_receipts(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        runs = self.receipts_for(logs)
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A header edit leaves the event digest valid; only the receipt sees it.
+        text = logs[1].read_text()
+        logs[1].write_text(text.replace('"run_id": "run-1"', '"run_id": "run-9"'))
+        self.assertEqual(read_run(logs[1]).run_id, "run-9")
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("log bytes differ from the runner receipt", result.stdout)
+        logs[1].write_text(text)
+        for edits, message in [({"code_sha": "1" * 40}, "receipt code_sha differs"),
+                               ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs"),
+                               ({"ventd_exit": 0}, "VOID by exit status: warpd 0 (want 0), ventd 0 (want 3)"),
+                               ({"ventd_exit": None}, "ventd None (want 3)"),
+                               ({"warpd_exit": 1}, "warpd 1 (want 0)"),
+                               ({"period_ms": 10}, "period_ms 10 is not the counted 60000"),
+                               ({"runner_verdict": "VOID", "runner_note": "timed out"},
+                                "runner verdict 'VOID': timed out")]:
+            with self.subTest(message=message):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stdout)
+        other = self.write_log("run-x", [event(0, 0), fail])
+        result = self.cli("--counted", "--runs", runs, *logs[:4], other)
+        self.assertIn("no runner receipt names this log", result.stdout)
+
+    def test_receipts_need_binary_hashes_and_one_build_and_guest_per_case(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        result = self.cli("--counted", "--runs", self.receipts_for(logs, drop=("binary_sha256",)), *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("receipt binary_sha256 must hash warp-run, warpd, libwarp.so, ventd", result.stdout)
+        runs = self.receipts_for(logs)
+        data = json.loads(runs.read_text())
+        data["runs"][3]["binary_sha256"]["warpd"] = "c" * 64
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("table: FAIL (the runs differ in binary_sha256)", result.stdout)
+        # A header and receipt that agree with each other but name another
+        # revision still split the case.
+        logs[2].write_text(logs[2].read_text().replace('"code_sha": "' + "0" * 40, '"code_sha": "' + "1" * 40))
+        runs = self.receipts_for(logs)
+        data = json.loads(runs.read_text())
+        data["runs"][2]["warp_run_argv"][1] = f"/tmp/ln/batch-{'1' * 12}-{'a' * 12}/libwarp.so"  # its own batch
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("table: FAIL (the runs differ in code_sha)", result.stdout)
+        logs[2].write_text(logs[2].read_text().replace('"qemu-system-x86_64"', '"qemu-system-x86_64", "-s"'))
+        result = self.cli("--counted", "--runs", self.receipts_for(logs, qemu_cmd_sha256="d" * 64), *logs)
+        self.assertIn("receipt qemu_cmd_sha256 differs from the log header", result.stdout)
+
+    def test_receipt_ventd_argv_must_be_the_run_definition(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        base = ["--defect", "table", "--period-ms", "60000"]
+        for argv in (base + ["--period-ms", "120000"], base + ["--defect", "none"],
+                     ["--defect", "wrap", "--period-ms", "60000"], base + ["--days", "300"], None):
+            with self.subTest(argv=argv):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, ventd_argv=argv), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("differs from scenarios/runs/counted.json", result.stdout)
+        good = self.cli("--counted", "--runs", self.receipts_for(logs, ventd_argv=base), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout)
+
+    def test_run_definition_cannot_override_the_period_or_defect(self):
+        self.assertEqual(counted_ventd_argv("table"), ["--defect", "table", "--period-ms", "60000"])
+        rundef = json.loads((ROOT / "scenarios/runs/counted.json").read_text())
+        for extra in (["--period-ms", "120000"], ["--defect", "none"]):
+            rundef["cases"]["table"]["ventd_args"] = extra
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "must not set"):
+                counted_ventd_argv("table", rundef)
+        rundef["cases"]["table"]["ventd_args"] = []
+        rundef["profile"]["period_ms"] = 120000
+        with self.assertRaisesRegex(ValueError, "is not 60000"):
+            counted_ventd_argv("table", rundef)
+
+    def test_runner_counts_only_a_clean_run_and_never_a_smoke_run(self):
+        from engine.run_counted import runner_verdict
+        batch = "/tmp/ln/batch-aaaa-01"
+        log = f"{batch}/table-1.jsonl"
+        status = f"run1-status {log} ventd=3 warpd=0\n"
+        launch = (f"run1-launch warp-run --lib {batch}/libwarp.so --member 0 --events --one-thread\n"
+                  f"run1-launch warpd --runmask 8 --admit-only 4242 --exit-when-empty\n"
+                  "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n")
+        ok = f"run1-hashes {batch} ok\n" + launch + status
+        one = dict(members={0}, member_tids={0})
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, **one)["runner_verdict"], "COUNTED")
+        for members, tids, why in [({0, 1}, {0}, "member slots [0, 1]"), ({1}, {0}, "member slots [1]"),
+                                   ({0}, {0, 1}, "member thread indexes [0, 1]")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, members=members, member_tids=tids)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
+        for args, why in [((status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines for " + batch),
+                          (("run1-hashes /tmp/ln ok\n" + status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines"),
+                          (("run1: libwarp.so hash x differs\n", 3, "VOID", 0), "0 binary re-hash lines"),
+                          ((ok, 0, "VOID", 0), "the log is VOID"),
+                          ((ok, 1, "FAIL_DETECTED", 0), "guest command exit 1"),
+                          ((ok, 0, "FAIL_DETECTED", 1), "the log does not verify"),
+                          ((ok + status.replace("warpd=0", "warpd=1"), 0, "FAIL_DETECTED", 0), "2 status lines"),
+                          (("ventd exit 3\nwarpd exit 0\n", 0, "FAIL_DETECTED", 0), "0 status lines"),
+                          ((f"run1-hashes {batch} ok\nrun1-status /tmp/ln/other.jsonl ventd=3 warpd=0\n", 0,
+                            "FAIL_DETECTED", 0),
+                           "0 status lines")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, *args, **one)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True, **one)["runner_verdict"],
+                         "SMOKE")
+
+    def test_runner_needs_the_launch_guards_and_the_reader_self_test(self):
+        from engine.run_counted import runner_verdict
+        batch = "/tmp/ln/batch-aaaa-01"
+        log = f"{batch}/table-1.jsonl"
+        tail = f"run1-status {log} ventd=3 warpd=0\n"
+        wr = f"run1-launch warp-run --lib {batch}/libwarp.so --member 0 --events --one-thread\n"
+        wd = "run1-launch warpd --runmask 8 --admit-only 4242 --exit-when-empty\n"
+        st = "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n"
+        head = f"run1-hashes {batch} ok\n"
+        one = dict(members={0}, member_tids={0})
+        good = runner_verdict("table", log, head + wr + wd + st + tail, 0, "FAIL_DETECTED", 0, **one)
+        self.assertEqual(good["runner_verdict"], "COUNTED", good["runner_note"])
+        self.assertEqual(good["warpd_argv"], ["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"])
+        self.assertEqual(good["warp_run_argv"][-1], "--one-thread")
+        self.assertEqual(good["warpd_selftest"], "passed")
+        for stdout, why in [(head + wr + wd + tail, "reader self-test"),
+                            (head + wr + wd.replace(" --admit-only 4242", "") + st + tail, "--admit-only"),
+                            (head + wr.replace(" --one-thread", "") + wd + st + tail, "--one-thread"),
+                            (head + wd + st + tail, "warp-run launch lines"),
+                            (head + wr + wd + wd + st + tail, "warpd launch lines")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, stdout, 0, "FAIL_DETECTED", 0, **one)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
+
+    def test_counted_receipts_need_the_launch_record(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout)
+        good_wd = ["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"]
+        good_wr = ["--lib", f"/tmp/ln/batch-{'0' * 12}-{'a' * 12}/libwarp.so", "--member", "0", "--events",
+                   "--one-thread"]
+        for edits, why in [(dict(warpd_argv=["--runmask", "8", "--exit-when-empty"]), "warpd"),
+                           (dict(warp_run_argv=["--member", "0", "--events"]), "warp-run"),
+                           (dict(warpd_selftest="missing"), "reader self-test"),
+                           # extra flags that would defeat the checks the receipt claims
+                           (dict(warpd_argv=good_wd + ["--no-quiescence-check", "--runmask", "1"]), "warpd"),
+                           (dict(warpd_argv=["--runmask", "8", "--runmask", "1", "--admit-only", "4242",
+                                             "--exit-when-empty"]), "warpd"),
+                           (dict(warp_run_argv=good_wr[:-1] + ["--", "--one-thread"]), "warp-run"),
+                           (dict(warp_run_argv=good_wr + ["--allow-threads"]), "warp-run"),
+                           # the library must be the one in the hashed batch of this commit
+                           (dict(warp_run_argv=["--lib", "/tmp/alternate/libwarp.so"] + good_wr[2:]), "batch"),
+                           (dict(warp_run_argv=["--lib", f"/tmp/ln/batch-{'1' * 12}-{'a' * 12}/libwarp.so"]
+                                 + good_wr[2:]), "batch"),
+                           (dict(warpd_argv=["--runmask", "8", "--admit-only", "2147483648", "--exit-when-empty"]),
+                            "warpd"),
+                           (dict(warpd_argv=["--runmask", "8", "--admit-only", "\u00b2", "--exit-when-empty"]),
+                            "warpd")]:
+            with self.subTest(why=why):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(why, result.stdout)
+        old = self.receipts_for(logs, receipt_format="longnight-receipt/2")
+        result = self.cli("--counted", "--runs", old, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no launch record", result.stdout)
+
+    def test_counted_binaries_need_a_clean_build_record_at_the_pinned_commit(self):
+        from engine.run_counted import BINARIES, build_record_problem
+        sha = "a" * 40
+        hashes = {name: name[0] * 64 for name in BINARIES}
+        record = {"source_sha": sha, "sources_dirty": False,
+                  "artifacts": {rel: hashes[name] for name, rel in BINARIES.items()}}
+        self.assertIsNone(build_record_problem(record, sha, hashes))
+        for broken, why in [(None, "no build-qnx/build-record.json"),
+                            (dict(record, source_sha="b" * 40), "were built from " + "b" * 40),
+                            (dict(record, sources_dirty=True), "uncommitted changes"),
+                            (dict(record, artifacts={}), "differs from the file the build recorded")]:
+            with self.subTest(why=why):
+                self.assertIn(why, build_record_problem(broken, sha, hashes))
+
+    def test_format_2_receipts_need_guest_rc_zero(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        for edits in ({"guest_rc": 1}, {"guest_rc": False}, {"runner_verdict": "SMOKE"}):
+            with self.subTest(edits=edits):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+
+    def test_format_1_is_refused_outside_the_pinned_counted_2_set(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        bad = self.receipts_for(logs, guest_rc=1, ventd_argv=["--defect", "table", "--period-ms", "120000"])
+        self.assertEqual(self.cli("--counted", "--runs", bad, *logs).returncode, 1)
+        bad.write_text(bad.read_text().replace("longnight-receipt/3", "longnight-receipt/1"))
+        result = self.cli("--counted", "--runs", bad, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("format 1 receipts are accepted only for the pinned", result.stdout)
+
+    def test_the_pinned_counted_2_set_still_verifies_as_format_1(self):
+        for case in ("table", "wrap", "none"):
+            logs = sorted((ROOT / "evidence/counted-2" / case).glob("*.jsonl"))
+            result = self.cli("--counted", "--runs", ROOT / "evidence/counted-2/runs.json", *logs)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("ventd_argv is not checked", result.stdout)
+
+    def test_a_counted_run_definition_may_not_add_a_non_counted_ventd_option(self):
+        # The breath page writes no events, so matching hashes could never show it
+        # was off: a counted run must refuse it, and every other non-counted option.
+        rundef = json.loads((ROOT / "scenarios/runs/counted.json").read_text())
+        for extra in (["--breath-shm", "/ln-review-test"], ["--seed", "5"], ["--days"], ["--days", "x"],
+                      ["--days", "3652", "--days", "10"], ["--period-ms", "10"], ["--days", "281474976714308"],
+                      ["--days", "36526"]):
+            with self.subTest(extra=extra):
+                bad = json.loads(json.dumps(rundef))
+                bad["cases"]["none"]["ventd_args"] = extra
+                with self.assertRaises(ValueError):
+                    counted_ventd_argv("none", bad)
+        self.assertEqual(counted_ventd_argv("none", rundef), ["--defect", "none", "--period-ms", "60000", "--days", "3652"])
+
+    def test_a_receipt_whose_ventd_argv_has_a_non_counted_option_is_refused(self):
+        argv = ["--defect", "table", "--period-ms", "60000", "--breath-shm", "/ln-breath-aged"]
+        self.assertIn("not a counted ventd option", counted_argv_problem(argv))
+        self.assertIsNone(counted_argv_problem(["--defect", "none", "--period-ms", "60000", "--days", "3652"]))
+
+    def test_a_ward_seeded_run_must_log_the_model_events_for_its_seed(self):
+        # A ward-seeded run fails on a day that depends on its seed, so the
+        # table window does not apply; instead its events must be exactly the
+        # host model's for the seed in its header.
+        from host.refmodel import events as model_events
+        records = list(model_events("ward-seeded", 20000))
+        when = records[-1]["vns"]
+        good = self.write_log("ward-ok", records, when=when, scenario_name="ward-seeded", seed=20000)
+        self.assertTrue(passes_window(read_run(good)))
+        wrong_seed = self.write_log("ward-seed", records, when=when, scenario_name="ward-seeded", seed=20001)
+        self.assertFalse(passes_window(read_run(wrong_seed)))
+        changed = [dict(r) for r in records]
+        changed[3] = dict(changed[3], detail={**changed[3]["detail"], "id": 999999})
+        edited = self.write_log("ward-edit", changed, when=when, scenario_name="ward-seeded", seed=20000)
+        self.assertFalse(passes_window(read_run(edited)))
+        # The quiet table case keeps its fixed window.
+        self.assertFalse(passes_window(read_run(self.write_log("quiet", records, when=when))))
+
+    def test_ventd_with_the_breath_page_logs_what_counted_2_logged(self):
+        # From 36ec565 ventd can write a breath page (--breath-shm, off by
+        # default). Run with the counted arguments, the new file must log the
+        # same events: the same normalized hash as every counted-2 run.
+        check = sorted((ROOT / "evidence/ventd-breath-check").glob("*.jsonl"))
+        self.assertEqual(len(check), 4)
+        for path in check:
+            run = read_run(path)
+            pinned = {read_run(log).digest for log in (ROOT / "evidence/counted-2" / run.case).glob("*.jsonl")}
+            self.assertEqual(len(pinned), 1)
+            self.assertEqual({run.digest}, pinned, path.name)
+            self.assertEqual(run.outcome, "FAIL_DETECTED")
+        headers = [json.loads(path.read_text().splitlines()[0]) for path in check]
+        # One table and one wrap run with each ventd: the first breath page
+        # (da3c343) and breath page v2 (780a052).
+        self.assertEqual(sorted((h["code_sha"][:7], h["case"]) for h in headers),
+                         [("780a052", "table"), ("780a052", "wrap"), ("da3c343", "table"), ("da3c343", "wrap")])
+
+    def verdict_matches_exit(self, result):
+        last = result.stdout.strip().splitlines()[-1]
+        self.assertEqual(last, "verdict: PASS" if result.returncode == 0 else "verdict: FAIL", result.stdout)
+
+    def test_an_omitted_void_attempt_fails_its_case_line_too(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        result = self.cli("--counted", "--runs", self.receipts_for([*logs, void]), *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        table = [line for line in result.stdout.splitlines() if line.startswith("table ")]
+        self.assertEqual(len(table), 1, result.stdout)
+        self.assertTrue(table[0].endswith("1 recorded but not given: FAIL"), table[0])
+        self.verdict_matches_exit(result)
+
+    def test_relabelling_an_omitted_receipt_case_does_not_hide_it(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        runs = self.receipts_for([*logs, void])
+        data = json.loads(runs.read_text())
+        data["runs"][-1]["case"] = "wrap"
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("receipt case 'wrap' differs from the log header case 'table'", result.stdout)
+        self.assertNotIn(": PASS", result.stdout)
+        self.verdict_matches_exit(result)
+
+    def test_a_rejected_log_fails_its_case_line(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(6)]
+        logs[5] = self.write_log("run-5", [event(0, 0), dict(fail, member=1)])
+        result = self.cli("--counted", "--no-receipts", *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("1 rejected: FAIL", result.stdout)
+        self.verdict_matches_exit(result)
+
+    def test_every_recorded_attempt_of_a_case_must_be_given(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        runs = self.receipts_for([*logs, void])
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("run-void.jsonl: FAIL (recorded in the receipts but not given)", result.stdout)
+        void.unlink()
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("run-void.jsonl: FAIL (recorded in the receipts but not given)", result.stdout)
+
+    def test_receipt_exit_statuses_use_the_normalized_case_and_must_be_integers(self):
+        horizon = 3652 * DAY_NS
+        logs = [self.write_log(f"fixed-{i}", [event(0, horizon)], case="fixed", outcome="NO_FAILURE",
+                               when=None) for i in range(5)]
+        good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+        for kwargs, message in [({"drop": ("ventd_exit",)}, "ventd None (want 0)"),
+                                ({"ventd_exit": False}, "ventd False (want 0)"),
+                                ({"warpd_exit": False}, "warpd False (want 0)")]:
+            with self.subTest(message=message):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **kwargs), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(message, result.stdout)
 
     def test_flipped_byte_fails_hash(self):
         log = self.write_log("flip", [event(0, TABLE_NS, "fail", reason="table")])
@@ -125,7 +509,15 @@ class EvidenceTest(unittest.TestCase):
             ([event(0, 0, "table_used", used=5, capacity=4), fail], {}, "table_used"),
             ([fail], {"events": 2}, "event count mismatch"),
             ([fail], {"failure_vns": TABLE_NS - 1}, "must match first fail"),
-            ([event(0, 0, "void"), fail], {}, "void event requires"),
+            ([dict(event(0, 0, "void"), member=0xFFFFFFFF), fail], {}, "void event requires"),
+            ([event(0, 0, "void"), fail], {}, "reserved kind and warpd member slot"),
+            ([event(0, 0, "uncovered", state="SEM"), fail], {}, "reserved kind and warpd member slot"),
+            ([dict(event(0, 0, "fail", reason="x"), member=0xFFFFFFFF)], {}, "reserved kind and warpd"),
+            ([event(0, 0, note="\ud800"), fail], {}, "lone surrogate"),
+            ([dict(event(0, 0, "uncovered", state="SEM"), member=0xFFFFFFFF)],
+             {"outcome": "NO_FAILURE", "when": None}, "uncovered wait requires a VOID"),
+            ([dict(event(0, 0, "uncovered", state="SEM"), member=0xFFFFFFFF), fail], {},
+             "uncovered wait requires a VOID"),
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 read_run(self.write_log("invalid", records, **edits))
@@ -162,7 +554,45 @@ class EvidenceTest(unittest.TestCase):
             self.add_commit("evidence/fixture.jsonl", "fixture")
             self.assertTrue(verify_prereg(self.root))
         self.add_commit("docs/PREREG.md", "edited after evidence")
-        with self.assertRaisesRegex(ValueError, "does not precede"):
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_dated_section_may_be_appended_after_evidence(self):
+        # The rules stated before the runs stay as they were; a later change is
+        # recorded by appending a dated section, never by editing a line.
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n\n## 2026-12-11: a recorded change\nwhat changed\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(verify_prereg(self.root))
+        self.add_commit("docs/PREREG.md", "rule one\nrule 2\n\n## 2026-12-11: a recorded change\nwhat changed\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_an_inserted_paragraph_above_a_rule_is_refused(self):
+        # Inserting text deletes no line, but the old rules are no longer a
+        # prefix of the file: the change is not an append.
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.add_commit("docs/PREREG.md", "rule one\nan undated exception\nrule two\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_rule_changed_in_a_merge_is_refused(self):
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("other.txt", "side work")
+        self.git("checkout", "-q", "main")
+        self.add_commit("main.txt", "main work")
+        self.git("merge", "-q", "--no-commit", "side")
+        (self.root / "docs/PREREG.md").write_text("rule 1\n")
+        self.git("add", "--", "docs/PREREG.md")
+        self.git("commit", "-qm", "merge, rule rewritten")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
     def test_prereg_rejects_evidence_in_the_same_commit(self):
@@ -176,18 +606,76 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not precede"):
             verify_prereg(self.root)
 
-    def test_covered_requires_three_existing_files(self):
-        coverage = self.root / "coverage.json"
-        row = {"status": "COVERED", "green_log": "target.txt", "red_mutant_log": "mutant.txt",
-               "static_hit": "static.txt"}
-        coverage.write_text(json.dumps({"wrappers": [row, {"status": "UNCOVERED"}]}))
-        for file in ("target.txt", "mutant.txt", "static.txt"):
-            (self.root / file).write_text("fixture")
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(verify_coverage(coverage, self.root))
+    def copy_coverage_row(self, wrapper="clock_gettime"):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        row = next(r for r in register["wrappers"] if r["wrapper"] == wrapper)
         for field in ("green_log", "red_mutant_log", "static_hit"):
-            with self.subTest(field=field), contextlib.redirect_stdout(io.StringIO()):
+            target = self.root / row[field]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / row[field]).read_bytes())
+        coverage = self.root / "coverage.json"
+        coverage.write_text(json.dumps({"code_sha": register["code_sha"], "wrappers": [row, {"status": "UNCOVERED"}]}))
+        return coverage, row
+
+    def check_coverage(self, path, root=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ok = verify_coverage(path, root or self.root)
+        return ok, out.getvalue()
+
+    def test_covered_requires_three_existing_files(self):
+        coverage, row = self.copy_coverage_row()
+        self.assertTrue(self.check_coverage(coverage)[0])
+        for field in ("green_log", "red_mutant_log", "static_hit"):
+            with self.subTest(field=field):
                 missing = self.root / row[field]
+                saved = missing.read_bytes()
                 missing.unlink()
-                self.assertFalse(verify_coverage(coverage, self.root))
-                missing.write_text("restored")
+                self.assertFalse(self.check_coverage(coverage)[0])
+                missing.write_bytes(saved)
+
+    def test_the_committed_coverage_register_passes(self):
+        ok, out = self.check_coverage(ROOT / "docs/coverage.json", ROOT)
+        self.assertTrue(ok, out)
+        self.assertIn("13 COVERED: PASS", out)
+
+    def test_a_row_relabelled_covered_whose_mutant_passed_fails(self):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        for row in register["wrappers"]:
+            if row["wrapper"] == "usleep":
+                row["status"] = "COVERED"
+        path = self.root / "coverage.json"
+        path.write_text(json.dumps(register))
+        ok, out = self.check_coverage(path, ROOT)
+        self.assertFalse(ok, out)
+        self.assertIn("(usleep): red: guest output says PASS usleep, exit 0", out)
+
+    def test_each_coverage_file_is_checked_for_what_it_must_say(self):
+        coverage, row = self.copy_coverage_row()
+        green, red, static = (self.root / row[f] for f in ("green_log", "red_mutant_log", "static_hit"))
+        lib_hash = "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f"
+        tampers = {
+            "green guest exit 124": (green, "guest exit: 0", "guest exit: 124"),
+            "green second status": (green, "PASS clock_gettime\n", "PASS clock_gettime\nPASS clock_gettime\n"),
+            "green no wraptest exit": (green, "wraptest exit 0\n", ""),
+            "green other wrapper": (green, "wrapper: clock_gettime", "wrapper: time"),
+            "green run as red": (green, "run: green (expects PASS)", "run: red (expects FAIL)"),
+            "red mutant passed": (red, "wraptest exit 1", "wraptest exit 0"),
+            "red ran the full library": (red, "libwarp/mutants/libwarp-no-clock_gettime.so sha256",
+                                         "libwarp/libwarp.so sha256"),
+            "red verdict": (red, "verdict: as expected", "verdict: NOT as expected"),
+            "static no hit": (static, "static hit: yes", "static hit: no"),
+            "static mutant exports": (static, "libwarp-no-clock_gettime.so exports clock_gettime: no",
+                                      "libwarp-no-clock_gettime.so exports clock_gettime: yes"),
+            "static other library": (static, lib_hash, "e" * 64),
+            "red other code_sha": (red, "code_sha: d018db6", "code_sha: e018db6"),
+        }
+        for name, (path, old, new) in tampers.items():
+            with self.subTest(name):
+                saved = path.read_text()
+                self.assertEqual(saved.count(old), 1, name)
+                path.write_text(saved.replace(old, new))
+                ok, out = self.check_coverage(coverage)
+                self.assertFalse(ok, out)
+                path.write_text(saved)
+        self.assertTrue(self.check_coverage(coverage)[0])

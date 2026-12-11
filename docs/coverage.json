@@ -1,0 +1,180 @@
+{
+ "format": "longnight-coverage/1",
+ "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with the mutant library that leaves the wrapper out, and a static hit (docs/PREREG.md). Built by tests/guest/coverage.py.",
+ "code_sha": "d018db646da615ef8d48ad41686621574851b69f",
+ "wrappers": [
+  {
+   "wrapper": "clock_gettime",
+   "status": "COVERED",
+   "file": "libwarp/warp_clock.c",
+   "green_log": "evidence/coverage/clock_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage/clock_gettime-red.txt",
+   "static_hit": "evidence/coverage/static/clock_gettime.txt"
+  },
+  {
+   "wrapper": "time",
+   "status": "COVERED",
+   "file": "libwarp/warp_clock.c",
+   "green_log": "evidence/coverage/time-green.txt",
+   "red_mutant_log": "evidence/coverage/time-red.txt",
+   "static_hit": "evidence/coverage/static/time.txt"
+  },
+  {
+   "wrapper": "gettimeofday",
+   "status": "COVERED",
+   "file": "libwarp/warp_clock.c",
+   "green_log": "evidence/coverage/gettimeofday-green.txt",
+   "red_mutant_log": "evidence/coverage/gettimeofday-red.txt",
+   "static_hit": "evidence/coverage/static/gettimeofday.txt"
+  },
+  {
+   "wrapper": "ClockTime",
+   "status": "COVERED",
+   "file": "libwarp/warp_clock.c",
+   "green_log": "evidence/coverage/ClockTime-green.txt",
+   "red_mutant_log": "evidence/coverage/ClockTime-red.txt",
+   "static_hit": "evidence/coverage/static/ClockTime.txt"
+  },
+  {
+   "wrapper": "ClockTime_r",
+   "status": "COVERED",
+   "file": "libwarp/warp_clock.c",
+   "green_log": "evidence/coverage/ClockTime_r-green.txt",
+   "red_mutant_log": "evidence/coverage/ClockTime_r-red.txt",
+   "static_hit": "evidence/coverage/static/ClockTime_r.txt"
+  },
+  {
+   "wrapper": "clock_nanosleep",
+   "status": "COVERED",
+   "file": "libwarp/warp_sleep.c",
+   "green_log": "evidence/coverage/clock_nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage/clock_nanosleep-red.txt",
+   "static_hit": "evidence/coverage/static/clock_nanosleep.txt"
+  },
+  {
+   "wrapper": "nanosleep",
+   "status": "COVERED",
+   "file": "libwarp/warp_sleep.c",
+   "green_log": "evidence/coverage/nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage/nanosleep-red.txt",
+   "static_hit": "evidence/coverage/static/nanosleep.txt"
+  },
+  {
+   "wrapper": "sleep",
+   "status": "COVERED",
+   "file": "libwarp/warp_sleep.c",
+   "green_log": "evidence/coverage/sleep-green.txt",
+   "red_mutant_log": "evidence/coverage/sleep-red.txt",
+   "static_hit": "evidence/coverage/static/sleep.txt"
+  },
+  {
+   "wrapper": "usleep",
+   "status": "UNCOVERED",
+   "file": "libwarp/warp_sleep.c",
+   "green_log": "evidence/coverage/usleep-green.txt",
+   "red_mutant_log": "evidence/coverage/usleep-red.txt",
+   "static_hit": "evidence/coverage/static/usleep.txt",
+   "note": "green ok, red did not fail, static hit yes. QNX 8.0 libc's usleep calls nanosleep through its PLT (objdump -R and -d of the SDP libc.so), so with the usleep wrapper left out the call still lands in libwarp's nanosleep and the exact-value test passes. The red run cannot show that this wrapper is needed."
+  },
+  {
+   "wrapper": "timer_create",
+   "status": "COVERED",
+   "file": "libwarp/warp_timer.c",
+   "green_log": "evidence/coverage/timer_create-green.txt",
+   "red_mutant_log": "evidence/coverage/timer_create-red.txt",
+   "static_hit": "evidence/coverage/static/timer_create.txt"
+  },
+  {
+   "wrapper": "timer_settime",
+   "status": "COVERED",
+   "file": "libwarp/warp_timer.c",
+   "green_log": "evidence/coverage/timer_settime-green.txt",
+   "red_mutant_log": "evidence/coverage/timer_settime-red.txt",
+   "static_hit": "evidence/coverage/static/timer_settime.txt"
+  },
+  {
+   "wrapper": "timer_gettime",
+   "status": "COVERED",
+   "file": "libwarp/warp_timer.c",
+   "green_log": "evidence/coverage/timer_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage/timer_gettime-red.txt",
+   "static_hit": "evidence/coverage/static/timer_gettime.txt"
+  },
+  {
+   "wrapper": "timer_getoverrun",
+   "status": "COVERED",
+   "file": "libwarp/warp_timer.c",
+   "green_log": "evidence/coverage/timer_getoverrun-green.txt",
+   "red_mutant_log": "evidence/coverage/timer_getoverrun-red.txt",
+   "static_hit": "evidence/coverage/static/timer_getoverrun.txt"
+  },
+  {
+   "wrapper": "timer_delete",
+   "status": "COVERED",
+   "file": "libwarp/warp_timer.c",
+   "green_log": "evidence/coverage/timer_delete-green.txt",
+   "red_mutant_log": "evidence/coverage/timer_delete-red.txt",
+   "static_hit": "evidence/coverage/static/timer_delete.txt"
+  },
+  {
+   "wrapper": "TimerTimeout",
+   "status": "UNCOVERED",
+   "note": "not wrapped yet. libc's timed waits (sem_timedwait, sem_clockwait, pthread_cond_timedwait, pthread_cond_clockwait, pthread_mutex_timedlock, mq_timedreceive, poll, select, sigtimedwait) arm a real kernel timeout through it (probe P3). warpd sees such a wait as a thread blocked with a timeout, logs an uncovered event and makes the run VOID instead of advancing past it."
+  },
+  {
+   "wrapper": "TimerTimeout_r",
+   "status": "UNCOVERED",
+   "note": "not wrapped yet; same paths as TimerTimeout (condition-variable waits use the _r form)."
+  },
+  {
+   "wrapper": "ClockCycles",
+   "status": "UNCOVERED",
+   "note": "inline rdtsc, cannot be interposed. tools/surface_check.py rejects it in the demo target."
+  },
+  {
+   "wrapper": "clock_gettime_mon_ns",
+   "status": "UNCOVERED",
+   "note": "QNX libc extra, not wrapped. surface_check rejects it in the demo target."
+  },
+  {
+   "wrapper": "clock_gettime_rt_ns",
+   "status": "UNCOVERED",
+   "note": "QNX libc extra, not wrapped. surface_check rejects it in the demo target."
+  },
+  {
+   "wrapper": "clock_gettime_ns",
+   "status": "UNCOVERED",
+   "note": "QNX libc extra, not wrapped. surface_check rejects it in the demo target."
+  },
+  {
+   "wrapper": "alarm",
+   "status": "UNCOVERED",
+   "note": "not wrapped. surface_check rejects it in the demo target."
+  },
+  {
+   "wrapper": "setitimer",
+   "status": "UNCOVERED",
+   "note": "not wrapped. surface_check rejects it in the demo target."
+  },
+  {
+   "wrapper": "TimerCreate",
+   "status": "UNCOVERED",
+   "note": "kernel call, not wrapped (libwarp wraps timer_create above it)."
+  },
+  {
+   "wrapper": "TimerSettime",
+   "status": "UNCOVERED",
+   "note": "kernel call, not wrapped (libwarp wraps timer_settime above it)."
+  },
+  {
+   "wrapper": "system page reads",
+   "status": "UNCOVERED",
+   "note": "libraries that read time from the system page directly (libslog2 timestamps, probe P10) see real time; log lines carry virtual time only in their text."
+  },
+  {
+   "wrapper": "static binaries",
+   "status": "UNCOVERED",
+   "note": "LD_PRELOAD cannot reach a statically linked program."
+  }
+ ]
+}

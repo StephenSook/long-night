@@ -1,0 +1,236 @@
+"""The bench's teardown marker: an aged run the bench stopped is never a result.
+
+tests/guest/bench.py stops SLM at the end of every bench, and with it the aged
+copy's last warpd run. That run's footer can say NO_FAILURE at whatever
+virtual day it had reached. The bench writes teardown.txt naming each aged run
+ENDED (warpd ended it on its own) or STOPPED BY BENCH, and runs.json carries
+the same list, so the panel, the README and any summary can tell them apart.
+"""
+import json
+import re
+import sys
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "guest"))
+
+from bench import (ENDED, STOPPED_BY_BENCH, Stream, bench_lock, classify_aged_runs,  # noqa: E402
+                   dirty_bench_files, placement_problems, teardown_text)
+
+BENCH = ROOT / "evidence" / "bench"
+
+
+class ClassifyTest(unittest.TestCase):
+    def test_a_run_with_an_exit_line_ended_on_its_own(self):
+        runs = ["bench-aged-1-X", "bench-aged-2-Y"]
+        exits = "warpd run 1 exit 0\nventd-aged pid 7 exit 3\nwarpd run 2 stopped by bench\n"
+        self.assertEqual(classify_aged_runs(runs, exits),
+                         [("bench-aged-1-X", ENDED), ("bench-aged-2-Y", STOPPED_BY_BENCH)])
+
+    def test_a_run_with_no_line_is_treated_as_stopped(self):
+        # Nothing says it ended on its own, so it is not a result.
+        self.assertEqual(classify_aged_runs(["bench-aged-1-X", "bench-aged-2-Y"], "warpd run 1 exit 0\n"),
+                         [("bench-aged-1-X", ENDED), ("bench-aged-2-Y", STOPPED_BY_BENCH)])
+
+    def test_a_stopped_line_wins_over_an_exit_line(self):
+        exits = "warpd run 2 exit 0\nwarpd run 2 stopped by bench\n"
+        self.assertEqual(classify_aged_runs(["bench-aged-2-Y"], exits), [("bench-aged-2-Y", STOPPED_BY_BENCH)])
+
+    def test_the_run_number_comes_from_the_run_id(self):
+        # Run 12 must not match an exit line for run 1 or run 2.
+        exits = "warpd run 1 exit 0\nwarpd run 2 exit 0\n"
+        self.assertEqual(classify_aged_runs(["bench-aged-12-Z"], exits), [("bench-aged-12-Z", STOPPED_BY_BENCH)])
+        with self.assertRaises(ValueError):
+            classify_aged_runs(["not-an-aged-run"], exits)
+
+    def test_teardown_text_says_a_stopped_footer_is_not_a_result(self):
+        text = teardown_text([("bench-aged-1-X", ENDED), ("bench-aged-2-Y", STOPPED_BY_BENCH)])
+        lines = text.splitlines()
+        self.assertTrue(lines[0].startswith("bench-aged-1-X: ENDED."))
+        self.assertTrue(lines[1].startswith("bench-aged-2-Y: STOPPED BY BENCH."))
+        self.assertIn("its NO_FAILURE footer is not a result", lines[1])
+
+
+class PlacementTest(unittest.TestCase):
+    # pidin's report as the bench writes it: "pid args", pidin's row, runmask.
+    GOOD = """12509212 lnwatch --beat /tmp/ln-bench/lnwatch.beat --prio 50 --runmask 1
+12509212   1 tmp/ln-bench/bin/lnwatch      50f RECEIVE        1
+Runmask     : 0x00000001
+
+12509214 ventd --defect table --period-ms 100 --breath-shm /ln-breath-rt
+12509214   1 tmp/ln-bench/bin/ventd        45f NANOSLEEP
+Runmask     : 0x00000002
+
+12509215 lnbridge --bench /tmp/ln-bench --port 8080 --prio 35 --runmask 4
+12509215   1 tmp/ln-bench/bin/lnbridge     35f SIGWAITINFO
+Runmask     : 0x00000004
+
+12689430 /bin/sh start-warpd.sh
+12689430   1 bin/sh                        10r SIGSUSPEND
+Runmask     : 0x0000000f
+
+12750874 warpd --runmask 8 --prio 30 --log /tmp/ln-bench/x.jsonl --header /tmp/ln-bench/x.hdr --exit-when-empty
+12750874   1 tmp/ln-bench/bin/warpd        30f RUNNING        1
+Runmask     : 0x00000008
+
+12754976 ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged
+12754976   1 tmp/ln-bench/bin/ventd        10r RUNNING        12750874
+Runmask     : 0x00000008
+"""
+
+    def test_the_planned_placement_passes(self):
+        self.assertEqual(placement_problems(self.GOOD), [])
+
+    def test_a_wrong_priority_or_runmask_is_reported(self):
+        wrong_prio = self.GOOD.replace("tmp/ln-bench/bin/ventd        45f", "tmp/ln-bench/bin/ventd        44f", 1)
+        self.assertEqual(len(placement_problems(wrong_prio)), 1, placement_problems(wrong_prio))
+        wrong_mask = self.GOOD.replace("Runmask     : 0x00000004", "Runmask     : 0x0000000f", 1)
+        self.assertIn("lnbridge", " ".join(placement_problems(wrong_mask)))
+
+    def test_a_missing_program_is_reported(self):
+        without = "\n\n".join(b for b in self.GOOD.split("\n\n") if "lnwatch" not in b)
+        self.assertIn("lnwatch", " ".join(placement_problems(without)))
+
+    def test_a_row_for_another_pid_or_program_is_reported(self):
+        other_pid = self.GOOD.replace("12509212   1 tmp/ln-bench/bin/lnwatch", "99999   1 tmp/ln-bench/bin/lnwatch", 1)
+        self.assertIn("lnwatch", " ".join(placement_problems(other_pid)))
+        other_exe = self.GOOD.replace("12509212   1 tmp/ln-bench/bin/lnwatch", "12509212   1 tmp/ln-bench/bin/sleep  ", 1)
+        self.assertIn("lnwatch", " ".join(placement_problems(other_exe)))
+
+    def test_a_block_with_a_repeated_field_is_reported(self):
+        blocks = self.GOOD.split("\n\n")
+        blocks[0] += "\nRunmask     : 0x0000000f"
+        self.assertIn("lnwatch", " ".join(placement_problems("\n\n".join(blocks))))
+
+    def test_one_pid_named_for_two_programs_is_reported(self):
+        same = self.GOOD.replace("12754976", "12509214")  # the aged ventd given the real-time ventd's pid
+        self.assertTrue(placement_problems(same), "two programs with one pid passed")
+
+    def test_a_duplicate_block_is_reported(self):
+        wrong_first = self.GOOD.split("\n\n")[0].replace("50f", "10f") + "\n\n" + self.GOOD
+        self.assertIn("lnwatch", " ".join(placement_problems(wrong_first)))
+
+
+class FailFastTest(unittest.TestCase):
+    def test_an_aged_launch_failure_ends_the_wait_at_once(self):
+        # The stream keeps sending heartbeats, so only the abort check can end a
+        # wait for an aged copy that will never come.
+        class Heartbeats:
+            def readline(self):
+                time.sleep(0.01)
+                return b"event: heartbeat\n" if int(time.monotonic() * 100) % 2 else b"\n"
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted, stream.broken = Heartbeats(), [], False, False
+        start = time.monotonic()
+        self.assertFalse(stream.until(lambda frames: False, 30, abort=lambda: True, every=0.2))
+        self.assertTrue(stream.aborted)
+        self.assertLess(time.monotonic() - start, 5)
+
+
+class SilenceTest(unittest.TestCase):
+    def test_a_second_read_timeout_does_not_crash_the_bench(self):
+        # After one timeout an HTTP response cannot be read again; the reader
+        # must stop and report, not raise.
+        class TimedOut:
+            calls = 0
+
+            def readline(self):
+                TimedOut.calls += 1
+                if TimedOut.calls == 1:
+                    raise TimeoutError("timed out")
+                raise OSError("cannot read from timed out object")
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted, stream.silences = TimedOut(), [], False, 0
+        stream.broken = False
+        self.assertFalse(stream.until(lambda frames: False, 5))
+        self.assertEqual(stream.silences, 1)
+        self.assertFalse(stream.until(lambda frames: False, 5))  # a later wait returns at once
+        self.assertEqual(TimedOut.calls, 1)
+
+
+class LockTest(unittest.TestCase):
+    def test_a_second_bench_cannot_start_while_one_holds_the_lock(self):
+        with bench_lock():
+            with self.assertRaises(SystemExit):
+                with bench_lock():
+                    pass
+
+
+class CleanTreeTest(unittest.TestCase):
+    def test_the_bench_inputs_are_checked_for_uncommitted_changes(self):
+        # dirty_bench_files() asks git about exactly the files the bench uploads
+        # or runs; on a clean checkout it reports none.
+        self.assertIsInstance(dirty_bench_files(), list)
+        target = ROOT / "config" / "slm" / "longnight.xml"
+        original = target.read_text()
+        try:
+            target.write_text(original.replace("45f", "44f", 1))
+            self.assertIn("config/slm/longnight.xml", dirty_bench_files())
+        finally:
+            target.write_text(original)
+
+
+class CommittedBenchTest(unittest.TestCase):
+    def marks(self, folder: Path) -> dict[str, str]:
+        text = (folder / "teardown.txt").read_text()
+        return dict(re.findall(r"^(bench-aged-\d+-\S+): (ENDED|STOPPED BY BENCH)\.", text, re.M))
+
+    def test_every_bench_marks_each_aged_run(self):
+        folders = sorted(p for p in BENCH.iterdir() if p.is_dir())
+        self.assertGreater(len(folders), 0)
+        for folder in folders:
+            with self.subTest(folder.name):
+                self.assertTrue((folder / "teardown.txt").is_file(), "no teardown.txt")
+                marks = self.marks(folder)
+                logs = sorted(p.stem for p in folder.glob("bench-aged-*.jsonl"))
+                self.assertEqual(sorted(marks), logs)
+                # Only the last aged run is stopped by the bench; every earlier one ended.
+                last = max(logs, key=lambda r: int(r.split("-")[2]))
+                self.assertEqual(marks[last], STOPPED_BY_BENCH)
+                self.assertTrue(all(marks[r] == ENDED for r in logs if r != last), marks)
+
+    def test_committed_evidence_pairs_no_real_clock_with_the_virtual_one(self):
+        # The live stream may carry real_ms and guest_date; nothing committed or
+        # published may, and no count that grows with real time (heartbeats,
+        # dates, breaths, total frames) is kept either.
+        public = [p for root in (ROOT / "evidence", ROOT / "web" / "site" / "public")
+                  for p in root.rglob("*") if p.is_file()]
+        self.assertGreater(len(public), 0)
+        for path in public:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for key in ('"guest_date"', '"real_ms"'):
+                self.assertNotIn(key, text, path.relative_to(ROOT).as_posix())
+        for folder in sorted(p for p in BENCH.iterdir() if p.is_dir()):
+            with self.subTest(folder.name):
+                kinds = {json.loads(line)["event"] for line in (folder / "frames.jsonl").read_text().splitlines()}
+                self.assertLessEqual(kinds, {"hello", "twin", "fault", "watchdog"})
+                self.assertFalse((folder / "frame-counts.json").exists())
+                seen = json.loads((folder / "frame-kinds.json").read_text())
+                self.assertTrue(seen and all(v is True for v in seen.values()), seen)
+                self.assertNotIn("date", json.loads((folder / "snapshot.json").read_text()))
+        for record in json.loads((BENCH / "runs.json").read_text())["runs"]:
+            self.assertNotIn("frames", record)
+
+    def test_the_panel_never_reads_the_real_time_clock(self):
+        # The panel draws breaths from seq and value; real_ms is parsed, never shown.
+        panel = (ROOT / "web" / "site" / "src" / "panel.ts").read_text()
+        self.assertNotIn("real_ms", panel)
+
+    def test_runs_json_agrees_with_the_marker_where_it_lists_aged_runs(self):
+        manifest = json.loads((BENCH / "runs.json").read_text())
+        listed = 0
+        for record in manifest["runs"]:
+            if "aged_runs" not in record:
+                continue
+            listed += 1
+            marks = self.marks(BENCH / record["run_id"])
+            self.assertEqual({r["run_id"]: r["status"] for r in record["aged_runs"]}, marks)
+        self.assertGreater(listed, 0, "no bench record lists its aged runs")
+
+
+if __name__ == "__main__":
+    unittest.main()

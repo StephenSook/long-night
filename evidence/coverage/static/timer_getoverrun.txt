@@ -1,0 +1,6 @@
+wrapper: timer_getoverrun
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports timer_getoverrun: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-timer_getoverrun.so exports timer_getoverrun: no (sha256 ad2aa190d48adaa2f05e4410f9b279c26dd0c8864b29c999b2a059a06a64615f)
+wraptest imports timer_getoverrun: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

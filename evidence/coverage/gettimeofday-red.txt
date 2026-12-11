@@ -1,0 +1,13 @@
+wrapper: gettimeofday
+run: red (expects FAIL)
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+library: libwarp/mutants/libwarp-no-gettimeofday.so sha256 164faab71e16f25b3869e9e8df8ab834b5289919f16c66e5160c5ac054dd80bf
+warpd sha256 c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f
+wraptest sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-gettimeofday.so gettimeofday
+guest exit: 0
+--- guest output ---
+FAIL gettimeofday: 1796954752 s 811510 us, expected the 2027 epoch
+wraptest exit 1
+--- end ---
+verdict: as expected

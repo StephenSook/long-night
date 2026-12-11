@@ -29,11 +29,11 @@ nonnegative JavaScript safe integer range. Text is UTF-8.
 
 | Event | JSON fields |
 | --- | --- |
-| `hello` | `boot_id`: nonempty string, stable for one guest boot. `guest_uname`: verbatim output of guest `uname -a`, including any trailing newline. |
+| `hello` | `boot_id`: nonempty string, stable for one bench (a new bench gets a new id, even on the same guest boot). `guest_uname`: verbatim output of guest `uname -a`, including any trailing newline. |
 | `breath` | `twin`: `"rt"` or `"aged"`. `seq`: increasing sample integer for that process lifetime. `virtual_ms` for aged or `real_ms` for rt: elapsed application-clock milliseconds since process start, integer. `value`: finite sample amplitude from 0 to 1. |
-| `twin` | `twin`: `"rt"` or `"aged"`. `state`: `"ALIVE"`, `"STOPPED"` or `"RESTARTING"`. `pid`: positive integer or null when unavailable. `restarts`: integer, counted per twin since guest boot. `exe_sha256`: lowercase 12-character prefix of that twin's executable SHA-256, or null when unavailable. |
+| `twin` | `twin`: `"rt"` or `"aged"`. `state`: `"ALIVE"`, `"STOPPED"` or `"RESTARTING"`. `pid`: positive integer or null when unavailable. `restarts`: integer, counted per twin since the bench started. `exe_sha256`: lowercase 12-character prefix of that twin's executable SHA-256, or null when unavailable. |
 | `fault` | `twin`: `"rt"` or `"aged"`. `defect`: `"table"` or `"wrap"`. `virtual_day`: finite nonnegative number from the recorded failure instant. `receipt_sha256`: lowercase 64-character hash of the exact receipt artifact bytes, or null while unavailable. Optional `forecast_interval`: `[lower_day, upper_day]`, an ordered pair of finite nonnegative bounds from the forecast for this run. |
-| `date` | `guest_date`: verbatim output of guest `date`, including any trailing newline. Send every 5 seconds. |
+| `date` | `guest_date`: verbatim output of `busybox date` in the guest (the QNX 8.0 image has no `date` binary; busybox carries the applet), including any trailing newline. Send every 5 seconds. |
 | `watchdog` | `state`: `"UP"` or `"DOWN"`. |
 | `heartbeat` | No additional live fields. Send every 400 ms even when the twins are quiet. |
 

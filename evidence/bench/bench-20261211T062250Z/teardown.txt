@@ -1,0 +1,2 @@
+bench-aged-1-20261211T062319Z: ENDED. warpd ended this run on its own when its member left.
+bench-aged-2-20261211T062337Z: STOPPED BY BENCH. The bench stopped this aged run at teardown; its NO_FAILURE footer is not a result.

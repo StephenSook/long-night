@@ -19,6 +19,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
 from host.refmodel import DAY_NS, MASK64, scenario
+from host.refmodel import events as model_events
 
 FORMAT = "longnight-evidence/1"
 HEADER = set("type format run_id case scenario seed code_sha guest_uname qemu_cmd prereg_sha started_utc".split())
@@ -27,6 +28,37 @@ RESULT = set("type outcome failure_vns events normalized_sha256".split())
 WINDOWS = {"table": (170_666, 170_667), "wrap": (248_551, 248_552)}
 CASES = {"table", "wrap", "none", "fixed"}
 RUNS_PER_CASE = 5
+# warpd writes its own events (void, uncovered) under this member slot; no
+# member ever gets it. A reserved kind under any other slot, or any other kind
+# under this slot, means a member or an editor tried to speak for warpd.
+WARPD_MEMBER = 0xFFFFFFFF
+WARPD_KINDS = {"void", "uncovered"}
+COUNTED_MEMBERS = frozenset({0})
+# engine/run_counted.py writes one receipt per counted run into runs.json. A
+# receipt binds the exact log bytes (SHA-256 of the whole file, header
+# included) to what the runner saw: the guest, the code and the run id.
+RECEIPT_FORMAT = "longnight-receipt/3"
+# Format 1 has no ventd_argv or guest_rc. It is read only for the one set
+# written in that format, evidence/counted-2/runs.json, pinned by its SHA-256,
+# so relabelling any other receipt file as format 1 cannot skip those checks.
+RECEIPT_FORMATS = {"longnight-receipt/1": 1, "longnight-receipt/2": 2, RECEIPT_FORMAT: 3}
+LEGACY_RECEIPTS = {"evidence/counted-2/runs.json":
+                   "61d42227289fe26cb0d744c1ce26666a353243bec9c8f107786c94bf3f5b2821"}
+RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
+RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
+# Every run of a case must come from one build on one guest.
+SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256", "warp_run_argv")
+HEX64 = re.compile(r"[0-9a-f]{64}")
+# A counted run counts only if warpd finished normally (exit 0) and ventd
+# exited as its case requires (ventd/ventd.c: 3 = failure detected, 0 = the
+# horizon reached). Anything else, or a missing status, makes the run VOID.
+EXPECTED_VENTD_EXIT = {"table": 3, "wrap": 3, "none": 0}
+# ventd reports a failure at its next wake, so the logged day is the wake
+# after the defect. The windows above assume one wake per virtual minute
+# (scenarios/runs/counted.json, profile "sparse"), which lands on every
+# virtual hour and day boundary. A counted run with any other period is not
+# a run of the preregistered profile.
+COUNTED_PERIOD_MS = 60_000
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -39,6 +71,10 @@ class Run:
     failure_vns: int | None
     last_vns: int
     digest: str
+    members: frozenset = frozenset()
+    member_tids: frozenset = frozenset()  # thread indexes seen on member events
+    scenario: str = ""
+    seed: int = 0
 
 
 def _require(condition: bool, message: str) -> None:
@@ -96,6 +132,9 @@ def _event(event: dict) -> None:
         _require(_uint(event[key]), f"event {key} must be a nonnegative integer")
     detail = event["detail"]
     _require(_text(event["kind"]) and isinstance(detail, dict), "invalid event kind or detail")
+    _require((event["kind"] in WARPD_KINDS) == (event["member"] == WARPD_MEMBER),
+             f"reserved kind and warpd member slot must go together (kind {event['kind']!r}, "
+             f"member {event['member']})")
     if event["kind"] == "table_used":
         used, capacity = detail.get("used"), detail.get("capacity")
         _require(_uint(used) and _uint(capacity) and 0 <= used <= capacity and capacity > 0,
@@ -104,18 +143,31 @@ def _event(event: dict) -> None:
         _require(_text(detail.get("reason")), "fail event needs a reason")
 
 
+def _whole_code_points(record: dict) -> bool:
+    # json.loads accepts an unpaired \ud800-\udfff escape; warpd never writes
+    # one, and such a string has no UTF-8 form, so it cannot name a character.
+    try:
+        json.dumps(record, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def read_run(path: Path) -> Run:
     header = result = failure_vns = None
     digest = hashlib.sha256()
     count = 0
     last_seq = last_vns = -1
-    saw_void = False
+    saw_void = saw_uncovered = False
+    members: set[int] = set()
+    member_tids: set[int] = set()
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
                 record = json.loads(line, object_pairs_hook=_unique_object,
                                     parse_constant=_reject_constant)
                 _require(isinstance(record, dict), "expected a JSON object")
+                _require(_whole_code_points(record), "a string holds a lone surrogate escape")
                 _require(result is None, "data after result footer")
                 if line_number == 1:
                     _header(record)
@@ -131,6 +183,10 @@ def read_run(path: Path) -> Run:
                     if record["kind"] == "fail" and failure_vns is None:
                         failure_vns = last_vns
                     saw_void |= record["kind"] == "void"
+                    saw_uncovered |= record["kind"] == "uncovered"
+                    if record["member"] != WARPD_MEMBER:
+                        members.add(record["member"])
+                        member_tids.add(record["tid"])
                     if count:
                         digest.update(b"\n")
                     digest.update(canonical_event(record))
@@ -149,13 +205,33 @@ def read_run(path: Path) -> Run:
         _require(reported is None, f"{outcome} requires null failure_vns")
     _require(outcome != "NO_FAILURE" or failure_vns is None, "NO_FAILURE has a fail event")
     _require(not saw_void or outcome == "VOID", "void event requires a VOID result")
+    _require(not saw_uncovered or outcome == "VOID", "an uncovered wait requires a VOID result")
     case = "none" if header["case"] == "fixed" else header["case"]
-    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest())
+    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest(), frozenset(members),
+               frozenset(member_tids), header["scenario"], header["seed"])
+
+
+def model_digest(name: str, seed: int) -> tuple[str, int | None]:
+    """The normalized hash and failure vns of the host model's events for a scenario and seed."""
+    digest = hashlib.sha256()
+    failure = None
+    for i, record in enumerate(model_events(name, seed)):
+        if i:
+            digest.update(b"\n")
+        digest.update(canonical_event(record))
+        if record["kind"] == "fail" and failure is None:
+            failure = record["vns"]
+    return digest.hexdigest(), failure
 
 
 def passes_window(run: Run) -> bool:
     if run.outcome == "VOID":
         return False
+    if run.scenario == "ward-seeded":
+        # The failure day depends on the seed: the run must log exactly the
+        # host model's events for the seed in its header (host/refmodel.py).
+        digest, failure = model_digest("ward-seeded", run.seed)
+        return run.outcome == "FAIL_DETECTED" and run.failure_vns == failure and run.digest == digest
     if run.case in WINDOWS:
         lo, hi = WINDOWS[run.case]
         return (run.failure_vns is not None
@@ -165,15 +241,207 @@ def passes_window(run: Run) -> bool:
     return observed >= horizon
 
 
-def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
+# The only ventd options a counted run may carry. Anything else (the breath
+# page, a ward seed, ...) changes what ventd does without changing its event
+# log, so matching hashes could not show it was absent: it is refused.
+COUNTED_OPTIONS = {"--defect": re.compile(r"(table|wrap|none)"), "--period-ms": re.compile(r"[1-9][0-9]*"),
+                   # at most 100 years (36,525 days): ventd's horizon in ns then fits 64 bits
+                   "--days": re.compile(r"[1-9][0-9]{0,3}|[1-2][0-9]{4}|3[0-5][0-9]{3}|36[0-4][0-9]{2}|365[01][0-9]|3652[0-5]")}
+
+
+def counted_argv_problem(argv: list) -> str | None:
+    """Why argv is not a counted ventd command line, or None."""
+    if not isinstance(argv, list) or len(argv) % 2 or not all(isinstance(a, str) for a in argv):
+        return "ventd_argv must be option and value pairs of strings"
+    seen = set()
+    for option, value in zip(argv[::2], argv[1::2]):
+        pattern = COUNTED_OPTIONS.get(option)
+        if pattern is None:
+            return f"{option} is not a counted ventd option"
+        if option in seen:
+            return f"{option} is given twice"
+        if not pattern.fullmatch(value):
+            return f"{option} {value!r} is not a valid counted value"
+        seen.add(option)
+    return None
+
+
+def launch_problem(warpd_argv, warp_run_argv, selftest) -> str | None:
+    """Why the launch record does not show the guards a counted run relies on, or None.
+
+    run1.sh prints the exact warpd and warp-run arguments it used and warpd's
+    reader self-test line. They must be exactly the counted launch, nothing
+    more: warpd --runmask 8 --admit-only <pid> --exit-when-empty, and
+    warp-run --lib <dir>/libwarp.so --member 0 --events --one-thread. Any extra
+    or repeated flag (one that turns a check off, or a second --runmask that
+    wins) makes the record fail, and so does a missing self-test line.
+    """
+    for name, argv in (("warpd", warpd_argv), ("warp-run", warp_run_argv)):
+        if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+            return f"no {name} launch arguments"
+    pid = warpd_argv[3] if len(warpd_argv) == 5 else ""
+    if (len(warpd_argv) != 5 or warpd_argv[:3] != ["--runmask", "8", "--admit-only"]
+            or not re.fullmatch(r"[1-9][0-9]{0,9}", pid) or int(pid) > 2**31 - 1
+            or warpd_argv[4] != "--exit-when-empty"):
+        return f"warpd launch {warpd_argv} is not exactly --runmask 8 --admit-only <pid> --exit-when-empty"
+    if (len(warp_run_argv) != 6 or warp_run_argv[0] != "--lib" or not warp_run_argv[1].endswith("/libwarp.so")
+            or warp_run_argv[1].startswith("-") or warp_run_argv[2:] != ["--member", "0", "--events", "--one-thread"]):
+        return (f"warp-run launch {warp_run_argv} is not exactly "
+                "--lib <dir>/libwarp.so --member 0 --events --one-thread")
+    if selftest != "passed":
+        return "warpd's reader self-test did not pass"
+    return None
+
+
+def counted_ventd_argv(case: str, rundef: dict | None = None) -> list[str]:
+    """The exact ventd arguments of a counted run, from scenarios/runs/counted.json."""
+    rundef = rundef or json.loads(RUNDEF.read_text(encoding="utf-8"))
+    spec, period = rundef["cases"][case], rundef["profile"]["period_ms"]
+    extra = spec["ventd_args"]
+    _require(isinstance(extra, list) and all(isinstance(a, str) for a in extra), "ventd_args must be strings")
+    _require(not {"--defect", "--period-ms"} & set(extra),
+             f"counted.json ventd_args for {case} must not set --defect or --period-ms again")
+    _require(period == COUNTED_PERIOD_MS, f"counted.json period {period} is not {COUNTED_PERIOD_MS}")
+    argv = ["--defect", spec["defect"], "--period-ms", str(period), *extra]
+    problem = counted_argv_problem(argv)
+    _require(problem is None, f"counted.json ventd_args for {case}: {problem}")
+    return argv
+
+
+def load_receipts(path: Path) -> dict[Path, dict]:
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+    version = RECEIPT_FORMATS.get(data.get("format")) if isinstance(data, dict) else None
+    _require(version is not None, f"{path} is not a receipt file ({', '.join(RECEIPT_FORMATS)})")
+    if version == 1:
+        rel = path.resolve().relative_to(ROOT).as_posix() if path.resolve().is_relative_to(ROOT) else None
+        _require(rel in LEGACY_RECEIPTS and hashlib.sha256(path.read_bytes()).hexdigest() == LEGACY_RECEIPTS[rel],
+                 f"{path}: format 1 receipts are accepted only for the pinned "
+                 f"{', '.join(LEGACY_RECEIPTS)}; new receipts must be {RECEIPT_FORMAT}")
+    _require(isinstance(data.get("runs"), list), f"{path} has no runs list")
+    receipts: dict[Path, dict] = {}
+    for record in data["runs"]:
+        _require(isinstance(record, dict) and _text(record.get("log")), f"{path}: a receipt has no log")
+        target = (ROOT / record["log"]).resolve()
+        _require(target not in receipts, f"{path}: two receipts name {record['log']}")
+        receipts[target] = dict(record, _format=version)
+    return receipts
+
+
+def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | None:
+    """Why the runner's receipt does not back this log as a counted run, or None."""
+    record = receipts.get(path.resolve())
+    if record is None:
+        return "no runner receipt names this log"
+    data = path.read_bytes()
+    header = json.loads(data.split(b"\n", 1)[0])
+    if record.get("log_sha256") != hashlib.sha256(data).hexdigest():
+        return "log bytes differ from the runner receipt (log_sha256)"
+    for key in ("run_id", "case", "code_sha", "guest_uname"):
+        if record.get(key) != header.get(key):
+            return f"receipt {key} differs from the log header"
+    cmd = header.get("qemu_cmd")
+    cmd_bytes = cmd.encode() if isinstance(cmd, str) else json.dumps(cmd, separators=(",", ":")).encode()
+    if record.get("qemu_cmd_sha256") != hashlib.sha256(cmd_bytes).hexdigest():
+        return "receipt qemu_cmd_sha256 differs from the log header"
+    binaries = record.get("binary_sha256")
+    if (not isinstance(binaries, dict) or sorted(binaries) != sorted(RECEIPT_BINARIES)
+            or not all(isinstance(v, str) and HEX64.fullmatch(v) for v in binaries.values())):
+        return f"receipt binary_sha256 must hash {', '.join(RECEIPT_BINARIES)}"
+    if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
+        return "receipt outcome or digest differs from the log"
+    if record.get("period_ms") != COUNTED_PERIOD_MS:
+        return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
+    if record["_format"] == 2:
+        return "format 2 receipts have no launch record; counted runs need " + RECEIPT_FORMAT
+    if record["_format"] >= 3:
+        problem = launch_problem(record.get("warpd_argv"), record.get("warp_run_argv"), record.get("warpd_selftest"))
+        if problem:
+            return f"receipt launch: {problem}"
+        # The library must be the one run_counted.py pushed and hashed: its batch
+        # folder is named for this commit, /tmp/ln/batch-<sha[:12]>-<12 hex>.
+        lib = record["warp_run_argv"][1]
+        if not re.fullmatch(rf"/tmp/ln/batch-{re.escape(str(record.get('code_sha'))[:12])}-[0-9a-f]{{12}}/libwarp\.so",
+                            lib):
+            return f"receipt launch: warp-run --lib {lib} is not this commit's hashed batch library"
+    if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
+        return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
+                f"{counted_ventd_argv(run.case)}")
+    if record["_format"] >= 2 and counted_argv_problem(record.get("ventd_argv")):
+        return f"receipt ventd_argv: {counted_argv_problem(record.get('ventd_argv'))}"
+    expected = EXPECTED_VENTD_EXIT[run.case]  # run.case maps the fixed run to none
+    warpd_exit, ventd_exit = record.get("warpd_exit"), record.get("ventd_exit")
+    if type(warpd_exit) is not int or type(ventd_exit) is not int or warpd_exit != 0 or ventd_exit != expected:
+        return (f"VOID by exit status: warpd {record.get('warpd_exit')} (want 0), "
+                f"ventd {record.get('ventd_exit')} (want {expected})")
+    if record["_format"] >= 2 and (type(record.get("guest_rc")) is not int or record["guest_rc"] != 0):
+        return f"receipt guest_rc {record.get('guest_rc')!r}, want 0"
+    if record.get("runner_verdict") != "COUNTED":
+        return f"runner verdict {record.get('runner_verdict')!r}: {record.get('runner_note', '')}"
+    return None
+
+
+def _case(value: object) -> str:
+    return "none" if value == "fixed" else str(value)
+
+
+def _header_case(path: Path) -> str | None:
+    try:
+        with path.open("rb") as stream:
+            header = json.loads(stream.readline())
+    except (OSError, ValueError):
+        return None
+    return _case(header["case"]) if isinstance(header, dict) and isinstance(header.get("case"), str) else None
+
+
+def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path, dict] | None = None) -> bool:
+    """Check logs (and their receipts); every failure shows in its case's verdict line."""
     groups = defaultdict(list)
     ids = Counter()
+    rejected: dict[str, set[Path]] = defaultdict(set)  # given logs that failed a check, by case
+    missing: dict[str, set[Path]] = defaultdict(set)   # recorded attempts not given, by case
     ok = True
+    given = {path.resolve() for path in paths}
+    if receipts is not None:
+        # Before anything is filtered by case: every receipt must name a log
+        # whose own header has the receipt's case, so relabelling a receipt
+        # cannot move an attempt out of the case being checked.
+        for target, record in sorted(receipts.items()):
+            header_case = _header_case(target)
+            if header_case is None:
+                print(f"{record['log']}: FAIL (the log this receipt names cannot be read)")
+                rejected[_case(record.get("case"))].add(target)
+                ok = False
+            elif header_case != _case(record.get("case")):
+                print(f"{record['log']}: FAIL (receipt case {record.get('case')!r} differs from the log "
+                      f"header case {header_case!r})")
+                rejected[header_case].add(target)
+                ok = False
     for path in paths:
+        case = _header_case(path)
+        if case is None and receipts is not None and path.resolve() in receipts:
+            case = _case(receipts[path.resolve()].get("case"))
+        case = case or "unknown"
         try:
             run = read_run(path)
         except (OSError, ValueError, RecursionError) as error:
             print(f"{path}: FAIL ({error})")
+            rejected[case].add(path.resolve())
+            ok = False
+            continue
+        problem = None if receipts is None else receipt_problem(path, run, receipts)
+        if not problem and counted and not run.members <= COUNTED_MEMBERS:
+            # A counted run has one target, member 0; any other slot is a
+            # process the run did not launch speaking into the verdict.
+            problem = (f"events from member slots {sorted(run.members - COUNTED_MEMBERS)}; "
+                       f"a counted run has only member 0")
+        if not problem and counted and not run.member_tids <= {0}:
+            # The counted target is single-threaded; an event from another
+            # thread means a thread the engine's quiescence proof does not cover.
+            problem = (f"member events from thread indexes {sorted(run.member_tids - {0})}; "
+                       f"a counted run's member is single-threaded")
+        if problem:
+            print(f"{path}: FAIL ({problem})")
+            rejected[case].add(path.resolve())
             ok = False
             continue
         ids[run.run_id] += 1
@@ -186,21 +454,41 @@ def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
         if count > 1:
             print(f"duplicate run_id {run_id!r}: FAIL")
             ok = False
-    for case, items in sorted(groups.items()):
+    if receipts is not None:
+        # Every attempt the runner recorded for a case being checked must be
+        # given, VOID ones included, so leaving a file out cannot raise the score.
+        cases = {_header_case(path) or "unknown" for path in given}
+        for target, record in sorted(receipts.items()):
+            case = _header_case(target) or _case(record.get("case"))
+            if case in cases and target not in given:
+                print(f"{record['log']}: FAIL (recorded in the receipts but not given)")
+                missing[case].add(target)
+                ok = False
+    for case in sorted(set(groups) | set(rejected) | set(missing)):
+        items = groups.get(case, [])
         runs = [run for _, run in items]
         passed = sum(map(passes_window, runs))
         voids = sum(run.outcome == "VOID" for run in runs)
         identical = len({run.digest for run in runs}) == 1
         count_ok = len(runs) == RUNS_PER_CASE if counted or len(paths) > 1 else True
         unique = all(ids[run.run_id] == 1 for run in runs)
-        group_ok = count_ok and passed == len(runs) and identical and unique
+        group_ok = (bool(runs) and count_ok and passed == len(runs) and identical and unique
+                    and not rejected[case] and not missing[case])
+        if receipts is not None:
+            records = [receipts[path.resolve()] for path, _ in items]
+            for key in SHARED_IN_CASE:
+                if len({json.dumps(r.get(key), sort_keys=True) for r in records}) > 1:
+                    print(f"{case}: FAIL (the runs differ in {key})")
+                    group_ok = False
         window = "in window" if case in WINDOWS else "meet duration rule"
-        hashes = ("one hash" if len(runs) == 1 else
+        hashes = ("no accepted runs" if not runs else "one hash" if len(runs) == 1 else
                   "hashes identical" if identical else "hashes differ")
         void_text = f", {voids} VOID" if voids else ""
         count_text = f", expected {RUNS_PER_CASE} runs" if not count_ok else ""
-        print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}: "
-              f"{'PASS' if group_ok else 'FAIL'}")
+        rejected_text = f", {len(rejected[case])} rejected" if rejected[case] else ""
+        missing_text = f", {len(missing[case])} recorded but not given" if missing[case] else ""
+        print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}{rejected_text}"
+              f"{missing_text}: {'PASS' if group_ok else 'FAIL'}")
         ok &= group_ok
     return ok and bool(groups)
 
@@ -210,11 +498,40 @@ def _git(root: Path, *args: str) -> str:
                           check=True).stdout.strip()
 
 
+def _git_bytes(root: Path, *args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
+
+
 def verify_prereg(root: Path) -> bool:
     _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
              "prereg verification requires full git history")
-    prereg = _git(root, "log", "-1", "--format=%H", "--", "docs/PREREG.md")
-    _require(bool(prereg), "no prereg commit in git history")
+    # The rules count from the commit that created docs/PREREG.md. Later commits
+    # may only append (a dated section recording a change); none may change or
+    # remove a line that was there.
+    created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
+    _require(bool(created), "no prereg commit in git history")
+    prereg = created[-1]
+    # Append-only by content: at every commit, merges included, each parent's
+    # docs/PREREG.md must be an exact prefix of the commit's own.
+    blobs: dict[str, str] = {}
+
+    def blob(commit: str) -> str:
+        if commit not in blobs:
+            listed = _git(root, "ls-tree", commit, "--", "docs/PREREG.md").split()
+            blobs[commit] = listed[2] if len(listed) >= 3 else ""
+        return blobs[commit]
+
+    for line in _git(root, "rev-list", "--parents", "HEAD").splitlines():
+        commit, *parents = line.split()
+        mine = blob(commit)
+        for parent in parents:
+            theirs = blob(parent)
+            if not theirs or theirs == mine:
+                continue
+            old = _git_bytes(root, "cat-file", "blob", theirs)
+            new = _git_bytes(root, "cat-file", "blob", mine) if mine else b""
+            _require(new.startswith(old),
+                     f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())
     if not additions:
@@ -228,9 +545,118 @@ def verify_prereg(root: Path) -> bool:
     return True
 
 
+COVERAGE_ARMS = {"green": ("PASS", 0), "red": ("FAIL", 1)}
+
+
+def _fields(text: str) -> dict[str, list[str]]:
+    fields: dict[str, list[str]] = defaultdict(list)
+    for line in text.split("--- guest output ---", 1)[0].splitlines():
+        key, sep, value = line.partition(": ")
+        if sep:
+            fields[key].append(value)
+    return fields
+
+
+def _one(fields: dict[str, list[str]], key: str) -> str | None:
+    values = fields.get(key, [])
+    return values[0] if len(values) == 1 else None
+
+
+def coverage_arm(text: str, wrapper: str, kind: str) -> tuple[str | None, dict[str, str]]:
+    """Check one wrapper-test transcript (evidence/coverage/<wrapper>-<kind>.txt).
+
+    Returns (problem or None, identity). The transcript must name the wrapper
+    and arm once, show guest exit 0, hold exactly one wrapper status line and
+    one wraptest exit line in the guest output, and those must be the arm's
+    expected result (green: PASS and exit 0; red: FAIL and exit 1). The same
+    function decides the arm in tests/guest/coverage.py and in this checker.
+    """
+    want_status, want_exit = COVERAGE_ARMS[kind]
+    fields = _fields(text)
+    if _one(fields, "wrapper") != wrapper:
+        return f"wrapper line is not exactly one 'wrapper: {wrapper}'", {}
+    if _one(fields, "run") != f"{kind} (expects {want_status})":
+        return f"run line is not exactly one '{kind} (expects {want_status})'", {}
+    if _one(fields, "guest exit") != "0":
+        return f"guest exit {fields.get('guest exit')}, want exactly one 0", {}
+    head, sep, rest = text.partition("\n--- guest output ---\n")
+    output, sep2, tail = rest.partition("\n--- end ---\n")
+    if not (sep and sep2) or "--- guest output ---" in tail or "--- end ---" in output:
+        return "no single guest output section", {}
+    statuses = [m.groups() for m in re.finditer(r"^(PASS|FAIL) (\S+?)(?::.*)?$", output, re.M)]
+    exits = re.findall(r"^wraptest exit (\d+)$", output, re.M)
+    if len(statuses) != 1 or len(exits) != 1:
+        return f"{len(statuses)} wrapper status lines and {len(exits)} wraptest exit lines, want one of each", {}
+    if statuses[0] != (want_status, wrapper) or int(exits[0]) != want_exit:
+        return (f"guest output says {statuses[0][0]} {statuses[0][1]}, exit {exits[0]}; "
+                f"the {kind} arm needs {want_status} {wrapper}, exit {want_exit}"), {}
+    if tail.strip() != "verdict: as expected":
+        return "the transcript does not end 'verdict: as expected'", {}
+    library = re.fullmatch(r"(\S+) sha256 ([0-9a-f]{64})", _one(fields, "library") or "")
+    warpd_lines = re.findall(r"^warpd sha256 ([0-9a-f]{64})$", head, re.M)
+    test_lines = re.findall(r"^wraptest sha256 ([0-9a-f]{64})$", head, re.M)
+    warpd = re.fullmatch(r"([0-9a-f]{64})", warpd_lines[0]) if len(warpd_lines) == 1 else None
+    test = re.fullmatch(r"([0-9a-f]{64})", test_lines[0]) if len(test_lines) == 1 else None
+    code_sha = _one(fields, "code_sha") or ""
+    if not (library and warpd and test and re.fullmatch(r"[0-9a-f]{40}", code_sha)):
+        return "missing code_sha, library, warpd or wraptest identity", {}
+    want_lib = "libwarp/libwarp.so" if kind == "green" else f"libwarp/mutants/libwarp-no-{wrapper}.so"
+    if library.group(1) != want_lib:
+        return f"library {library.group(1)}, the {kind} arm runs {want_lib}", {}
+    return None, {"code_sha": code_sha, "library": library.group(2), "warpd": warpd.group(1),
+                  "wraptest": test.group(1)}
+
+
+def coverage_static(text: str, wrapper: str) -> tuple[str | None, dict[str, str]]:
+    """Check evidence/coverage/static/<wrapper>.txt: a hit, and the hashes it read."""
+    fields = _fields(text)
+    pattern = r"(yes|no) \(sha256 ([0-9a-f]{64})\)"
+    lib = re.fullmatch(pattern, _one(fields, f"libwarp.so exports {wrapper}") or "")
+    mutant = re.fullmatch(pattern, _one(fields, f"libwarp-no-{wrapper}.so exports {wrapper}") or "")
+    test = re.fullmatch(pattern, _one(fields, f"wraptest imports {wrapper}") or "")
+    code_sha = _one(fields, "code_sha") or ""
+    if _one(fields, "wrapper") != wrapper or not (lib and mutant and test and re.fullmatch(r"[0-9a-f]{40}", code_sha)):
+        return "static file does not name this wrapper with three hashed results and a code_sha", {}
+    if (lib.group(1), mutant.group(1), test.group(1)) != ("yes", "no", "yes") or _one(fields, "static hit") != "yes":
+        return (f"static result: library exports {lib.group(1)}, mutant exports {mutant.group(1)}, "
+                f"wraptest imports {test.group(1)}, hit {_one(fields, 'static hit')}"), {}
+    return None, {"code_sha": code_sha, "library": lib.group(2), "mutant": mutant.group(2),
+                  "wraptest": test.group(2)}
+
+
+def coverage_row_problem(row: dict, root: Path, code_sha: object) -> str | None:
+    """Why a COVERED row is not backed by its three files, or None."""
+    wrapper = row.get("wrapper")
+    if not _text(wrapper):
+        return "no wrapper name"
+    texts = {}
+    for field in ("green_log", "red_mutant_log", "static_hit"):
+        value = row.get(field)
+        target = (root / value).resolve() if _text(value) else None
+        if target is None or not target.is_relative_to(root.resolve()) or not target.is_file():
+            return f"missing {field} file"
+        texts[field] = target.read_text(encoding="utf-8")
+    problem, green = coverage_arm(texts["green_log"], wrapper, "green")
+    if problem:
+        return f"green: {problem}"
+    problem, red = coverage_arm(texts["red_mutant_log"], wrapper, "red")
+    if problem:
+        return f"red: {problem}"
+    problem, static = coverage_static(texts["static_hit"], wrapper)
+    if problem:
+        return f"static: {problem}"
+    if not (green["code_sha"] == red["code_sha"] == static["code_sha"] == code_sha):
+        return "code_sha differs between the three files and docs/coverage.json"
+    if not (green["wraptest"] == red["wraptest"] == static["wraptest"] and green["warpd"] == red["warpd"]):
+        return "the green and red runs and the static check name different wraptest or warpd binaries"
+    if green["library"] != static["library"] or red["library"] != static["mutant"]:
+        return "the libraries the runs used are not the ones the static check read"
+    return None
+
+
 def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
-    rows = data.get("wrappers") if isinstance(data, dict) else data
+    rows = data.get("wrappers") if isinstance(data, dict) else None
     _require(isinstance(rows, list) and bool(rows), "coverage requires a nonempty wrappers list")
     ok = True
     for index, row in enumerate(rows, 1):
@@ -238,14 +664,12 @@ def verify_coverage(path: Path, root: Path) -> bool:
                  f"invalid status in coverage row {index}")
         if row["status"] == "UNCOVERED":
             continue
-        for field in ("green_log", "red_mutant_log", "static_hit"):
-            value = row.get(field)
-            target = (root / value).resolve() if _text(value) else None
-            if target is None or not target.is_relative_to(root.resolve()) or not target.is_file():
-                print(f"coverage row {index}: missing {field} file: FAIL")
-                ok = False
-    if ok:
-        print(f"coverage: checked {len(rows)} wrapper row(s): PASS")
+        problem = coverage_row_problem(row, root, data.get("code_sha"))
+        if problem:
+            print(f"coverage row {index} ({row.get('wrapper')}): {problem}: FAIL")
+            ok = False
+    covered = sum(row["status"] == "COVERED" for row in rows)
+    print(f"coverage: checked {len(rows)} wrapper row(s), {covered} COVERED: {'PASS' if ok else 'FAIL'}")
     return ok
 
 
@@ -253,14 +677,32 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
     parser.add_argument("--counted", action="store_true", help="require five runs even for one log")
+    parser.add_argument("--runs", type=Path, help="runs.json with the runner's receipts (needed with --counted)")
+    parser.add_argument("--no-receipts", action="store_true",
+                        help="with --counted, check the logs alone (for evidence/counted/, made before receipts)")
     parser.add_argument("--prereg", action="store_true")
     parser.add_argument("--coverage", type=Path)
     args = parser.parse_args()
     if not (args.logs or args.prereg or args.coverage) or (args.counted and not args.logs):
         parser.error("provide logs, --prereg or --coverage")
+    if args.counted and bool(args.runs) == args.no_receipts:
+        parser.error("--counted needs --runs RUNS_JSON, or --no-receipts to check the logs alone")
     ok = True
     if args.logs:
-        ok &= verify_logs(args.logs, counted=args.counted)
+        receipts = None
+        if args.runs:
+            try:
+                receipts = load_receipts(args.runs)
+            except (OSError, ValueError) as error:
+                print(f"receipts: FAIL ({error})")
+                print("verdict: FAIL")
+                return 1
+            if any(r["_format"] == 1 for r in receipts.values()):
+                print("receipts: format 1 (made before the ventd command line was recorded); "
+                      "ventd_argv is not checked")
+        elif args.no_receipts:
+            print("receipts: NOT CHECKED (--no-receipts); log bytes are not bound to a runner record")
+        ok &= verify_logs(args.logs, counted=args.counted, receipts=receipts)
     for label, check in (
         ("prereg", (lambda: verify_prereg(ROOT)) if args.prereg else None),
         ("coverage", (lambda: verify_coverage(args.coverage, ROOT)) if args.coverage else None),
@@ -272,6 +714,8 @@ def main() -> int:
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"{label}: FAIL ({error})", file=sys.stderr)
             ok = False
+    # One closing line, always the same verdict as the exit status.
+    print(f"verdict: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 
 

@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -71,10 +72,10 @@ class GuardsTest(unittest.TestCase):
         field = "per_" + "wake"
         path = "evidence/fixture.jsonl"
         self.write(path, json.dumps({"detail": {"used": 4, "note": f"label {field}"}}))
-        control = self.cli("check_banned_api.py")
+        control = self.cli("check_banned_api.py", "--min-sources", "0")
         self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
         self.write(path, json.dumps({"detail": {field: 42}}))
-        red = self.cli("check_banned_api.py")
+        red = self.cli("check_banned_api.py", "--min-sources", "0")
         self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
         self.assertIn(f"{path}:1: private timing field {field}", red.stdout)
 
@@ -103,6 +104,103 @@ class GuardsTest(unittest.TestCase):
         self.write("src/fixture.cpp", "\n".join(examples))
         self.write("Makefile", "CXXFLAGS += -std=gnu" + "++20\n")
         self.assertEqual(len(scan(self.root)), 12)
+
+    def test_guest_source_folders_are_scanned(self):
+        for folder in ("engine/warpd", "ventd", "probes", "libwarp", "tests/guest"):
+            self.write(f"{folder}/fixture.c", "Interrupt" + "Attach(1);")
+        self.write("tools/fixture.py", "Interrupt" + "Attach(1)")
+        found = scan(self.root)
+        self.assertEqual(len(found), 5, found)
+        self.assertFalse(any(f.startswith("tools/") for f in found))
+
+    def test_interrupt_attach_thread_and_event_are_allowed(self):
+        self.write("engine/fixture.c", "Interrupt" + "AttachThread(1, 0);\nInterrupt" + "AttachEvent(1, &ev, 0);\n")
+        self.assertEqual(scan(self.root), [])
+        self.write("engine/fixture.c", "Interrupt" + "Attach (1, h, 0, 0, 0);\n")
+        self.assertEqual(len(scan(self.root)), 1)
+
+    def test_a_scan_below_the_source_floor_fails(self):
+        self.copy_tool("check_banned_api.py")
+        self.write("engine/one.c", "int x;\n")
+        self.write("ventd/two.c", "int y;\n")
+        empty = self.cli("check_banned_api.py")
+        self.assertEqual(empty.returncode, 1, empty.stdout)
+        self.assertIn("FAIL scanned 2 C/C++ file(s)", empty.stdout)
+        self.assertEqual(self.cli("check_banned_api.py", "--min-sources", "2").returncode, 0)
+
+    def test_the_repo_meets_the_source_floor(self):
+        result = subprocess.run([sys.executable, str(ROOT / "tools/check_banned_api.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        scanned = int(re.search(r"(\d+) C/C\+\+ file\(s\) scanned", result.stdout).group(1))
+        self.assertGreaterEqual(scanned, 30)
+
+    def test_clock_comparison_fields_are_refused_on_the_wire(self):
+        speed = "speed" + "up"
+        self.write("engine/lnbridge/fixture.cpp", 'std::string s = "{\\"v\\":1,\\"' + speed + '\\":2}";\n')
+        self.write("web/panel/fixture.js", "const frame = {" + "rat" + "io: 3};\n")
+        self.write("config/fixture.json", '{"virtual_days_per_real_' + 'minute": 4}\n')
+        self.write("docs/prose.md", "The panel shows both clocks; it states no " + "rat" + "io.\n")
+        self.write("web/site/README.md", "- Text and ground pairs, contrast " + "rat" + "io: 13.38\n")
+        self.write("web/site/base.css", ".card { aspect-" + "rat" + "io: 16 / 9; }\n")
+        self.write("docs/timing.md", "per_" + "wake: 12\n")
+        found = scan(self.root)
+        self.assertEqual(len(found), 4, found)
+        self.assertTrue(any(f.startswith("docs/timing.md:1: private timing field per_wake") for f in found))
+        self.assertTrue(any(f.startswith("engine/lnbridge/fixture.cpp:1: private timing field " + speed) for f in found))
+        self.assertTrue(any(f.startswith("web/panel/fixture.js:1") for f in found))
+        self.assertTrue(any(f.startswith("config/fixture.json:1") for f in found))
+
+    def test_clock_comparison_keys_in_subscripts_and_setters_are_refused(self):
+        sp = "speed" + "up"
+        forms = {
+            "tests/guest/sub.py": f'payload["{sp}"] = 3\n',
+            "web/panel/sub.js": "frame['rat" + "io'] = 1\n",
+            "web/panel/computed.js": "const f = {[`x_fast" + "er`]: 2}\n",
+            "web/panel/map.js": f'm.set("{sp}", 4)\n',
+            "tests/guest/attr.py": f'setattr(o, "{sp}", 1)\n',
+            "engine/lnbridge/sub.cpp": 'j["days_per_min' + 'ute"] = x;\n',
+            "web/panel/read.ts": f'const v = frame["{sp}"]\n',
+        }
+        for path, text in forms.items():
+            self.write(path, text)
+        self.write("web/panel/fine.js", 'frame["value"] = 1; if (k == "ratio") {}\n')
+        found = scan(self.root)
+        self.assertEqual(sorted(f.split(":")[0] for f in found), sorted(forms), found)
+
+    def test_a_trailer_after_a_control_byte_is_still_found(self):
+        from tools.check_trailers import offending, parse_log
+        co = "Co-" + "authored-by"
+        log = f"aaa\nFix\x01 with a control byte\n\n{co}: Someone <x@y>\n\0bbb\nClean\n\0"
+        self.assertEqual(offending(parse_log(log)), ["aaa"])
+
+    def test_a_setter_whose_receiver_is_a_call_is_refused(self):
+        self.write("web/panel/call.js", 'Reflect.set(getPayload(), "per_' + 'wake", 5)\n')
+        self.write("tests/guest/call.py", 'setattr(make(a, b), "speed' + 'up", 1)\n')
+        self.assertEqual(sorted(f.split(":")[0] for f in scan(self.root)), ["tests/guest/call.py", "web/panel/call.js"])
+
+    def test_a_setter_with_a_space_before_its_parenthesis_is_refused(self):
+        self.write("web/panel/space.js", 'm.set ("speed' + 'up", 1)\n')
+        self.assertEqual([f.split(":")[0] for f in scan(self.root)], ["web/panel/space.js"])
+
+    def test_attribution_lines_are_refused_and_sentences_pass(self):
+        from tools.check_trailers import offending
+        co, gen = "Co-" + "Authored-By", "Gene" + "rated with"
+        bad = [("a", f"Fix\n\n{co}: Someone <x@y>"), ("b", f"Fix\n\n{co.lower()}: s"),
+               ("c", f"PR\n\n\U0001F916 {gen} [Tool](https://example.com)"), ("d", f"Fix\n\n- {gen} a tool"),
+               ("g", f"Body\n\n{gen} [Claude Code](https://claude.com/claude-code)")]
+        good = [("e", "Merge\n\nweb/site/src/qnx-map.json is re" + gen.lower() + " the script"),
+                ("f", "Explain how attribution is checked")]
+        self.assertEqual(offending(bad + good), ["a", "b", "c", "d", "g"])
+
+    def test_real_time_counts_are_refused_with_a_value_and_pass_once_removed(self):
+        po, sc = "pol" + "ls", "sca" + "ns"
+        self.write("evidence/planted/run.txt", f"warpd: done events=3 releases=1440 {sc}=1445 {po}=5\n")
+        self.write("docs/note.md", f"{sc}: 12\n")
+        self.write("evidence/serial/boot.log", f"warpd: done {sc}=[removed] {po}=[removed]\n")
+        found = scan(self.root)
+        self.assertEqual(sorted(f.split(":")[0] for f in found), ["docs/note.md", "evidence/planted/run.txt",
+                                                                   "evidence/planted/run.txt"], found)
 
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")

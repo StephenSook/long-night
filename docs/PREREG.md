@@ -31,3 +31,18 @@ P1 to P10 (image identity, symbol diff, interposition reach, thread state reads,
 ## What would make us change the claim
 - If the sparse profile cannot reach virtual day 170.67 within 60 real minutes, the run is still shown, labelled a time-lapse of a real run, and no speed claim is made.
 - A coverage row is COVERED only with a green on-target test, a red mutant run and a static hit. Anything else is UNCOVERED and listed as a limit.
+
+## 2026-12-11: the forecast method was changed after the rule above (recorded, not pre-registered)
+This section records a change after the fact. Nothing above it was edited.
+- The first forecast (`7a4ccf2`) was the block bootstrap stated above: the day-20 line fit refitted on 48-hour moving blocks. On the host calibration seeds 0 to 199 its interval covered 86.5% of the failure days, outside the 93% to 97% band (`docs/FORECAST.md`, "Seed split").
+- After that result the method was changed (`ecffdf1`): each refit's error is scaled by its own standard error and an independent future residual is added (`docs/FORECAST.md`, "Selected method"). The change was developed and tuned only on separate seeds 10000 to 10199.
+- The changed method was then run once on seeds 0 to 199. That is the second use of those seeds: the first use is what showed the first method failed. Result: 187 of 200 (93.5%), inside the band, with a Wilson 95% interval of 89.20% to 96.16% (`evidence/forecast/calibration.json`). The low end is below 93%, so this calibration does not show coverage of at least 93% with confidence, and single forecasts are labelled uncalibrated.
+- The on-target rule above (the real failure day inside the interval for 5 of 5 seeds) is unchanged.
+
+## 2026-12-11: the on-target forecast runs (stated before they run)
+Appended before any of these runs, and before any forecast was computed for these seeds.
+- Seeds 20000, 20001, 20002, 20003 and 20004 (`scenarios/runs/forecast.json`). None was used in forecast development (10000 to 10199) or calibration (0 to 199).
+- Each seed is one run on the guest: `ventd --defect table --period-ms 60000 --seed <seed>` (the ward-seeded scenario), launched by `run1.sh` exactly like a counted run (`warp-run --one-thread`, `warpd --admit-only`, format 3 receipt), into `evidence/forecast-on-target/`.
+- A run counts only if its log verifies: its events must equal `host/refmodel.py`'s ward-seeded events for that seed (`tools/verify_evidence.py`).
+- The forecast is `host/forecast.py` on that run's own log, using only the table samples up to virtual day 20, with 10,000 resamples and the scenario seed as the bootstrap seed (the calibration settings).
+- Pass: the run's own failure day lies inside its 95% interval for 5 of 5 seeds. A VOID run or a log that does not verify is a miss. The interval stays labelled uncalibrated (section above).
