@@ -794,6 +794,9 @@ void try_release()
     // not polled.
     bool fired = idle_poll_fired;
     idle_poll_fired = false;
+    // Until every admitted process has joined or died, keep looking: one can
+    // die without ever sending warpd a message.
+    if (!group_formed()) arm_poll(opt.idle_poll_us);
     if (!heap.empty() || members.empty()) return;
     if (opt.hold && (!opt.quiesce_check || !opt.closed_group)) {
         // Keep scanning while members exist, even when the group is quiet: a
@@ -1458,7 +1461,12 @@ int main(int argc, char **argv)
         dispatch_handler(ctp);
         if (stop_requested) break;
         try_release();
-        if (opt.exit_when_empty && had_members && members.empty()) finish_and_exit(0);
+        if (opt.exit_when_empty && members.empty() && (had_members || !admits.empty()) && group_formed()) {
+            // With admitted processes, only once each has joined or died.
+            if (!had_members && !elog.voided())
+                elog.void_run(elapsed(), "{\"reason\":\"no admitted process joined\"}");
+            finish_and_exit(0);
+        }
     }
     // Stopped by a signal while the run was live: the run is VOID.
     if (had_members && !members.empty())
