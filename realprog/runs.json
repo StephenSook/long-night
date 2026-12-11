@@ -1,0 +1,30 @@
+{
+ "format": "longnight-real-runs/1",
+ "about": "How the real-program runs of docs/PREREG.md (2026-12-11, the real-program runs) are executed on the QNX guest. Committed before the first of those runs. realprog/run_real.py reads this file; tools/verify_realprog.py checks the results against it.",
+ "program": "coreMQTT (https://github.com/FreeRTOS/coreMQTT, MIT), unmodified upstream source pinned in realprog/coremqtt/pins.json, with our glue realprog/coremqtt/glue/mqtt_uptime.c",
+ "bug": "issue #286, sendBuffer may fail because of tick timer rollover; fixed by pull request #288 (commit e40e9a3), first released in v2.3.0",
+ "runs_per_case": 5,
+ "cases": {
+  "mqtt-v2.2.0": {
+   "binary": "mqtt-uptime-v2.2.0",
+   "args": ["--days", "100"],
+   "expect": "FAIL_DETECTED",
+   "exit": 3,
+   "fail_day_window": [49.710038, 49.71027],
+   "fail_get_time_ms_window": [4294947296, 4294967295],
+   "fail_status": "MQTTSendFailed"
+  },
+  "mqtt-v2.3.0": {
+   "binary": "mqtt-uptime-v2.3.0",
+   "args": ["--days", "100"],
+   "expect": "NO_FAILURE",
+   "exit": 0,
+   "horizon_days": 100
+  }
+ },
+ "group": {
+  "warpd": "--runmask 8 --admit-only <pid> --exit-when-empty, default 2027 epoch",
+  "member": "warp-run --lib <batch>/libwarp.so --member 0 --events --one-thread"
+ },
+ "real_time": "Real durations are recorded privately and never published (QNX licence 4.6(i))."
+}
