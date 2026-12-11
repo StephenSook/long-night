@@ -1,0 +1,12 @@
+{
+  "format": "longnight-forecast-runs/1",
+  "about": "The on-target forecast runs of docs/PREREG.md (section dated 2026-12-11, stated before they run). engine/run_counted.py --forecast reads this file.",
+  "scenario": "ward-seeded",
+  "case": "table",
+  "seeds": [20000, 20001, 20002, 20003, 20004],
+  "seeds_why": "Not used in forecast development (10000 to 10199) or calibration (0 to 199); fixed before any forecast was computed for them.",
+  "cutoff_day": 20,
+  "resamples": 10000,
+  "bootstrap_seed": "the scenario seed (calibration settings, base seed 0)",
+  "pass_rule": "The run's own failure day lies inside its 95% interval for 5 of 5 seeds; a VOID run or a log that does not verify is a miss."
+}
