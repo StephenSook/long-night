@@ -20,6 +20,13 @@
    "expect": "not-our-image",
    "pass": true,
    "run_id": "boot-not-our-image-20261211T193832Z"
+  },
+  {
+   "code_sha": "ee1b20eee2a7840c701414000ea3b0ed85f01d9a",
+   "exit": 0,
+   "expect": "pass",
+   "pass": true,
+   "run_id": "boot-pass-20261211T200722Z"
   }
  ]
 }
