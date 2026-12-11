@@ -96,6 +96,47 @@ def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
     return out
 
 
+# Priority with policy and runmask that pidin must show for each bench program,
+# keyed by a fragment of its arguments (config/slm/longnight.xml header).
+PLACEMENT = {
+    "lnwatch ": ("50f", 0x1),
+    "ventd --defect table --period-ms 100 ": ("45f", 0x2),
+    "lnbridge ": ("35f", 0x4),
+    "warpd ": ("30f", 0x8),
+    "ventd --defect table --period-ms 60000 ": ("10r", 0x8),
+}
+
+
+def placement_problems(text: str) -> list[str]:
+    """Differences between pidin's report (placement.txt) and PLACEMENT."""
+    found = {}
+    for block in text.strip().split("\n\n"):
+        lines = block.splitlines()
+        if len(lines) < 3:
+            continue
+        key = next((k for k in PLACEMENT if (lines[0] + " ").startswith(k)), None)
+        if key is None:
+            continue
+        cells = lines[1].split()
+        mask = re.search(r"Runmask\s*:\s*0x([0-9a-fA-F]+)", lines[2])
+        found[key] = (cells[3] if len(cells) > 3 else "?", int(mask.group(1), 16) if mask else -1)
+    problems = []
+    for key, (prio, mask) in PLACEMENT.items():
+        name = key.strip()
+        if key not in found:
+            problems.append(f"{name}: not in pidin's report")
+        elif found[key] != (prio, mask):
+            problems.append(f"{name}: pidin shows {found[key][0]} on 0x{found[key][1]:x}, want {prio} on 0x{mask:x}")
+    return problems
+
+
+def dirty_bench_files() -> list[str]:
+    """Bench inputs with uncommitted changes: the SLM config, the start scripts, this script."""
+    out = subprocess.run(["git", "status", "--porcelain", "--", "config/slm", "config/bench",
+                          "tests/guest/bench.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return sorted(line[3:] for line in out.splitlines() if line.strip())
+
+
 STATE_FRAMES = ("hello", "twin", "fault", "watchdog")
 
 
@@ -137,6 +178,9 @@ def setup(code_sha: str, trial: bool = False) -> dict[str, str]:
     record = json.loads(record_path.read_text()) if record_path.exists() else None
     hashes = {name: sha256(ROOT / rel) for name, rel in BINARIES.items() if (ROOT / rel).exists()}
     problem = None if trial else build_record_problem(record, code_sha, hashes, BINARIES)
+    if not trial and dirty_bench_files():
+        problem = (f"uncommitted changes in {', '.join(dirty_bench_files())}; a counted bench uploads only "
+                   "committed files (use --trial to try a change)")
     if len(hashes) != len(BINARIES):
         problem = "a binary is missing from build-qnx/; run engine/build.py"
     if problem:
@@ -348,6 +392,9 @@ def main(argv: list[str]) -> int:
     (out / "placement.txt").write_text(placed)
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
+    off = placement_problems(placed)
+    checks.append(("pidin shows every bench program at its planned priority and runmask"
+                   + (f" ({'; '.join(off)})" if off else ""), not off))
     # The first aged run ended on its own; the second was stopped with the bench.
     first = out / Path(paths[0]).name if paths else None
     verified = first is not None and first.exists() and subprocess.run(
@@ -372,6 +419,7 @@ def main(argv: list[str]) -> int:
     manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "binary_sha256": hashes,
                              "checks": [{"name": n, "pass": ok} for n, ok in checks],
+                             "config_sha256": {name: sha256(ROOT / rel) for name, rel in SCRIPTS.items()},
                              "aged_runs": [{"run_id": r, "status": st} for r, st in statuses],
                              "rc": rc})
     MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")

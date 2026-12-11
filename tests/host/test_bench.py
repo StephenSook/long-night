@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from bench import ENDED, STOPPED_BY_BENCH, classify_aged_runs, teardown_text  # noqa: E402
+from bench import (ENDED, STOPPED_BY_BENCH, classify_aged_runs, dirty_bench_files,  # noqa: E402
+                   placement_problems, teardown_text)
 
 BENCH = ROOT / "evidence" / "bench"
 
@@ -49,6 +50,40 @@ class ClassifyTest(unittest.TestCase):
         self.assertTrue(lines[0].startswith("bench-aged-1-X: ENDED."))
         self.assertTrue(lines[1].startswith("bench-aged-2-Y: STOPPED BY BENCH."))
         self.assertIn("its NO_FAILURE footer is not a result", lines[1])
+
+
+class PlacementTest(unittest.TestCase):
+    def committed(self):
+        return (BENCH / "bench-20261211T044959Z" / "placement.txt").read_text()
+
+    def test_the_committed_placement_matches_the_plan(self):
+        self.assertEqual(placement_problems(self.committed()), [])
+
+    def test_a_wrong_priority_or_runmask_is_reported(self):
+        text = self.committed()
+        wrong_prio = text.replace("tmp/ln-bench/bin/ventd        45f", "tmp/ln-bench/bin/ventd        44f", 1)
+        self.assertEqual(len(placement_problems(wrong_prio)), 1, placement_problems(wrong_prio))
+        wrong_mask = text.replace("Runmask     : 0x00000004", "Runmask     : 0x0000000f", 1)
+        self.assertIn("lnbridge", " ".join(placement_problems(wrong_mask)))
+
+    def test_a_missing_program_is_reported(self):
+        blocks = self.committed().split("\n\n")
+        without = "\n\n".join(b for b in blocks if not b.startswith("lnwatch"))
+        self.assertIn("lnwatch", " ".join(placement_problems(without)))
+
+
+class CleanTreeTest(unittest.TestCase):
+    def test_the_bench_inputs_are_checked_for_uncommitted_changes(self):
+        # dirty_bench_files() asks git about exactly the files the bench uploads
+        # or runs; on a clean checkout it reports none.
+        self.assertIsInstance(dirty_bench_files(), list)
+        target = ROOT / "config" / "slm" / "longnight.xml"
+        original = target.read_text()
+        try:
+            target.write_text(original.replace("45f", "44f", 1))
+            self.assertIn("config/slm/longnight.xml", dirty_bench_files())
+        finally:
+            target.write_text(original)
 
 
 class CommittedBenchTest(unittest.TestCase):
