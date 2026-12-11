@@ -19,6 +19,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
 from host.refmodel import DAY_NS, MASK64, scenario
+from host.refmodel import events as model_events
 
 FORMAT = "longnight-evidence/1"
 HEADER = set("type format run_id case scenario seed code_sha guest_uname qemu_cmd prereg_sha started_utc".split())
@@ -72,6 +73,8 @@ class Run:
     digest: str
     members: frozenset = frozenset()
     member_tids: frozenset = frozenset()  # thread indexes seen on member events
+    scenario: str = ""
+    seed: int = 0
 
 
 def _require(condition: bool, message: str) -> None:
@@ -205,12 +208,30 @@ def read_run(path: Path) -> Run:
     _require(not saw_uncovered or outcome == "VOID", "an uncovered wait requires a VOID result")
     case = "none" if header["case"] == "fixed" else header["case"]
     return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest(), frozenset(members),
-               frozenset(member_tids))
+               frozenset(member_tids), header["scenario"], header["seed"])
+
+
+def model_digest(name: str, seed: int) -> tuple[str, int | None]:
+    """The normalized hash and failure vns of the host model's events for a scenario and seed."""
+    digest = hashlib.sha256()
+    failure = None
+    for i, record in enumerate(model_events(name, seed)):
+        if i:
+            digest.update(b"\n")
+        digest.update(canonical_event(record))
+        if record["kind"] == "fail" and failure is None:
+            failure = record["vns"]
+    return digest.hexdigest(), failure
 
 
 def passes_window(run: Run) -> bool:
     if run.outcome == "VOID":
         return False
+    if run.scenario == "ward-seeded":
+        # The failure day depends on the seed: the run must log exactly the
+        # host model's events for the seed in its header (host/refmodel.py).
+        digest, failure = model_digest("ward-seeded", run.seed)
+        return run.outcome == "FAIL_DETECTED" and run.failure_vns == failure and run.digest == digest
     if run.case in WINDOWS:
         lo, hi = WINDOWS[run.case]
         return (run.failure_vns is not None

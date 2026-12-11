@@ -27,9 +27,9 @@ class EvidenceTest(unittest.TestCase):
         self.root = Path(directory.name)
 
     def write_log(self, run_id, records, case="table", outcome="FAIL_DETECTED",
-                  when=TABLE_NS, **footer_edits):
+                  when=TABLE_NS, scenario_name="ward-quiet", seed=0, **footer_edits):
         header = dict(type="header", format="longnight-evidence/1", run_id=run_id,
-                      case=case, scenario="ward-quiet", seed=0, code_sha="0" * 40,
+                      case=case, scenario=scenario_name, seed=seed, code_sha="0" * 40,
                       guest_uname="fixture", qemu_cmd=["qemu-system-x86_64", "-nographic"],
                       prereg_sha="a" * 40, started_utc="2026-12-10T18:00:00Z")
         body = "\n".join(json.dumps(e, sort_keys=True, separators=(",", ":")) for e in records)
@@ -322,6 +322,24 @@ class EvidenceTest(unittest.TestCase):
         argv = ["--defect", "table", "--period-ms", "60000", "--breath-shm", "/ln-breath-aged"]
         self.assertIn("not a counted ventd option", counted_argv_problem(argv))
         self.assertIsNone(counted_argv_problem(["--defect", "none", "--period-ms", "60000", "--days", "3652"]))
+
+    def test_a_ward_seeded_run_must_log_the_model_events_for_its_seed(self):
+        # A ward-seeded run fails on a day that depends on its seed, so the
+        # table window does not apply; instead its events must be exactly the
+        # host model's for the seed in its header.
+        from host.refmodel import events as model_events
+        records = list(model_events("ward-seeded", 20000))
+        when = records[-1]["vns"]
+        good = self.write_log("ward-ok", records, when=when, scenario_name="ward-seeded", seed=20000)
+        self.assertTrue(passes_window(read_run(good)))
+        wrong_seed = self.write_log("ward-seed", records, when=when, scenario_name="ward-seeded", seed=20001)
+        self.assertFalse(passes_window(read_run(wrong_seed)))
+        changed = [dict(r) for r in records]
+        changed[3] = dict(changed[3], detail={**changed[3]["detail"], "id": 999999})
+        edited = self.write_log("ward-edit", changed, when=when, scenario_name="ward-seeded", seed=20000)
+        self.assertFalse(passes_window(read_run(edited)))
+        # The quiet table case keeps its fixed window.
+        self.assertFalse(passes_window(read_run(self.write_log("quiet", records, when=when))))
 
     def test_ventd_with_the_breath_page_logs_what_counted_2_logged(self):
         # From 36ec565 ventd can write a breath page (--breath-shm, off by
