@@ -51,8 +51,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from host.forecast import forecast, samples_before  # noqa: E402
-from host.refmodel import DAY_NS, scenario  # noqa: E402
+from host.forecast import forecast_of_log  # noqa: E402  (tools/verify_evidence.py --forecast uses it too)
+from host.refmodel import scenario  # noqa: E402
 from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, launch_problem,  # noqa: E402
                                    WARPD_MEMBER, canonical_event, counted_ventd_argv, read_run)
 
@@ -194,22 +194,6 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
             "warpd_argv": warpd_argv, "warp_run_argv": warp_run_argv, "warpd_selftest": selftest,
             "runner_verdict": verdict, "runner_note": "; ".join(why)}
 
-
-def forecast_of_log(log: Path, seed: int, cutoff_day: float, resamples: int) -> dict:
-    """host/forecast.py on a run's own log: the table samples up to cutoff_day only.
-
-    Says whether the run's own failure day lies inside the 95% interval. The
-    bootstrap is seeded with the scenario seed, as in the host calibration.
-    """
-    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    samples, capacity = samples_before(records, cutoff_day)
-    result = forecast(samples, capacity, resamples=resamples, seed=seed)
-    failure = records[-1].get("failure_vns") if records and records[-1].get("type") == "result" else None
-    day = None if failure is None else round(failure / DAY_NS, 6)
-    low, high = round(result.low, 6), round(result.high, 6)
-    return {"cutoff_day": cutoff_day, "resamples": resamples, "bootstrap_seed": seed,
-            "point_day": round(result.day, 6), "low": low, "high": high, "failure_day": day,
-            "hit": day is not None and low <= day <= high, "label": "uncalibrated"}
 
 
 def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,

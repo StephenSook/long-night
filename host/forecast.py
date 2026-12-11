@@ -206,6 +206,23 @@ def forecast(samples: list[tuple[int, int]], capacity: int, *,
                     _percentile(predictions, 0.975))
 
 
+def forecast_of_log(log: Path, seed: int, cutoff_day: float, resamples: int) -> dict:
+    """The forecast on a run's own log: the table samples up to cutoff_day only.
+
+    Says whether the run's own failure day lies inside the 95% interval. The
+    bootstrap is seeded with the scenario seed, as in the host calibration.
+    """
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    samples, capacity = samples_before(records, cutoff_day)
+    result = forecast(samples, capacity, resamples=resamples, seed=seed)
+    failure = records[-1].get("failure_vns") if records and records[-1].get("type") == "result" else None
+    day = None if failure is None else round(failure / DAY_NS, 6)
+    low, high = round(result.low, 6), round(result.high, 6)
+    return {"cutoff_day": cutoff_day, "resamples": resamples, "bootstrap_seed": seed,
+            "point_day": round(result.day, 6), "low": low, "high": high, "failure_day": day,
+            "hit": day is not None and low <= day <= high, "label": "uncalibrated"}
+
+
 def calibrate(*, seeds: int = CALIBRATION_SEEDS, resamples: int = DEFAULT_RESAMPLES,
               seed: int = 0, cutoff_day: float = DEFAULT_CUTOFF,
               start_seed: int = 0) -> tuple[int, int]:
