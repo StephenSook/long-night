@@ -517,7 +517,8 @@ class CardTest(BridgeTestCase):
                          ["fault"]["receipt_sha256"], HASH)
 
     def test_a_forecast_done_before_the_fault_goes_on_the_card(self):
-        helper = self.helper('{"low":170.5,"high":170.8}')
+        # The helper prints json.dumps(..., sort_keys=True): a space after each colon.
+        helper = self.helper('{"high": 170.8, "label": "uncalibrated", "low": 170.5}')
         log = self.aged_log(table_used(10, 1), table_used(21, 2))
         self.start("--forecast-helper", str(helper), "--python", sys.executable)
         time.sleep(1.0)  # the helper ran on the log before any fail line

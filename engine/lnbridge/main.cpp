@@ -638,6 +638,7 @@ struct Bench {
             std::size_t k = out.find(key);
             if (k == std::string::npos) return false;
             k += std::strlen(key);
+            while (k < out.size() && (out[k] == ' ' || out[k] == '\t')) k++; // json.dumps puts a space after ':'
             std::size_t e = out.find_first_not_of("0123456789.eE+-", k);
             v = out.substr(k, (e == std::string::npos ? out.size() : e) - k);
             char *end = nullptr;
@@ -660,7 +661,7 @@ struct Bench {
             r.forecast = ok ? 2 : 3;
             r.forecast_before_fail = ok && !r.failed;
             std::string stem = forecast_path.substr(forecast_path.rfind('/') + 1);
-            if (stem.size() > 6 && stem.compare(stem.size() - 6, 6, ".jsonl") == 0) stem.resize(stem.size() - 6);
+            if (stem.size() > 6 && stem.compare(stem.size() - 6, 6, ".jsonl") == 0) stem = stem.substr(0, stem.size() - 6);
             std::ofstream(opt.bench + "/forecast-" + stem + ".json")
                 << "{\"log\":" << jstr(stem + ".jsonl") << ",\"cutoff_day\":" << opt.forecast_cutoff_day
                 << ",\"helper_exit\":" << status << ",\"helper_output\":" << jstr(forecaster.out)
@@ -1013,8 +1014,12 @@ void finish_swap(int status)
     if (swap_client == nullptr) return;
     const char *line = status == 0 ? "200 OK" : status == 1 ? "409 Conflict" : status == 86 ? "503 Service Unavailable"
                                                                                            : "500 Internal Server Error";
-    answer(*swap_client, line, "{\"v\":1,\"swap\":\"fixed\",\"warpctl_exit\":" + std::to_string(status) +
-                                   ",\"message\":" + jstr(text) + "}");
+    std::string body = "{\"v\":1,\"swap\":\"fixed\",\"warpctl_exit\":";
+    body += std::to_string(status);
+    body += ",\"message\":";
+    body += jstr(text);
+    body += "}";
+    answer(*swap_client, line, body);
     swap_client->swap_pending = false;
     swap_client = nullptr;
 }
