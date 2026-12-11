@@ -708,6 +708,23 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
+    def test_a_merge_that_drops_an_empty_line_ending_a_section_is_refused(self):
+        # The empty line after </div> ends the HTML block; without it B is no heading.
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "R\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-12: B\nRule B\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-11: A\n<div>Rule A</div>\n\n")
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge("R\n\n## 2026-12-11: A\n<div>Rule A</div>\n## 2026-12-12: B\nRule B\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
     def test_an_octopus_merge_with_a_shared_section_passes(self):
         self.git("init", "-q", "-b", "main")
         self.add_commit("docs/PREREG.md", "R\n")

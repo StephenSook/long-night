@@ -538,11 +538,10 @@ def _extends(old: bytes, new: bytes) -> bool:
 
 
 def _section_lines(data: bytes) -> list[bytes]:
-    """The lines of an appended part, exact, without the empty lines at its two ends."""
+    """The lines of an appended part, exact, empty lines included. A final
+    newline ends the last line; it is not an extra empty line."""
     lines = data.split(b"\n")
-    while lines and lines[0] == b"":
-        lines.pop(0)
-    while lines and lines[-1] == b"":
+    if data.endswith(b"\n"):
         lines.pop()
     return lines
 
@@ -565,18 +564,22 @@ def _merge_is_append_only(base: bytes, parents: list[bytes], merged: bytes) -> b
         if tail and tail not in tails:
             tails.append(tail)
     # A part another parent also carries at its start (shared history) counts once.
+    # Known limit: a section cherry-picked onto both sides and then extended on
+    # each is refused (it would have to appear twice); that fails closed.
     tails = [t for t in tails if not any(o != t and o[:len(t)] == t for o in tails)]
     if len(tails) > MAX_MERGE_TAILS:
         return False
-    rest = merged[len(base):].split(b"\n")
+    rest = _section_lines(merged[len(base):])
 
     def match(at: int, left: list[list[bytes]]) -> bool:
-        while at < len(rest) and rest[at] == b"":
-            at += 1
+        # Each part must appear with every line exact, its own empty lines
+        # included; only extra empty lines may sit between parts.
         if not left:
-            return at == len(rest)
-        return any(rest[at:at + len(t)] == t and match(at + len(t), [o for o in left if o is not t])
-                   for t in left)
+            return all(line == b"" for line in rest[at:])
+        if any(rest[at:at + len(t)] == t and match(at + len(t), [o for o in left if o is not t])
+               for t in left):
+            return True
+        return at < len(rest) and rest[at] == b"" and match(at + 1, left)
 
     return match(0, tails)
 
