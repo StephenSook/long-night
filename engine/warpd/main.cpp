@@ -927,11 +927,18 @@ int on_swap(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     in.swap.build[sizeof in.swap.build - 1] = '\0';
     std::string build = in.swap.build;
     if (build != "fixed" && build != "faulty") return EINVAL;
+    // The bench folder may be writable by other users, so the temporary file
+    // is created afresh and never through a link: unlink whatever has its name
+    // (a link is removed, not followed), then create it exclusively.
     std::string tmp = std::string(opt.next_build_path) + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::trunc);
-        f << build << "\n";
-        if (!f.flush()) return EIO;
+    std::string line = build + "\n";
+    if (unlink(tmp.c_str()) != 0 && errno != ENOENT) return errno;
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) return errno;
+    bool written = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size());
+    if (close(fd) != 0 || !written) {
+        unlink(tmp.c_str());
+        return EIO;
     }
     if (std::rename(tmp.c_str(), opt.next_build_path) != 0) return errno;
     std::uint64_t e = elapsed();
