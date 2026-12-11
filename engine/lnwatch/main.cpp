@@ -2,10 +2,12 @@
 //
 // lnwatch creates a private channel, connects to it as a side channel and
 // arms a periodic CLOCK_MONOTONIC timer that delivers a pulse there
-// (SIGEV_PULSE). Each pulse it reads the timer's overrun count, adds it to
-// its own miss count and rewrites its heartbeat file. lnbridge reports the
-// watchdog UP while that file is fresh and lnwatch's pid is alive, DOWN
-// otherwise.
+// (SIGEV_PULSE). Each pulse it rewrites its heartbeat file (seq, misses, pid,
+// period). A beat counts as missed when its pulse arrives more than one
+// period after it was due on the monotonic clock, or when expirations were
+// folded into one pulse (timer_getoverrun). lnbridge reports the watchdog UP
+// while the file changes within three periods (at least 1 s) and lnwatch's
+// pid is alive, DOWN otherwise.
 //
 // The miss count is a count of our own watchdog's late pulses. It goes only
 // to the heartbeat file and to standard error, which the bench keeps private
@@ -76,6 +78,13 @@ Options parse(int argc, char **argv)
     return o;
 }
 
+std::uint64_t mono_ns()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL + static_cast<std::uint64_t>(ts.tv_nsec);
+}
+
 // The pulse timer: our own channel, a side-channel connection to it, and a
 // periodic timer whose expiry is a pulse on that connection.
 int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer)
@@ -96,16 +105,17 @@ int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer)
     return chid;
 }
 
-// Writes "seq misses pid\n" to a temporary file and renames it over the beat
-// file, so a reader never sees a half-written line.
-void write_beat(const std::string &beat, std::uint64_t seq, std::uint64_t misses)
+// Writes "seq misses pid period_ms\n" to a temporary file and renames it over
+// the beat file, so a reader never sees a half-written line. The bridge reads
+// the period to know how old a beat may be.
+void write_beat(const std::string &beat, std::uint64_t seq, std::uint64_t misses, unsigned period_ms)
 {
     std::string tmp = beat + ".tmp";
     int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
     char line[96];
-    int n = std::snprintf(line, sizeof line, "%llu %llu %d\n", static_cast<unsigned long long>(seq),
-                          static_cast<unsigned long long>(misses), static_cast<int>(getpid()));
+    int n = std::snprintf(line, sizeof line, "%llu %llu %d %u\n", static_cast<unsigned long long>(seq),
+                          static_cast<unsigned long long>(misses), static_cast<int>(getpid()), period_ms);
     bool ok = n > 0 && write(fd, line, static_cast<size_t>(n)) == n;
     ok = close(fd) == 0 && ok;
     if (ok) rename(tmp.c_str(), beat.c_str());
@@ -135,6 +145,11 @@ int main(int argc, char **argv)
     int chid = arm_pulse_timer(o.period_ms, o.priority, &timer);
     std::fprintf(stderr, "lnwatch: ready pid=%d prio=%d runmask=0x%x beat=%s\n", static_cast<int>(getpid()),
                  o.priority, o.runmask, o.beat);
+    // A miss is a beat that came more than one period after it was due, read
+    // on the monotonic clock: QNX queues timer pulses, so after a pause the late
+    // pulses all arrive and timer_getoverrun() alone would count none of them.
+    const std::uint64_t period_ns = static_cast<std::uint64_t>(o.period_ms) * 1'000'000ULL;
+    const std::uint64_t t0 = mono_ns();
     std::uint64_t seq = 0, misses = 0;
     while (!stop_requested) {
         struct _pulse pulse;
@@ -144,8 +159,15 @@ int main(int argc, char **argv)
         }
         if (pulse.code != _PULSE_CODE_MINAVAIL) continue;
         int over = timer_getoverrun(timer);
-        if (over > 0) misses += static_cast<std::uint64_t>(over);
-        write_beat(o.beat, ++seq, misses);
+        if (over > 0) {
+            misses += static_cast<std::uint64_t>(over); // expirations folded into this pulse
+            seq += static_cast<std::uint64_t>(over);
+        }
+        ++seq;
+        std::uint64_t due = t0 + seq * period_ns;
+        std::uint64_t now = mono_ns();
+        if (now > due && now - due > period_ns) misses++;
+        write_beat(o.beat, seq, misses, o.period_ms);
     }
     std::fprintf(stderr, "lnwatch: stopped beats=%llu misses=%llu\n", static_cast<unsigned long long>(seq),
                  static_cast<unsigned long long>(misses));

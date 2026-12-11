@@ -276,6 +276,29 @@ class OrderTest(BridgeTestCase):
         self.assertTrue(stopped)
 
 
+class WatchdogTest(BridgeTestCase):
+    def beat(self, seq, pid, period_ms):
+        tmp = self.bench / "lnwatch.beat.tmp"
+        tmp.write_text(f"{seq} 0 {pid} {period_ms}\n")
+        tmp.replace(self.bench / "lnwatch.beat")
+
+    def test_the_stale_limit_follows_the_watchdog_period(self):
+        # A watchdog beating every 1.2 s (period 600 ms, late but alive) is UP
+        # throughout; a fixed 1 s limit would flap it DOWN between beats. When
+        # the beats stop it goes DOWN.
+        proc = self.sleeper()
+        self.beat(1, proc.pid, 600)
+        self.start()
+        s = self.open_stream()
+        for seq in range(2, 5):
+            time.sleep(1.2)
+            self.beat(seq, proc.pid, 600)
+        states = [d["state"] for e, d in self.read_for(s, 0.3) if e == "watchdog"]
+        self.assertEqual(states, ["UP"], states)
+        later = [d["state"] for e, d in self.read_for(s, 3.0) if e == "watchdog"]
+        self.assertEqual(later, ["DOWN"], later)
+
+
 class ExeTest(BridgeTestCase):
     def test_the_twin_hash_follows_exec(self):
         # A start script records its own pid, then execs the program. The bridge

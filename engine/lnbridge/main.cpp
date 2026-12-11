@@ -516,9 +516,14 @@ struct Bench {
             beat_seen = beat;
             beat_changed = now;
         }
+        // lnwatch writes "seq misses pid period_ms". The beat is stale after three
+        // of its own periods (at least kBeatStaleNs), so a slow watchdog is not
+        // read as a dead one.
+        unsigned long long seq = 0, missed = 0, period_ms = 0;
         int wpid = 0;
-        if (std::size_t sp = beat.rfind(' '); sp != std::string::npos) wpid = std::atoi(beat.c_str() + sp + 1);
-        std::string w = !beat.empty() && now - beat_changed < kBeatStaleNs && pid_alive(wpid) ? "UP" : "DOWN";
+        int fields = std::sscanf(beat.c_str(), "%llu %llu %d %llu", &seq, &missed, &wpid, &period_ms);
+        std::uint64_t stale = fields == 4 ? std::max<std::uint64_t>(3 * period_ms * 1'000'000ULL, kBeatStaleNs) : 0;
+        std::string w = fields == 4 && now - beat_changed < stale && pid_alive(wpid) ? "UP" : "DOWN";
         if (w != watchdog) {
             watchdog = w;
             broadcast("watchdog", "{\"v\":1,\"state\":\"" + w + "\"}");
