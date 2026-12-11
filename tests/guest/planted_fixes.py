@@ -17,10 +17,12 @@ records which binary each run used.
            --allow-threads so the thread check does not void it first). The
            first two runs expected a delivery failure and a VOID; they show
            delivery works, so warpd's void-on-failure path has no target test.
+  spawn    the member spawns a child that says hello and prints a fail line:
+           under --admit-only the child is refused (planted_spawn.c)
   utf8     a literal e-acute, the escaped pair \\u00c3\\u00a9 and a byte that is
            not UTF-8 log as three different details (planted_utf8.c)
-  admit    a process outside the launcher's tree runs while the member waits
-           and prints a fail line: warpd started with --admit-from refuses it,
+  admit    a process outside the launched member runs while the member waits
+           and prints a fail line: warpd started with --admit-only refuses it,
            so the run stays NO_FAILURE (planted_wait.c, planted_intruder.c)
 
 Usage: python3 -I tests/guest/planted_fixes.py <test> [--warpd PATH] [--label TEXT]
@@ -115,7 +117,7 @@ def t_admit(args) -> int:
     extra = (f"j=0; while [ ! -e {ready} ] && [ $j -lt 100 ]; do sleep 0.1; j=$((j+1)); done; "
              f"/tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member 1 --events -- /tmp/ln/planted_intruder; "
              f"echo \"intruder exit $?\"; kill -USR1 $L;")
-    p = run_planted("planted_wait", "planted-admit-intruder", warpd=args.warpd, admit=args.warpd is None,
+    p = run_planted("planted_wait", "planted-admit-intruder", warpd=args.warpd, admit=args.admit,
                     prog_args=ready, extra=extra, also=("planted_intruder",))
     events, footer = load(p)
     steps = [e["detail"].get("step") for e in events if e["kind"] == "read" and e["member"] == 0]
@@ -145,7 +147,22 @@ def t_utf8(args) -> int:
     return finish(p, "utf8", args.label, checks)
 
 
-TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8}
+def t_spawn(args) -> int:
+    p = run_planted("planted_spawn", "planted-admit-descendant", warpd=args.warpd, admit=args.admit,
+                    also=("planted_intruder",))
+    events, footer = load(p)
+    r = reads(events)
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)", r == [{"child_exit": 86}]),
+        ("no event from any slot but member 0", all(e["member"] == 0 for e in events)),
+        ("warpd footer and verifier say NO_FAILURE", footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
+    ]
+    return finish(p, "spawn", args.label, checks)
+
+
+TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
+         "spawn": t_spawn}
 
 
 def main(argv: list[str]) -> int:
@@ -153,6 +170,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("test", choices=sorted(TESTS))
     ap.add_argument("--warpd", type=Path)
     ap.add_argument("--label", default="")
+    ap.add_argument("--admit", default="--admit-only",
+                    help="warpd admission option for the admit and spawn tests ('' for none)")
     args = ap.parse_args(argv)
     return TESTS[args.test](args)
 

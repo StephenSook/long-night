@@ -6,8 +6,10 @@
 # The host runner builds the whole ventd command line (engine/run_counted.py).
 # Prints one line "run1-status <log> ventd=N warpd=N", which the runner reads.
 # The event log is written by warpd.
-# ventd starts from a launcher subshell, and warpd admits only that process
-# tree (--admit-from), so no other guest process can join the run or log.
+# ventd starts from a launcher subshell that execs warp-run and then ventd,
+# so ventd keeps the subshell's pid; warpd admits only that one process
+# (--admit-only), so no other guest process, not even a child of ventd, can
+# join the run or log.
 L=$1; H=$2
 if [ "$3" != "--" ]; then echo "run1: usage: run1.sh <log> <header> -- <ventd args...>"; exit 2; fi
 shift 3
@@ -17,7 +19,7 @@ if [ -e /dev/warp ]; then echo "run1: /dev/warp already exists; another warpd is
   if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
   exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd "$@" ) &
 VP=$!
-sudo -n $B/warpd --runmask 8 --admit-from $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
+sudo -n $B/warpd --runmask 8 --admit-only $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
 WP=$!
 wait $VP
 VS=$?

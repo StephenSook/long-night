@@ -2,7 +2,7 @@
  *
  * Blocks SIGUSR1, creates the file named by argv[1] to say it is ready, logs
  * one read, and waits (untimed) for SIGUSR1 from the test script, which first
- * runs an intruder outside the launcher's process tree. Run by
+ * runs an intruder that is not the launched member. Run by
  * tests/guest/planted_fixes.py. Test fixture only.
  */
 #include <fcntl.h>

@@ -44,12 +44,13 @@ def sha256(path: Path) -> str:
 
 
 def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path | None = None, *,
-                warpd_args: str = "", admit: bool = False, prog_args: str = "", extra: str = "",
+                warpd_args: str = "", admit: str = "", prog_args: str = "", extra: str = "",
                 also: tuple[str, ...] = ()) -> Planted:
     """Push the engine and build-qnx/tests/<program>, run it, pull the log.
 
     warpd, when given, replaces build-qnx/engine/warpd for this run. The member
-    starts from a launcher subshell; admit adds --admit-from <launcher pid>.
+    starts from a launcher subshell; admit names a warpd admission option
+    (--admit-only, or --admit-from on older builds) given the launcher pid.
     extra is shell run once /dev/warp exists, while the member runs; also names
     more build-qnx/tests programs to push.
     """
@@ -84,7 +85,7 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
             raise SystemExit("planted: header push failed")
     log_remote = f"/tmp/ln/{run_id}.jsonl"
     wait_dev = "i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done"
-    admit_arg = "--admit-from $L" if admit else ""
+    admit_arg = f"{admit} $L" if admit else ""
     cmd = (f"if [ -e /dev/warp ]; then echo 'planted: /dev/warp busy'; exit 90; fi; "
            f"( {wait_dev}; exec /tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member 0 --events -- "
            f"/tmp/ln/{program} {prog_args} ) & L=$!; "

@@ -3,8 +3,8 @@
 //
 // - Members load libwarp.so with LD_PRELOAD. Each process says hello once and
 //   gets a read-only mapping of the clock page (shm_create_handle, O_RDONLY).
-//   With --admit-from PID, only that process and its descendants may say
-//   hello; any other process is refused, so it cannot join or log.
+//   With --admit-only PID, only that one process may say hello; any other
+//   process, its own children included, is refused, so it cannot join or log.
 // - A timed wait becomes a devctl(DCMD_WARP_PARK) that warpd does not answer
 //   at once: the sender stays REPLY-blocked and warpd keeps its rcvid in a
 //   min-heap of virtual deadlines (earliest first, ties broken by logical
@@ -73,7 +73,7 @@ struct Options {
     bool exit_when_empty = false;
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
     bool allow_threads = false; // true only for development runs; see second_thread()
-    pid_t admit_root = 0;       // with --admit-from: only this process tree may join
+    pid_t admit_pid = 0;        // with --admit-only: the one process that may join
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
     int priority = 30;
@@ -555,31 +555,11 @@ int devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg, const union warp_msg &
     return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + sizeof out);
 }
 
-// True if pid is root or descends from it, following parent links that the
-// kernel reports (DCMD_PROC_INFO), never what the process says about itself.
-bool descends_from(pid_t pid, pid_t root)
-{
-    for (int depth = 0; depth < 64 && pid > 1; depth++) {
-        if (pid == root) return true;
-        char path[64];
-        std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
-        int fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) return false;
-        procfs_info info;
-        std::memset(&info, 0, sizeof info);
-        int r = devctl(fd, DCMD_PROC_INFO, &info, sizeof info, nullptr);
-        close(fd);
-        if (r != EOK) return false;
-        pid = info.parent;
-    }
-    return pid == root;
-}
-
 int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union warp_msg in)
 {
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
-    if (opt.admit_root > 0 && !descends_from(pid, opt.admit_root)) return EPERM;
+    if (opt.admit_pid > 0 && pid != opt.admit_pid) return EPERM;
     drop_member(pid); // a re-hello after fork or exec replaces the old entry
     char path[64];
     std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
@@ -754,7 +734,7 @@ void on_signal(int) { stop_requested = 1; }
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
-                 "             [--allow-threads] [--admit-from PID]\n");
+                 "             [--allow-threads] [--admit-only PID]\n");
     std::exit(2);
 }
 
@@ -772,7 +752,7 @@ void parse(int argc, char **argv)
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;
-        else if (a == "--admit-from") opt.admit_root = static_cast<pid_t>(std::strtol(next(), nullptr, 10));
+        else if (a == "--admit-only") opt.admit_pid = static_cast<pid_t>(std::strtol(next(), nullptr, 10));
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;

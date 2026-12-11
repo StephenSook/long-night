@@ -1,6 +1,8 @@
-/* PLANTED: a process outside the launcher's tree that tries to join the run
- * and report a failure. warpd started with --admit-from must refuse its hello
- * and its writes. Run by tests/guest/planted_fixes.py. Test fixture only.
+/* PLANTED: a process other than the launched member that tries to join the
+ * run and report a failure (started beside the member by the admit test, and
+ * as the member's own child by the spawn test). warpd started with
+ * --admit-only must refuse its hello and its writes. Run by
+ * tests/guest/planted_fixes.py. Test fixture only.
  */
 #include <stdio.h>
 
