@@ -478,9 +478,21 @@ void take_line(Member &m, std::int32_t tid, std::string line)
     }
     if (kind.empty()) {
         kind = "out";
-        detail = "{\"text\":";
-        evlog::escape_into(detail, line);
-        detail += "}";
+        if (evlog::valid_utf8(line)) {
+            detail = "{\"text\":";
+            evlog::escape_into(detail, line);
+            detail += "}";
+        } else {
+            // Not UTF-8: keep the exact bytes as hex under a key of its own, so
+            // no text line can be mistaken for them.
+            static const char hex[] = "0123456789abcdef";
+            detail = "{\"hex\":\"";
+            for (unsigned char c : line) {
+                detail.push_back(hex[c >> 4]);
+                detail.push_back(hex[c & 0xf]);
+            }
+            detail += "\"}";
+        }
     }
     elog.member_event(elapsed(), m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
 }

@@ -114,6 +114,16 @@ def _event(event: dict) -> None:
         _require(_text(detail.get("reason")), "fail event needs a reason")
 
 
+def _whole_code_points(record: dict) -> bool:
+    # json.loads accepts an unpaired \ud800-\udfff escape; warpd never writes
+    # one, and such a string has no UTF-8 form, so it cannot name a character.
+    try:
+        json.dumps(record, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def read_run(path: Path) -> Run:
     header = result = failure_vns = None
     digest = hashlib.sha256()
@@ -127,6 +137,7 @@ def read_run(path: Path) -> Run:
                 record = json.loads(line, object_pairs_hook=_unique_object,
                                     parse_constant=_reject_constant)
                 _require(isinstance(record, dict), "expected a JSON object")
+                _require(_whole_code_points(record), "a string holds a lone surrogate escape")
                 _require(result is None, "data after result footer")
                 if line_number == 1:
                     _header(record)

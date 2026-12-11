@@ -44,7 +44,13 @@ of all events, including their details.
 Only warpd writes `void` and `uncovered`, and it writes them under member
 slot 4294967295, which no member ever gets. An `uncovered` detail names the
 member and thread slots it saw. A program under test cannot write a reserved
-kind: warpd logs such a line as `out` with the raw text. The verifier rejects
+kind: warpd logs such a line as `out` with the raw text.
+
+warpd reads event details as UTF-8. A `\uXXXX` escape and the literal
+character it names log the same; anything else logs differently. A line that
+is not valid UTF-8 (including one cut at the 4000-byte limit inside a
+character) is logged as `out` with `{"hex": "<the line's bytes>"}`. The
+verifier rejects a string that holds an unpaired surrogate escape. The verifier rejects
 a log where `void` or `uncovered` sits under any other slot, or where any
 other kind sits under slot 4294967295.
 

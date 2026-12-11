@@ -17,6 +17,8 @@ records which binary each run used.
            --allow-threads so the thread check does not void it first). The
            first two runs expected a delivery failure and a VOID; they show
            delivery works, so warpd's void-on-failure path has no target test.
+  utf8     a literal e-acute, the escaped pair \\u00c3\\u00a9 and a byte that is
+           not UTF-8 log as three different details (planted_utf8.c)
   admit    a process outside the launcher's tree runs while the member waits
            and prints a fail line: warpd started with --admit-from refuses it,
            so the run stays NO_FAILURE (planted_wait.c, planted_intruder.c)
@@ -127,7 +129,23 @@ def t_admit(args) -> int:
     return finish(p, "admit", args.label, checks)
 
 
-TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit}
+def t_utf8(args) -> int:
+    p = run_planted("planted_utf8", "planted-utf8-escapes", warpd=args.warpd)
+    events, footer = load(p)
+    mine = [(e["kind"], e["detail"]) for e in events if e["member"] == 0]
+    bad = 'read {"t":"'.encode() + b"\xff" + '"}'.encode()
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("the literal character logs as U+00E9", mine[:1] == [("read", {"t": "\u00e9"})]),
+        ("the escaped pair logs as U+00C3 U+00A9, not as U+00E9",
+         mine[1:2] == [("read", {"t": "\u00c3\u00a9"})]),
+        ("the invalid byte logs as hex of the exact line", mine[2:] == [("out", {"hex": bad.hex()})]),
+        ("warpd footer and verifier say NO_FAILURE", footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
+    ]
+    return finish(p, "utf8", args.label, checks)
+
+
+TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8}
 
 
 def main(argv: list[str]) -> int:

@@ -27,33 +27,112 @@
 
 namespace evlog {
 
-// JSON string escape matching Python json.dumps(ensure_ascii=True) for the
-// bytes we emit: quote, backslash and the five short escapes; every other byte
-// outside printable ASCII becomes \u00XX (read back as that code point).
+// True if s is well-formed UTF-8: shortest forms only, no surrogates, nothing
+// above U+10FFFF.
+inline bool valid_utf8(std::string_view s)
+{
+    std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        std::size_t n;
+        std::uint32_t cp;
+        if (c < 0x80) {
+            i++;
+            continue;
+        } else if (c >= 0xc2 && c <= 0xdf) {
+            n = 1;
+            cp = c & 0x1f;
+        } else if (c >= 0xe0 && c <= 0xef) {
+            n = 2;
+            cp = c & 0x0f;
+        } else if (c >= 0xf0 && c <= 0xf4) {
+            n = 3;
+            cp = c & 0x07;
+        } else {
+            return false;
+        }
+        for (std::size_t k = 1; k <= n; k++) {
+            if (i + k >= s.size()) return false;
+            unsigned char d = static_cast<unsigned char>(s[i + k]);
+            if ((d & 0xc0) != 0x80) return false;
+            cp = (cp << 6) | (d & 0x3f);
+        }
+        if ((n == 2 && cp < 0x800) || (n == 3 && (cp < 0x10000 || cp > 0x10ffff)) ||
+            (cp >= 0xd800 && cp <= 0xdfff))
+            return false;
+        i += n + 1;
+    }
+    return true;
+}
+
+// JSON string escape matching Python json.dumps(ensure_ascii=True): quote,
+// backslash and the five short escapes; every other character outside
+// ' '..'~' becomes \uXXXX (a surrogate pair above U+FFFF).
+// s must be valid UTF-8; a byte that does not decode becomes U+FFFD.
 inline void escape_into(std::string &out, std::string_view s)
 {
     static const char hex[] = "0123456789abcdef";
+    auto u16 = [&](std::uint32_t v) {
+        out += "\\u";
+        for (int shift = 12; shift >= 0; shift -= 4) out.push_back(hex[(v >> shift) & 0xf]);
+    };
     out.push_back('"');
-    for (unsigned char c : s) {
-        switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        default:
-            if (c < 0x20 || c > 0x7e) {
-                out += "\\u00";
-                out.push_back(hex[c >> 4]);
-                out.push_back(hex[c & 0xf]);
-            } else {
-                out.push_back(static_cast<char>(c));
+    std::size_t i = 0;
+    while (i < s.size()) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            i++;
+            switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            default:
+                if (c < 0x20 || c == 0x7f) u16(c); // Python escapes everything outside ' '..'~'
+                else out.push_back(static_cast<char>(c));
             }
+            continue;
+        }
+        std::size_t n = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : 1;
+        if (!valid_utf8(s.substr(i, n + 1))) {
+            u16(0xfffd);
+            i++;
+            continue;
+        }
+        std::uint32_t cp = c & (n == 1 ? 0x1f : n == 2 ? 0x0f : 0x07);
+        for (std::size_t k = 1; k <= n; k++) cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3f);
+        i += n + 1;
+        if (cp > 0xffff) {
+            cp -= 0x10000;
+            u16(0xd800 + (cp >> 10));
+            u16(0xdc00 + (cp & 0x3ff));
+        } else {
+            u16(cp);
         }
     }
     out.push_back('"');
+}
+
+inline void append_utf8(std::string &s, std::uint32_t cp)
+{
+    if (cp < 0x80) {
+        s.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+        s.push_back(static_cast<char>(0xc0 | (cp >> 6)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else if (cp < 0x10000) {
+        s.push_back(static_cast<char>(0xe0 | (cp >> 12)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else {
+        s.push_back(static_cast<char>(0xf0 | (cp >> 18)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    }
 }
 
 // Parse a flat JSON object whose values are integers, true, false, null or
@@ -88,13 +167,33 @@ inline bool canon_flat_object(std::string_view in, std::string &out)
             case 'b': s.push_back('\b'); break;
             case 'f': s.push_back('\f'); break;
             case 'u': {
-                if (i + 4 > in.size()) return false;
-                char tmp[5] = {in[i], in[i + 1], in[i + 2], in[i + 3], 0};
-                char *end = nullptr;
-                long v = std::strtol(tmp, &end, 16);
-                if (end != tmp + 4 || v > 0xff) return false;
-                s.push_back(static_cast<char>(v));
-                i += 4;
+                // Decode to a code point (joining a surrogate pair) and store
+                // it as UTF-8, so an escape and the literal character it names
+                // read the same and nothing else does.
+                auto hex4 = [&](std::uint32_t &v) -> bool {
+                    if (i + 4 > in.size()) return false;
+                    v = 0;
+                    for (int k = 0; k < 4; k++) {
+                        char h = in[i + k];
+                        int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10
+                              : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
+                        if (d < 0) return false;
+                        v = (v << 4) | static_cast<std::uint32_t>(d);
+                    }
+                    i += 4;
+                    return true;
+                };
+                std::uint32_t v;
+                if (!hex4(v)) return false;
+                if (v >= 0xdc00 && v <= 0xdfff) return false; // lone low surrogate
+                if (v >= 0xd800 && v <= 0xdbff) {
+                    std::uint32_t lo;
+                    if (i + 2 > in.size() || in[i] != '\\' || in[i + 1] != 'u') return false;
+                    i += 2;
+                    if (!hex4(lo) || lo < 0xdc00 || lo > 0xdfff) return false;
+                    v = 0x10000 + ((v - 0xd800) << 10) + (lo - 0xdc00);
+                }
+                append_utf8(s, v);
                 break;
             }
             default: return false;
@@ -113,7 +212,7 @@ inline bool canon_flat_object(std::string_view in, std::string &out)
         for (;;) {
             ws();
             std::string key;
-            if (!parse_string(key)) return false;
+            if (!parse_string(key) || !valid_utf8(key)) return false; // literal bytes are copied as they came
             ws();
             if (i >= in.size() || in[i] != ':') return false;
             i++;
@@ -121,7 +220,7 @@ inline bool canon_flat_object(std::string_view in, std::string &out)
             std::string value;
             if (i < in.size() && in[i] == '"') {
                 std::string raw;
-                if (!parse_string(raw)) return false;
+                if (!parse_string(raw) || !valid_utf8(raw)) return false;
                 escape_into(value, raw);
             } else if (in.substr(i, 4) == "true") {
                 value = "true";
@@ -164,7 +263,7 @@ inline bool canon_flat_object(std::string_view in, std::string &out)
     }
     ws();
     if (i != in.size()) return false;
-    // Python sorts keys by code point; std::string compares bytes, which agrees for ASCII.
+    // Python sorts keys by code point; comparing UTF-8 bytes gives the same order.
     std::sort(fields.begin(), fields.end(), [](auto &a, auto &b) { return a.first < b.first; });
     out.push_back('{');
     for (std::size_t k = 0; k < fields.size(); k++) {
