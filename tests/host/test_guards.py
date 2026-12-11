@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -61,10 +62,10 @@ class GuardsTest(unittest.TestCase):
         field = "per_" + "wake"
         path = "evidence/fixture.jsonl"
         self.write(path, json.dumps({"detail": {"used": 4, "note": f"label {field}"}}))
-        control = self.cli("check_banned_api.py")
+        control = self.cli("check_banned_api.py", "--min-sources", "0")
         self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
         self.write(path, json.dumps({"detail": {field: 42}}))
-        red = self.cli("check_banned_api.py")
+        red = self.cli("check_banned_api.py", "--min-sources", "0")
         self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
         self.assertIn(f"{path}:1: private timing field {field}", red.stdout)
 
@@ -101,6 +102,28 @@ class GuardsTest(unittest.TestCase):
         found = scan(self.root)
         self.assertEqual(len(found), 5, found)
         self.assertFalse(any(f.startswith("tools/") for f in found))
+
+    def test_interrupt_attach_thread_and_event_are_allowed(self):
+        self.write("engine/fixture.c", "Interrupt" + "AttachThread(1, 0);\nInterrupt" + "AttachEvent(1, &ev, 0);\n")
+        self.assertEqual(scan(self.root), [])
+        self.write("engine/fixture.c", "Interrupt" + "Attach (1, h, 0, 0, 0);\n")
+        self.assertEqual(len(scan(self.root)), 1)
+
+    def test_a_scan_below_the_source_floor_fails(self):
+        self.copy_tool("check_banned_api.py")
+        self.write("engine/one.c", "int x;\n")
+        self.write("ventd/two.c", "int y;\n")
+        empty = self.cli("check_banned_api.py")
+        self.assertEqual(empty.returncode, 1, empty.stdout)
+        self.assertIn("FAIL scanned 2 C/C++ file(s)", empty.stdout)
+        self.assertEqual(self.cli("check_banned_api.py", "--min-sources", "2").returncode, 0)
+
+    def test_the_repo_meets_the_source_floor(self):
+        result = subprocess.run([sys.executable, str(ROOT / "tools/check_banned_api.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        scanned = int(re.search(r"(\d+) C/C\+\+ file\(s\) scanned", result.stdout).group(1))
+        self.assertGreaterEqual(scanned, 30)
 
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")

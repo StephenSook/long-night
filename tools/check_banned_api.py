@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Check for unsupported APIs and private timing fields."""
+"""Check for unsupported APIs and private timing fields.
+
+The scan also counts the C and C++ files it read under the guest source
+folders and fails below a floor (--min-sources, default MIN_SOURCES), so a
+scan that walked nothing, or far less than the repo holds, cannot pass.
+"""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -21,12 +27,17 @@ BANNED = {
     "io-pkt": re.compile(r"\bio-pkt\b"),
     "Qnet": re.compile(r"\bqnet\b", re.IGNORECASE),
     "syslogd": re.compile(r"\bsyslogd\b"),
-    "InterruptAttach": re.compile(r"\bInterruptAttach\w*\s*\("),
+    # Exactly InterruptAttach(): InterruptAttachThread() and InterruptAttachEvent()
+    # are supported on QNX 8.0.
+    "InterruptAttach": re.compile(r"\bInterruptAttach\s*\("),
     "std::format": re.compile(r"\bstd\s*::\s*format\b"),
     "std::jthread": re.compile(r"\bstd\s*::\s*jthread\b"),
     "<expected>": re.compile(r"<\s*expected\s*>"),
     "std::print": re.compile(r"\bstd\s*::\s*print\b"),
 }
+C_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp"}
+# 38 C/C++ files under the guest source folders on 2026-12-11, less a margin.
+MIN_SOURCES = 30
 BUILD_FLAG = re.compile(r"(?<![\w-])-std=gnu\+\+20(?![\w+])")
 PRIVATE_FIELDS = {"per_wake", "wake_cost", "ns_per_wake"}
 FIELD = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|\b[a-zA-Z_]\w*)\s*[:=]""")
@@ -53,7 +64,13 @@ def private_fields(text: str):
 
 
 def scan(root: Path) -> list[str]:
+    return scan_counted(root)[0]
+
+
+def scan_counted(root: Path) -> tuple[list[str], int]:
+    """The findings, and how many C/C++ files under the guest source folders were read."""
     findings = []
+    sources = 0
 
     def report(rule: str, offset: int) -> None:
         line = text.count("\n", 0, offset) + 1
@@ -77,6 +94,7 @@ def scan(root: Path) -> list[str]:
                 continue
             text = raw.decode("utf-8", errors="replace")
             if top in SOURCE_DIRS:
+                sources += path.suffix.lower() in C_SUFFIXES
                 for name, pattern in BANNED.items():
                     for match in pattern.finditer(text):
                         report(name, match.start())
@@ -86,19 +104,27 @@ def scan(root: Path) -> list[str]:
             if top in EVIDENCE_DIRS:
                 for key, offset in private_fields(text):
                     report(f"private timing field {key}", offset)
-    return findings
+    return findings, sources
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--min-sources", type=int, default=MIN_SOURCES,
+                    help="fail if fewer C/C++ files are scanned (default %(default)s)")
+    args = ap.parse_args(argv)
     try:
-        findings = scan(ROOT)
+        findings, sources = scan_counted(ROOT)
     except OSError as error:
         print(f"check_banned_api: {error}", file=sys.stderr)
         return 1
     for finding in findings:
         print(f"FAIL {finding}")
-    print(f"check_banned_api: {len(findings)} violation(s)")
-    return 1 if findings else 0
+    floor_ok = sources >= args.min_sources
+    if not floor_ok:
+        print(f"FAIL scanned {sources} C/C++ file(s) under {', '.join(sorted(SOURCE_DIRS))}; "
+              f"want at least {args.min_sources}")
+    print(f"check_banned_api: {len(findings)} violation(s), {sources} C/C++ file(s) scanned")
+    return 1 if findings or not floor_ok else 0
 
 
 if __name__ == "__main__":
