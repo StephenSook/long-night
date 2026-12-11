@@ -66,7 +66,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("events from member slots [1]", result.stdout)
 
-    def receipts_for(self, logs, **edits):
+    def receipts_for(self, logs, drop=(), **edits):
         runs = []
         for log in logs:
             run, data = read_run(log), log.read_bytes()
@@ -74,9 +74,12 @@ class EvidenceTest(unittest.TestCase):
             record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
                           code_sha=header["code_sha"], guest_uname=header["guest_uname"],
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
-                          normalized_sha256=run.digest, warpd_exit=0, ventd_exit=3,
+                          normalized_sha256=run.digest, warpd_exit=0,
+                          ventd_exit=0 if header["case"] in ("none", "fixed") else 3,
                           runner_verdict="COUNTED", period_ms=60000)
             record.update(edits)
+            for key in drop:
+                record.pop(key)
             runs.append(record)
         path = self.root / "runs.json"
         path.write_text(json.dumps({"format": "longnight-receipt/1", "runs": runs}))
@@ -111,6 +114,20 @@ class EvidenceTest(unittest.TestCase):
         other = self.write_log("run-x", [event(0, 0), fail])
         result = self.cli("--counted", "--runs", runs, *logs[:4], other)
         self.assertIn("no runner receipt names this log", result.stdout)
+
+    def test_receipt_exit_statuses_use_the_normalized_case_and_must_be_integers(self):
+        horizon = 3652 * DAY_NS
+        logs = [self.write_log(f"fixed-{i}", [event(0, horizon)], case="fixed", outcome="NO_FAILURE",
+                               when=None) for i in range(5)]
+        good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+        for kwargs, message in [({"drop": ("ventd_exit",)}, "ventd None (want 0)"),
+                                ({"ventd_exit": False}, "ventd False (want 0)"),
+                                ({"warpd_exit": False}, "warpd False (want 0)")]:
+            with self.subTest(message=message):
+                result = self.cli("--counted", "--runs", self.receipts_for(logs, **kwargs), *logs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(message, result.stdout)
 
     def test_flipped_byte_fails_hash(self):
         log = self.write_log("flip", [event(0, TABLE_NS, "fail", reason="table")])

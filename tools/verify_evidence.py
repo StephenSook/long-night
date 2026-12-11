@@ -235,8 +235,9 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
         return "receipt outcome or digest differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
         return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
-    expected = EXPECTED_VENTD_EXIT.get(header.get("case"))
-    if record.get("warpd_exit") != 0 or record.get("ventd_exit") != expected:
+    expected = EXPECTED_VENTD_EXIT[run.case]  # run.case maps the fixed run to none
+    warpd_exit, ventd_exit = record.get("warpd_exit"), record.get("ventd_exit")
+    if type(warpd_exit) is not int or type(ventd_exit) is not int or warpd_exit != 0 or ventd_exit != expected:
         return (f"VOID by exit status: warpd {record.get('warpd_exit')} (want 0), "
                 f"ventd {record.get('ventd_exit')} (want {expected})")
     if record.get("runner_verdict") != "COUNTED":
