@@ -48,6 +48,7 @@
 #include <sched.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #ifdef __QNXNTO__
 #include <sys/neutrino.h>
 #endif
@@ -67,6 +68,9 @@ struct Options {
     std::string shm_prefix = "/ln-breath"; // breath pages: <prefix>-rt, <prefix>-aged
     std::size_t max_clients = 8;           // more connections than this get 503
     std::uint64_t request_deadline_ms = 2000; // a request not complete by then is dropped
+    std::string twin_exe = "ventd";           // a twin is reported once its pid runs this program
+    // This image has no date binary; busybox's date applet is the guest's date.
+    std::string date_command = "/usr/bin/busybox date";
 };
 Options opt;
 
@@ -77,6 +81,8 @@ constexpr std::uint64_t kHeartbeatNs = 400'000'000; // protocol: every 400 ms
 constexpr std::uint64_t kDateNs = 5'000'000'000;    // protocol: every 5 s
 constexpr std::uint64_t kBeatStaleNs = 1'000'000'000;
 constexpr std::uint64_t kHoldNs = 2'000'000'000; // longest wait for a log to settle before STOPPED
+constexpr std::uint64_t kDateLimitNs = 2'000'000'000; // a date child still running then is killed
+constexpr int kAcceptsPerPass = 8;                    // new connections taken per loop pass
 
 [[noreturn]] void die(const char *what)
 {
@@ -87,7 +93,8 @@ constexpr std::uint64_t kHoldNs = 2'000'000'000; // longest wait for a log to se
 [[noreturn]] void usage()
 {
     std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--shm-prefix NAME]\n"
-                         "                [--max-clients N] [--request-deadline-ms N]\n");
+                         "                [--max-clients N] [--request-deadline-ms N] [--twin-exe NAME]\n"
+                         "                [--date-command \"PATH ARGS\"]\n");
     std::exit(2);
 }
 
@@ -217,63 +224,54 @@ struct Twin {
     std::string exe;
     std::string exe_path; // the executable exe hashes; a launcher's exec changes it
     bool known = false; // a start has been seen
-    const ln_breath_page *page = nullptr;
     std::uint64_t token = 0; // the writer lifetime last read
     std::uint64_t hold_since = 0; // when an aged exit was first seen before its log settled
     std::uint64_t last_seq = UINT64_MAX;
     std::string frame; // the last twin payload sent
 };
 
-void drop_page(Twin &t)
-{
-    if (t.page) munmap(const_cast<ln_breath_page *>(t.page), sizeof(ln_breath_page));
-    t.page = nullptr;
-}
-
-// Reads the twin's breath page. The name is mapped again whenever the page
-// is not ours to read: wrong magic or version, or a writer pid that is not
-// the twin's (the writer restarted under the same name). An object smaller
-// than the layout is never mapped.
+// Reads the twin's breath page. The name is opened and mapped afresh at every
+// look and unmapped after it, so a writer that recreated the object (a
+// restart, even one that reused the pid) is always the one read. An object
+// smaller than the layout is never mapped; a page whose magic, version or
+// writer pid is not the twin's is not read. A token that differs from the
+// last one read is a new writer lifetime, and its sequence starts again.
 Breath read_breath(Twin &t, int pid)
 {
     Breath b;
-    if (!t.page) {
-        int fd = shm_open(t.shm.c_str(), O_RDONLY, 0);
-        if (fd < 0) return b;
-        struct stat st;
-        if (fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(ln_breath_page))) {
-            close(fd);
-            return b;
-        }
-        void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
+    int fd = shm_open(t.shm.c_str(), O_RDONLY, 0);
+    if (fd < 0) return b;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(ln_breath_page))) {
         close(fd);
-        if (m == MAP_FAILED) return b;
-        t.page = static_cast<const ln_breath_page *>(m);
-    }
-    const ln_breath_page *p = t.page;
-    if (p->magic != LN_BREATH_MAGIC || p->version != LN_BREATH_VERSION ||
-        static_cast<int>(__atomic_load_n(&p->pid, __ATOMIC_ACQUIRE)) != pid) {
-        drop_page(t);
         return b;
     }
-    for (int tries = 0; tries < 8; tries++) {
-        std::uint64_t k1 = __atomic_load_n(&p->token, __ATOMIC_ACQUIRE);
-        std::uint64_t g1 = __atomic_load_n(&p->gen, __ATOMIC_ACQUIRE);
-        if (g1 & 1) continue;
-        b.seq = __atomic_load_n(&p->seq, __ATOMIC_RELAXED);
-        b.app_ms = __atomic_load_n(&p->app_ms, __ATOMIC_RELAXED);
-        b.value_ppm = __atomic_load_n(&p->value_ppm, __ATOMIC_RELAXED);
-        b.pid = __atomic_load_n(&p->pid, __ATOMIC_RELAXED);
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&p->gen, __ATOMIC_RELAXED) == g1 && __atomic_load_n(&p->token, __ATOMIC_RELAXED) == k1) {
-            if (k1 != t.token) {
-                t.token = k1; // a new writer lifetime: its seq starts again
-                t.last_seq = UINT64_MAX;
+    void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m == MAP_FAILED) return b;
+    const ln_breath_page *p = static_cast<const ln_breath_page *>(m);
+    if (p->magic == LN_BREATH_MAGIC && p->version == LN_BREATH_VERSION &&
+        static_cast<int>(__atomic_load_n(&p->pid, __ATOMIC_ACQUIRE)) == pid) {
+        for (int tries = 0; tries < 8 && !b.ok; tries++) {
+            std::uint64_t k1 = __atomic_load_n(&p->token, __ATOMIC_ACQUIRE);
+            std::uint64_t g1 = __atomic_load_n(&p->gen, __ATOMIC_ACQUIRE);
+            if (g1 & 1) continue;
+            b.seq = __atomic_load_n(&p->seq, __ATOMIC_RELAXED);
+            b.app_ms = __atomic_load_n(&p->app_ms, __ATOMIC_RELAXED);
+            b.value_ppm = __atomic_load_n(&p->value_ppm, __ATOMIC_RELAXED);
+            b.pid = __atomic_load_n(&p->pid, __ATOMIC_RELAXED);
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            if (__atomic_load_n(&p->gen, __ATOMIC_RELAXED) == g1 &&
+                __atomic_load_n(&p->token, __ATOMIC_RELAXED) == k1) {
+                if (k1 != t.token) {
+                    t.token = k1;
+                    t.last_seq = UINT64_MAX;
+                }
+                b.ok = b.value_ppm <= 1'000'000;
             }
-            b.ok = b.value_ppm <= 1'000'000;
-            return b;
         }
     }
+    munmap(m, sizeof(ln_breath_page));
     return b;
 }
 
@@ -297,14 +295,17 @@ struct LogFollower {
     std::map<std::string, std::uint64_t> offset;
     std::map<std::string, std::string> partial;
     std::map<std::string, bool> settled; // the log shows its fail line or its result footer
-    std::string latest;                  // the newest log listed in aged.logs
+    std::vector<std::string> order;      // the logs listed in aged.logs, oldest first
 
-    // True when the newest aged run's log has its fail line or result footer,
-    // or no run is listed: an exit seen now cannot come before its own fault.
-    bool latest_settled() const
+    // True when every listed log but the newest `skip` has its fail line or
+    // result footer: an aged exit reported now cannot come before its fault.
+    bool settled_except_newest(std::size_t skip) const
     {
-        auto it = settled.find(latest);
-        return latest.empty() || (it != settled.end() && it->second);
+        for (std::size_t i = 0; i + skip < order.size(); i++) {
+            auto it = settled.find(order[i]);
+            if (it == settled.end() || !it->second) return false;
+        }
+        return true;
     }
 
     // Returns true if a new fail event was read into f.
@@ -319,7 +320,7 @@ struct LogFollower {
             std::string path = list.substr(pos, nl - pos);
             pos = nl + 1;
             if (!path.empty()) {
-                latest = path;
+                if (std::find(order.begin(), order.end(), path) == order.end()) order.push_back(path);
                 fresh |= follow(path, f);
             }
         }
@@ -424,7 +425,8 @@ struct Bench {
     Fault fault;
     std::string date, watchdog;
     std::string beat_seen;
-    std::uint64_t beat_changed = 0;
+    bool beat_read = false;        // the beat file has been read once
+    std::uint64_t beat_changed = 0; // when it was last seen to change; 0 if never
 
     std::string fault_payload() const
     {
@@ -454,33 +456,38 @@ struct Bench {
         int pid = pids.back();
         unsigned restarts = static_cast<unsigned>(pids.size() - 1);
         bool alive = pid_alive(pid);
-        // The aged copy can exit a moment before its warpd log shows the fail
-        // line. Hold its STOPPED (up to kHoldNs) until the newest log settles, so
-        // the fault always goes out first.
-        if (std::strcmp(t.name, "aged") == 0 && t.known && pid == t.pid && t.alive && !alive &&
-            !logs.latest_settled()) {
+        // The aged copy can end a moment before its warpd log shows the fail
+        // line. Hold its STOPPED (up to kHoldNs) until that log settles, so the
+        // fault always goes out first: for an exit, the newest log; for a
+        // restart (a new pid), every log but the new run's.
+        bool ended = t.known && t.alive && (pid != t.pid || !alive);
+        if (std::strcmp(t.name, "aged") == 0 && ended &&
+            !logs.settled_except_newest(pid != t.pid ? 1 : 0)) {
             if (t.hold_since == 0) t.hold_since = now;
             if (now - t.hold_since < kHoldNs) return;
         }
         t.hold_since = 0;
         if (t.known && pid != t.pid) {
             if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
+            t.alive = false;
             t.last_seq = UINT64_MAX;
             t.exe.clear();
             t.exe_path.clear();
         }
-        // A start script records its own pid and then execs the program, so the
-        // executable at that pid can change after the first look: hash it again
-        // whenever its path changes.
+        t.known = true;
+        t.pid = pid;
+        // A start script records its own pid and then execs the program. Until
+        // that pid runs the program (--twin-exe), nothing is reported for it, so
+        // no frame carries the launcher's hash. Hash again if the path changes.
         if (alive) {
             std::string path = exe_path(pid);
+            std::string base = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
+            if (!path.empty() && base != opt.twin_exe) return;
             if (path != t.exe_path) {
                 t.exe_path = path;
                 t.exe = exe_prefix(path);
             }
         }
-        t.known = true;
-        t.pid = pid;
         t.restarts = restarts;
         t.alive = alive;
         std::string payload = twin_payload(t, alive ? "ALIVE" : "STOPPED", pid, restarts, t.exe);
@@ -513,7 +520,12 @@ struct Bench {
         for (Twin &t : twins) sample_twin(t, now);
         // The watchdog is UP while its beat file keeps changing and its pid lives.
         std::string beat = read_file(opt.bench + "/lnwatch.beat");
-        if (beat != beat_seen) {
+        // A beat counts only once it has been seen to change: an old file left
+        // by a stopped watchdog is never UP when the bridge starts.
+        if (!beat_read) {
+            beat_read = true;
+            beat_seen = beat;
+        } else if (beat != beat_seen) {
             beat_seen = beat;
             beat_changed = now;
         }
@@ -524,27 +536,95 @@ struct Bench {
         int wpid = 0;
         int fields = std::sscanf(beat.c_str(), "%llu %llu %d %llu", &seq, &missed, &wpid, &period_ms);
         std::uint64_t stale = fields == 4 ? std::max<std::uint64_t>(3 * period_ms * 1'000'000ULL, kBeatStaleNs) : 0;
-        std::string w = fields == 4 && now - beat_changed < stale && pid_alive(wpid) ? "UP" : "DOWN";
+        std::string w = fields == 4 && beat_changed != 0 && now - beat_changed < stale && pid_alive(wpid) ? "UP" : "DOWN";
         if (w != watchdog) {
             watchdog = w;
             broadcast("watchdog", "{\"v\":1,\"state\":\"" + w + "\"}");
         }
     }
 
-    void tick_date()
+    // The guest date comes from a child process (--date-command) that the event
+    // loop never waits on: its output is read as it arrives, and a child still
+    // running after kDateLimitNs is killed and that beat is skipped.
+    pid_t date_pid = -1;
+    int date_fd = -1;
+    std::string date_out;
+    std::uint64_t date_started = 0;
+
+    void tick_date(std::uint64_t now)
     {
-        // This image has no date binary; busybox's date applet is the guest's date.
-        date = "{\"v\":1,\"guest_date\":" + jstr(run_text("/usr/bin/busybox date")) + "}";
-        broadcast("date", date);
+        if (date_pid > 0) return; // the last one is still running
+        std::vector<std::string> words;
+        for (std::size_t pos = 0; pos < opt.date_command.size();) {
+            std::size_t sp = opt.date_command.find(' ', pos);
+            std::string w = opt.date_command.substr(pos, sp == std::string::npos ? std::string::npos : sp - pos);
+            if (!w.empty()) words.push_back(w);
+            if (sp == std::string::npos) break;
+            pos = sp + 1;
+        }
+        int fds[2];
+        if (words.empty() || pipe(fds) != 0) return;
+        pid_t child = fork();
+        if (child < 0) {
+            close(fds[0]);
+            close(fds[1]);
+            return;
+        }
+        if (child == 0) {
+            dup2(fds[1], STDOUT_FILENO);
+            int null = open("/dev/null", O_WRONLY);
+            if (null >= 0) dup2(null, STDERR_FILENO);
+            std::vector<char *> argv;
+            for (auto &w : words) argv.push_back(w.data());
+            argv.push_back(nullptr);
+            execv(argv[0], argv.data());
+            _exit(127);
+        }
+        close(fds[1]);
+        fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL) | O_NONBLOCK);
+        date_pid = child;
+        date_fd = fds[0];
+        date_out.clear();
+        date_started = now;
+    }
+
+    void service_date(std::uint64_t now)
+    {
+        if (date_pid <= 0) return;
+        char buf[256];
+        ssize_t n;
+        bool eof = false;
+        while ((n = read(date_fd, buf, sizeof buf)) > 0) {
+            if (date_out.size() < 512) date_out.append(buf, static_cast<std::size_t>(n));
+        }
+        if (n == 0) eof = true;
+        int status = 0;
+        pid_t done = eof ? waitpid(date_pid, &status, WNOHANG) : 0;
+        if (done == date_pid) {
+            if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && !date_out.empty()) {
+                date = "{\"v\":1,\"guest_date\":" + jstr(date_out) + "}";
+                broadcast("date", date);
+            }
+        } else if (now - date_started > kDateLimitNs) {
+            kill(date_pid, SIGKILL);
+            waitpid(date_pid, &status, 0);
+        } else {
+            return;
+        }
+        close(date_fd);
+        date_fd = -1;
+        date_pid = -1;
     }
 
     // Sent to a new /events client: hello, then the current state.
     std::string opening() const
     {
+        // The fault goes before the aged copy's state, so a client that joins
+        // after the aged copy stopped never sees STOPPED before its fault.
         std::string s = frame("hello", hello);
-        for (const Twin &t : twins)
-            if (!t.frame.empty()) s += frame("twin", t.frame);
+        if (!twins[0].frame.empty()) s += frame("twin", twins[0].frame);
         if (have_fault) s += frame("fault", fault_payload());
+        if (!twins[1].frame.empty()) s += frame("twin", twins[1].frame);
         if (!date.empty()) s += frame("date", date);
         if (!watchdog.empty()) s += frame("watchdog", "{\"v\":1,\"state\":\"" + watchdog + "\"}");
         return s;
@@ -579,7 +659,6 @@ void handle_request(Client &c)
         return;
     }
     std::string line = c.in.substr(0, c.in.find("\r\n"));
-    c.in.clear();
     if (c.rejected) {
         queue(c, std::string("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
         c.closing = true;
@@ -595,6 +674,19 @@ void handle_request(Client &c)
         c.closing = true;
         return;
     }
+    // Every header line must be "name: value"; a line without a colon is 400.
+    for (std::size_t pos = line.size() + 2; pos < end;) {
+        std::size_t eol = c.in.find("\r\n", pos);
+        if (eol == std::string::npos || eol > end) eol = end;
+        if (c.in.find(':', pos) >= eol) {
+            queue(c, std::string("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
+            c.in.clear();
+            c.closing = true;
+            return;
+        }
+        pos = eol + 2;
+    }
+    c.in.clear();
     path = path.substr(0, path.find('?'));
     if (path == "/events") {
         c.streaming = true;
@@ -620,6 +712,15 @@ Options parse(int argc, char **argv)
         const char *v = argv[++i];
         if (a == "--bench") {
             o.bench = v;
+            continue;
+        }
+        if (a == "--twin-exe") {
+            o.twin_exe = v;
+            continue;
+        }
+        if (a == "--date-command") {
+            if (v[0] != '/') usage();
+            o.date_command = v;
             continue;
         }
         if (a == "--shm-prefix") {
@@ -689,7 +790,7 @@ int main(int argc, char **argv)
             next_sample = now + kSampleNs;
         }
         if (now >= next_date) {
-            bench.tick_date();
+            bench.tick_date(now);
             next_date = now + kDateNs;
         }
         if (now >= next_heartbeat) {
@@ -703,9 +804,21 @@ int main(int argc, char **argv)
         std::uint64_t wake = std::min({next_sample, next_heartbeat, next_date});
         int ms = wake > now ? static_cast<int>((wake - now) / 1'000'000) + 1 : 0;
         if (poll(fds.data(), fds.size(), ms) < 0 && errno != EINTR) die("poll");
+        bench.service_date(now_ns());
+        // A request not complete by its deadline is dropped before any more of
+        // its bytes are read, so late bytes can never earn a reply.
+        std::uint64_t deadline_ns = opt.request_deadline_ms * 1'000'000ULL;
+        for (auto &c : clients)
+            if (!c->streaming && !c->closing && now_ns() - c->accepted_ns > deadline_ns) {
+                c->closing = true;
+                c->out.clear();
+            }
         if (fds[0].revents & POLLIN) {
-            int fd;
-            while ((fd = accept(ls, nullptr, nullptr)) >= 0) {
+            int fd, accepted = 0;
+            // At most kAcceptsPerPass new connections per pass, so a busy
+            // listener cannot starve the clients already connected.
+            while (accepted < kAcceptsPerPass && (fd = accept(ls, nullptr, nullptr)) >= 0) {
+                accepted++;
                 // Past --max-clients a connection is answered 503 once its request is
                 // in, or dropped at the deadline; past twice that it is closed at once.
                 std::size_t active = static_cast<std::size_t>(
@@ -725,7 +838,7 @@ int main(int argc, char **argv)
                 c.closing = true;
                 c.out.clear();
             }
-            if (fds[i].revents & POLLIN) {
+            if ((fds[i].revents & POLLIN) && !c.closing) {
                 char buf[4096];
                 ssize_t n = read(c.fd, buf, sizeof buf);
                 if (n <= 0) {
@@ -749,13 +862,6 @@ int main(int argc, char **argv)
                 c->out.erase(0, static_cast<std::size_t>(n));
             }
         }
-        // A client that has not sent a whole request by the deadline is dropped.
-        std::uint64_t deadline_ns = opt.request_deadline_ms * 1'000'000ULL;
-        for (auto &c : clients)
-            if (!c->streaming && !c->closing && now_ns() - c->accepted_ns > deadline_ns) {
-                c->closing = true;
-                c->out.clear();
-            }
         for (std::size_t i = 0; i < clients.size();) {
             if (clients[i]->closing && clients[i]->out.empty()) {
                 close(clients[i]->fd);

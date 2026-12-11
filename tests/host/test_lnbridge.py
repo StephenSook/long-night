@@ -70,8 +70,9 @@ class BridgeTestCase(unittest.TestCase):
     def start(self, *extra):
         self.err = self.bench / "lnbridge.err"
         with self.err.open("w") as err:
+            # The stand-in twins are sleep processes.
             self.proc = subprocess.Popen([str(self.binary), "--bench", str(self.bench), "--port", str(self.port),
-                                          "--shm-prefix", self.prefix, *extra], stderr=err)
+                                          "--shm-prefix", self.prefix, "--twin-exe", "sleep", *extra], stderr=err)
         self.addCleanup(self.stop)
         for _ in range(100):
             if "lnbridge: ready" in self.err.read_text():
@@ -163,6 +164,37 @@ class HttpTest(BridgeTestCase):
         self.assertEqual(s.recv(4096), b"")  # closed, nothing sent
         self.assertLess(time.monotonic() - start, 2.5)
 
+    def test_a_header_line_without_a_colon_gets_400(self):
+        self.start()
+        reply = self.exchange(b"GET /snapshot.json HTTP/1.0\r\nnot a header\r\n\r\n")
+        self.assertTrue(reply.startswith(b"HTTP/1.1 400 "), reply[:60])
+
+    def slow_date(self, seconds):
+        script = self.bench / "slow-date.sh"
+        script.write_text(f"#!/bin/sh\nsleep {seconds}\necho Fri Dec 11 00:00:00 UTC 2026\n")
+        script.chmod(0o755)
+        return str(script)
+
+    def test_a_slow_date_command_never_blocks_the_stream(self):
+        self.start("--date-command", self.slow_date(3))
+        start = time.monotonic()
+        reply = self.exchange(b"GET /snapshot.json HTTP/1.1\r\n\r\n")
+        self.assertTrue(reply.startswith(b"HTTP/1.1 200 "))
+        self.assertLess(time.monotonic() - start, 1.5)
+
+    def test_a_request_past_its_deadline_is_not_answered(self):
+        self.start("--request-deadline-ms", "300", "--date-command", self.slow_date(1))
+        s = self.connect()
+        s.sendall(b"GET /snapshot.json HTTP/1.1\r\n")
+        time.sleep(0.6)
+        try:
+            s.sendall(b"\r\n")
+            s.settimeout(3)
+            reply = s.recv(4096)
+        except (ConnectionResetError, BrokenPipeError):
+            reply = b""
+        self.assertFalse(reply.startswith(b"HTTP/1.1 200"), reply[:60])
+
     def test_clients_beyond_the_cap_are_turned_away(self):
         self.start("--max-clients", "3", "--request-deadline-ms", "5000")
         held = [self.connect() for _ in range(3)]
@@ -226,6 +258,21 @@ class BreathTest(BridgeTestCase):
         later = [d for e, d in self.frames(1.5) if e == "breath" and d["twin"] == "rt"]
         self.assertTrue(later, "the bridge kept the old object and never read the new writer")
 
+    def test_a_reused_pid_with_a_new_object_is_read(self):
+        proc = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{proc.pid}\n")
+        first = Writer(self.prefix[1:] + "-rt", proc.pid, 1)
+        first.seq = 1000
+        self.start()
+        s = self.open_stream()
+        before = [d["seq"] for e, d in self.read_for(s, 0.8) if e == "breath"]
+        self.assertTrue(before and min(before) >= 1000, before)
+        first.close()
+        second = Writer(self.prefix[1:] + "-rt", proc.pid, 2)  # same pid, a new lifetime
+        self.addCleanup(second.close)
+        after = [d["seq"] for e, d in self.read_for(s, 1.2) if e == "breath"]
+        self.assertTrue(after and min(after) < 1000, after)
+
     def test_a_page_smaller_than_the_layout_is_not_read(self):
         proc = self.sleeper()
         (self.bench / "aged.starts").write_text(f"{proc.pid}\n")
@@ -262,6 +309,49 @@ class OrderTest(BridgeTestCase):
         self.assertIn("STOPPED", order)
         self.assertLess(order.index("fault"), order.index("STOPPED"), order)
 
+    def test_a_new_client_gets_the_fault_before_the_stopped_twin(self):
+        proc = self.sleeper()
+        log = self.bench / "bench-aged-1-X.jsonl"
+        log.write_text('{"type":"header"}\n{"detail":{"reason":"table"},"kind":"fail","member":0,"seq":1,"tid":0,'
+                       '"type":"event","vns":14745600000000000}\n{"type":"result"}\n')
+        (self.bench / "aged.logs").write_text(f"{log}\n")
+        (self.bench / "aged.starts").write_text(f"{proc.pid}\n")
+        self.start()
+        time.sleep(0.4)
+        proc.kill()
+        proc.wait()
+        time.sleep(0.6)  # the bridge has the fault and the aged copy STOPPED
+        order = [e if e != "twin" else d["state"] for e, d in self.frames(0.5)
+                 if e == "fault" or (e == "twin" and d["twin"] == "aged")]
+        self.assertEqual(order[:2], ["fault", "STOPPED"], order)
+
+    def test_a_restart_waits_for_the_fault_line(self):
+        first = self.sleeper()
+        log1 = self.bench / "bench-aged-1-X.jsonl"
+        log1.write_text('{"type":"header"}\n')
+        (self.bench / "aged.logs").write_text(f"{log1}\n")
+        (self.bench / "aged.starts").write_text(f"{first.pid}\n")
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.4)
+        # The aged copy exits and its replacement starts before the fail line lands.
+        first.kill()
+        first.wait()
+        second = self.sleeper()
+        log2 = self.bench / "bench-aged-2-X.jsonl"
+        log2.write_text('{"type":"header"}\n')
+        (self.bench / "aged.logs").write_text(f"{log1}\n{log2}\n")
+        (self.bench / "aged.starts").write_text(f"{first.pid}\n{second.pid}\n")
+        time.sleep(0.5)
+        with log1.open("a") as f:
+            f.write('{"detail":{"reason":"table"},"kind":"fail","member":0,"seq":1,"tid":0,"type":"event",'
+                    '"vns":14745600000000000}\n{"type":"result"}\n')
+        order = [e if e != "twin" else f'{d["state"]} {d["restarts"]}' for e, d in self.read_for(s, 1.5)
+                 if e == "fault" or (e == "twin" and d["twin"] == "aged")]
+        self.assertIn("fault", order)
+        self.assertLess(order.index("fault"), order.index("STOPPED 0"), order)
+        self.assertLess(order.index("fault"), order.index("ALIVE 1"), order)
+
     def test_stopped_is_not_held_for_ever(self):
         # With no log at all the aged copy's exit is reported anyway.
         proc = self.sleeper()
@@ -282,6 +372,15 @@ class WatchdogTest(BridgeTestCase):
         tmp.write_text(f"{seq} 0 {pid} {period_ms}\n")
         tmp.replace(self.bench / "lnwatch.beat")
 
+    def test_a_beat_file_that_never_changes_is_never_up(self):
+        # A stopped but live watchdog leaves an old beat file; a bridge that
+        # starts then must not call it UP.
+        proc = self.sleeper()
+        self.beat(7, proc.pid, 100)
+        self.start()
+        states = [d["state"] for e, d in self.frames(1.5) if e == "watchdog"]
+        self.assertEqual(states, ["DOWN"], states)
+
     def test_the_stale_limit_follows_the_watchdog_period(self):
         # A watchdog beating every 1.2 s (period 600 ms, late but alive) is UP
         # throughout; a fixed 1 s limit would flap it DOWN between beats. When
@@ -294,17 +393,16 @@ class WatchdogTest(BridgeTestCase):
             time.sleep(1.2)
             self.beat(seq, proc.pid, 600)
         states = [d["state"] for e, d in self.read_for(s, 0.3) if e == "watchdog"]
-        self.assertEqual(states, ["UP"], states)
+        # DOWN until the first beat is seen to change, then UP throughout.
+        self.assertEqual(states, ["DOWN", "UP"], states)
         later = [d["state"] for e, d in self.read_for(s, 3.0) if e == "watchdog"]
         self.assertEqual(later, ["DOWN"], later)
 
 
 class ExeTest(BridgeTestCase):
-    def test_the_twin_hash_follows_exec(self):
+    def test_no_alive_frame_carries_the_launcher_hash(self):
         # A start script records its own pid, then execs the program. The bridge
-        # must not keep the launcher's hash for the rest of the run.
-        # Needs /proc/<pid>/exe naming a child's real program: Linux, not
-        # emulated (under an emulator such as Rosetta a child links to the emulator).
+        # sends no ALIVE frame until the pid runs the program it expects.
         sleep = os.path.realpath(shutil.which("sleep"))
         usable = False
         if Path("/proc/self/exe").exists():
@@ -325,10 +423,8 @@ class ExeTest(BridgeTestCase):
         self.start()
         twins = [d for e, d in self.frames(2.0) if e == "twin" and d["twin"] == "rt"]
         self.assertTrue(twins)
-        self.assertNotEqual(twins[0]["exe_sha256"], want, "the launcher phase was never seen")
-        self.assertEqual(twins[-1]["exe_sha256"], want)
+        self.assertEqual({d["exe_sha256"] for d in twins}, {want})
         self.assertEqual({d["pid"] for d in twins}, {proc.pid})
-
 
 if __name__ == "__main__":
     unittest.main()
