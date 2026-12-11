@@ -319,7 +319,7 @@ class EvidenceTest(unittest.TestCase):
         # default). Run with the counted arguments, the new file must log the
         # same events: the same normalized hash as every counted-2 run.
         check = sorted((ROOT / "evidence/ventd-breath-check").glob("*.jsonl"))
-        self.assertEqual(len(check), 2)
+        self.assertEqual(len(check), 4)
         for path in check:
             run = read_run(path)
             pinned = {read_run(log).digest for log in (ROOT / "evidence/counted-2" / run.case).glob("*.jsonl")}
@@ -327,7 +327,10 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual({run.digest}, pinned, path.name)
             self.assertEqual(run.outcome, "FAIL_DETECTED")
         headers = [json.loads(path.read_text().splitlines()[0]) for path in check]
-        self.assertEqual({h["code_sha"][:7] for h in headers}, {"da3c343"})
+        # One table and one wrap run with each ventd: the first breath page
+        # (da3c343) and breath page v2 (780a052).
+        self.assertEqual(sorted((h["code_sha"][:7], h["case"]) for h in headers),
+                         [("780a052", "table"), ("780a052", "wrap"), ("da3c343", "table"), ("da3c343", "wrap")])
 
     def verdict_matches_exit(self, result):
         last = result.stdout.strip().splitlines()[-1]
