@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from bench import (ENDED, STOPPED_BY_BENCH, Stream, classify_aged_runs, dirty_bench_files,  # noqa: E402
-                   placement_problems, teardown_text)
+from bench import (ENDED, STOPPED_BY_BENCH, Stream, bench_lock, classify_aged_runs,  # noqa: E402
+                   dirty_bench_files, placement_problems, teardown_text)
 
 BENCH = ROOT / "evidence" / "bench"
 
@@ -99,6 +99,15 @@ Runmask     : 0x00000008
         other_exe = self.GOOD.replace("12509212   1 tmp/ln-bench/bin/lnwatch", "12509212   1 tmp/ln-bench/bin/sleep  ", 1)
         self.assertIn("lnwatch", " ".join(placement_problems(other_exe)))
 
+    def test_a_block_with_a_repeated_field_is_reported(self):
+        blocks = self.GOOD.split("\n\n")
+        blocks[0] += "\nRunmask     : 0x0000000f"
+        self.assertIn("lnwatch", " ".join(placement_problems("\n\n".join(blocks))))
+
+    def test_one_pid_named_for_two_programs_is_reported(self):
+        same = self.GOOD.replace("12754976", "12509214")  # the aged ventd given the real-time ventd's pid
+        self.assertTrue(placement_problems(same), "two programs with one pid passed")
+
     def test_a_duplicate_block_is_reported(self):
         wrong_first = self.GOOD.split("\n\n")[0].replace("50f", "10f") + "\n\n" + self.GOOD
         self.assertIn("lnwatch", " ".join(placement_problems(wrong_first)))
@@ -114,11 +123,41 @@ class FailFastTest(unittest.TestCase):
                 return b"event: heartbeat\n" if int(time.monotonic() * 100) % 2 else b"\n"
 
         stream = Stream.__new__(Stream)
-        stream.resp, stream.frames, stream.aborted = Heartbeats(), [], False
+        stream.resp, stream.frames, stream.aborted, stream.broken = Heartbeats(), [], False, False
         start = time.monotonic()
         self.assertFalse(stream.until(lambda frames: False, 30, abort=lambda: True, every=0.2))
         self.assertTrue(stream.aborted)
         self.assertLess(time.monotonic() - start, 5)
+
+
+class SilenceTest(unittest.TestCase):
+    def test_a_second_read_timeout_does_not_crash_the_bench(self):
+        # After one timeout an HTTP response cannot be read again; the reader
+        # must stop and report, not raise.
+        class TimedOut:
+            calls = 0
+
+            def readline(self):
+                TimedOut.calls += 1
+                if TimedOut.calls == 1:
+                    raise TimeoutError("timed out")
+                raise OSError("cannot read from timed out object")
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted, stream.silences = TimedOut(), [], False, 0
+        stream.broken = False
+        self.assertFalse(stream.until(lambda frames: False, 5))
+        self.assertEqual(stream.silences, 1)
+        self.assertFalse(stream.until(lambda frames: False, 5))  # a later wait returns at once
+        self.assertEqual(TimedOut.calls, 1)
+
+
+class LockTest(unittest.TestCase):
+    def test_a_second_bench_cannot_start_while_one_holds_the_lock(self):
+        with bench_lock():
+            with self.assertRaises(SystemExit):
+                with bench_lock():
+                    pass
 
 
 class CleanTreeTest(unittest.TestCase):

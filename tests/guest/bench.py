@@ -37,6 +37,8 @@ not be set up.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import re
@@ -117,6 +119,7 @@ def placement_problems(text: str) -> list[str]:
     the row's executable is the program's; a program seen twice is an error.
     """
     found: dict[str, list[tuple[str, str, int]]] = {}
+    pids: dict[str, str] = {}
     problems = []
     for block in text.strip().split("\n\n"):
         lines = block.splitlines()
@@ -129,9 +132,16 @@ def placement_problems(text: str) -> list[str]:
         key = next((k for k in PLACEMENT if (head[1] + " ").startswith(k)), None)
         if key is None:
             continue
+        if len(lines) != 3 or len(re.findall(r"Runmask", block)) != 1:
+            problems.append(f"{key.strip()}: the block does not have exactly one pidin row and one Runmask line")
+            continue
         cells = lines[1].split()
         mask = re.search(r"Runmask\s*:\s*0x([0-9a-fA-F]+)", lines[2])
         name = PLACEMENT[key][0]
+        if head[0] in pids and pids[head[0]] != key:
+            problems.append(f"{key.strip()}: pid {head[0]} is also named for {pids[head[0]].strip()}")
+            continue
+        pids[head[0]] = key
         if len(cells) < 4 or cells[0] != head[0] or cells[2].rsplit("/", 1)[-1] != name:
             problems.append(f"{key.strip()}: pidin's row is not pid {head[0]} running {name}")
             continue
@@ -147,6 +157,26 @@ def placement_problems(text: str) -> list[str]:
         elif rows[0][1:] != (prio, mask):
             problems.append(f"{label}: pidin shows {rows[0][1]} on 0x{rows[0][2]:x}, want {prio} on 0x{mask:x}")
     return problems
+
+
+@contextlib.contextmanager
+def bench_lock():
+    """One bench at a time on this machine, for the whole run (setup to evidence).
+
+    Two setups could otherwise interleave their uploads in .private/bench-upload/
+    and record one setup's hashes for the other's bytes.
+    """
+    path = ROOT / ".private" / "bench.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("bench: another bench is running on this machine (.private/bench.lock)")
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def dirty_bench_files() -> list[str]:
@@ -299,6 +329,7 @@ class Stream:
         self.frames: list[tuple[str, dict, int]] = []
         self.aborted = False
         self.silences = 0  # read timeouts: 5 s with no byte from the bridge
+        self.broken = False  # the response cannot be read any more
 
     def until(self, done, seconds: float, abort=None, every: float = 5.0) -> bool:
         """Reads frames until done(frames) is true or seconds pass; says which.
@@ -317,16 +348,20 @@ class Stream:
                     self.aborted = True
                     return False
                 next_check = time.monotonic() + every
+            if self.broken:
+                return done(self.frames)
             try:
                 raw = self.resp.readline()
-            except TimeoutError:
-                # Heartbeats come every 400 ms, so 5 s of silence is a defect:
-                # record it (a check fails on it) and keep reading.
-                self.silences += 1
+            except (TimeoutError, OSError) as error:
+                # Heartbeats come every 400 ms, so 5 s of silence is a defect.
+                # A timed-out response cannot be read again: record the
+                # silence (a check fails on it) and stop reading this stream.
+                self.silences += isinstance(error, TimeoutError)
+                self.broken = True
                 tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
-                print(f"bench: the stream was silent for 5 s after {len(self.frames)} frames; last: {tail}",
+                print(f"bench: the stream stopped ({error}) after {len(self.frames)} frames; last: {tail}",
                       file=sys.stderr)
-                continue
+                return done(self.frames)
             if not raw:
                 return False
             size += len(raw)
@@ -430,6 +465,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--trial", action="store_true",
                     help="use build-qnx/ as it is (engine/build.py --worktree) and write to .private/bench-trial/ only")
     args = ap.parse_args(argv)
+    with bench_lock():
+        return run_bench(args)
+
+
+def run_bench(args) -> int:
     code_sha = git("rev-parse", "HEAD")
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"bench-{started.strftime('%Y%m%dT%H%M%SZ')}"
