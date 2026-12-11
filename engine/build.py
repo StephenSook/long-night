@@ -37,7 +37,7 @@ CONTAINER = "qnx-dev"
 # Under the container user's home; each build gets its own folder inside it.
 # Not "lnb": older copies of this script empty ~/lnb at the start of every build.
 REMOTE = "lnb-builds"
-SOURCES = ["engine", "libwarp", "ventd", "tests/guest"]
+SOURCES = ["engine", "libwarp", "ventd", "tests/guest", "realprog/coremqtt"]
 SKIP_PARTS = {"__pycache__", "build-qnx"}
 
 
