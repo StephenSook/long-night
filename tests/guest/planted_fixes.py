@@ -36,6 +36,13 @@ records which binary each run used.
            run finish; the current warpd voids it for the exited thread; and
            under warp-run --one-thread pthread_create fails with EAGAIN, so
            no second thread exists at all (the member exits 7)
+  pingpong two members pass two shared semaphores back and forth while a
+           third is parked for ten virtual seconds; the right order wakes
+           member a at one second, then the parker (planted_pingpong.c). The
+           old arm (--old-warpd) shows a scan reading a running member as
+           blocked and waking the parker first; the current warpd counts only
+           a park on warpd as quiet when the group has more than one member.
+           The race is timing dependent, so --repeat runs each arm N times.
   admitarg warpd given a malformed, zero, negative, too large or dead
            --admit-only pid refuses to start (exit 2, or 1 for a pid that
            names no live process) and never attaches /dev/warp; a live pid
@@ -300,16 +307,59 @@ def t_signalworker(args) -> int:
     return rc
 
 
+def pingpong_order(events: list[dict]) -> tuple[list[tuple[str, int]], bool]:
+    """The (role, virtual ns) of each wake in log order, and whether it is the right order."""
+    wakes = [(e["detail"]["role"], e["vns"]) for e in events
+             if e["kind"] == "read" and isinstance(e.get("detail"), dict) and e["detail"].get("woke") is True]
+    return wakes, wakes == [("a", NS), ("parker", 10 * NS)]
+
+
+def t_pingpong(args) -> int:
+    old_warpd = args.old_warpd or ROOT / ".private" / "old" / "warpd-afd4d71"
+    rc = 0
+    tally = {}
+    for label, warpd in [("old warpd", old_warpd)] * args.repeat + [("current warpd", args.warpd)] * args.repeat:
+        tag = uuid.uuid4().hex[:12]
+        member = "/tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member {n} --events -- /tmp/ln/planted_pingpong {role} "
+        extra = (member.format(n=1, role="a") + f"{tag} {args.rounds} & PA=$!; "
+                 + member.format(n=2, role="b") + f"{tag} {args.rounds}; echo \"b exit $?\"; "
+                 "wait $PA; echo \"a exit $?\";")
+        p = run_planted("planted_pingpong", "planted-pingpong", warpd=warpd, admit="",
+                        prog_args=f"parker {tag}", extra=extra, timeout=600)
+        events, footer = load(p)
+        wakes, right = pingpong_order(events)
+        order = " then ".join(f"{role} at {vns // NS} s" for role, vns in wakes)
+        checks = [("all three members exited 0", all(f"{who} exit 0" in p.stdout for who in ("member", "a", "b"))),
+                  (f"two wakes logged: {order}", len(wakes) == 2)]
+        if label == "current warpd":
+            checks += [("a woke at 1 s before the parker at 10 s", right),
+                       ("warpd footer and verifier say NO_FAILURE",
+                        footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE")]
+        rc |= finish(p, "pingpong", f"{args.label} {label}".strip(), checks)
+        if all(ok for _, ok in checks[:2]):
+            tally.setdefault(label, []).append(right)
+    old, new = tally.get("old warpd", []), tally.get("current warpd", [])
+    summary = [(f"the defect shows on the old warpd: parker first in {old.count(False)} of {len(old)} runs",
+                old.count(False) >= 1),
+               (f"the current warpd keeps the order in {new.count(True)} of {args.repeat} runs",
+                len(new) == args.repeat and all(new))]
+    for name, ok in summary:
+        print(f"{'PASS' if ok else 'FAIL'} {name}")
+    return rc | (0 if all(ok for _, ok in summary) else 1)
+
+
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
          "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply,
-         "lost": t_lost, "signalworker": t_signalworker}
+         "lost": t_lost, "signalworker": t_signalworker, "pingpong": t_pingpong}
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("test", choices=sorted(TESTS))
     ap.add_argument("--warpd", type=Path)
-    ap.add_argument("--old-warpd", type=Path, help="signalworker: the warpd before the exited-thread check")
+    ap.add_argument("--old-warpd", type=Path, help="signalworker, pingpong: the warpd before the fix")
+    ap.add_argument("--repeat", type=int, default=1, help="pingpong: runs per arm (the race is timing dependent)")
+    ap.add_argument("--rounds", type=int, default=200000, help="pingpong: semaphore round trips per run")
     ap.add_argument("--label", default="")
     ap.add_argument("--admit", default="--admit-only",
                     help="warpd admission option for the admit and spawn tests ('' for none)")

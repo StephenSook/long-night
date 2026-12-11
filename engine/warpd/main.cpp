@@ -259,7 +259,9 @@ void uncovered_wait(const Member &m, const procfs_status &st)
                                  "(uncovered)\"}");
 }
 
-bool thread_quiet(const Member &m, const procfs_status &st)
+// several_members: the group has more than one member, so only a park on
+// warpd counts as quiet (see the comment above group_quiet).
+bool thread_quiet(const Member &m, const procfs_status &st, bool several_members)
 {
     unsigned s = st.state;
     if (s == STATE_DEAD) return true;
@@ -296,12 +298,29 @@ bool thread_quiet(const Member &m, const procfs_status &st)
         const Park *p = park_of(m.pid, st.tid);
         return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
     }
-    return true;
+    return !several_members;
 }
 
-// The scan reads one thread at a time. With one thread per member nothing in
-// the group can wake a thread already read as blocked, so a quiet scan holds
-// until warpd itself acts. With two threads, one read as blocked can be woken
+// The scan reads one thread at a time. In a group of one single-thread member
+// nothing in the group can wake that thread once it is read as blocked, so a
+// quiet scan holds until warpd itself acts. Counted runs are single-member and
+// single-thread: quiescence is proven for that case only, enforced by
+// warp-run --one-thread (RLIMIT_NTHR=1), by warpd --admit-only, and by the
+// runner and verifier refusing a log with a second member or thread.
+//
+// With several members, a member read as blocked on a semaphore, condvar,
+// mutex or message queue can be woken by another member through a shared
+// object, and that member can then block before the scan reads it. Every
+// thread was read as blocked while one runs (tests/guest/planted_fixes.py
+// pingpong). Only a park on warpd cannot be undone by another member, since
+// warpd alone replies to it, so with more than one member the scan counts a
+// thread as quiet only if it is parked on warpd (with no unblock pending) or
+// has exited. The cost: in a group of several members, a member that stays
+// blocked on another member's object, or waits for a virtual timer's signal or
+// pulse instead of parking, is never quiet, so warpd never releases and the
+// run does not finish. Such groups are for development only.
+//
+// With two threads in one member, one read as blocked can be woken
 // by another that then blocks elsewhere, or exits, before it is read, so the
 // scan cannot prove quiescence: a member seen with any thread but its first,
 // live or exited and not yet joined, makes the run VOID unless
@@ -348,7 +367,7 @@ bool group_quiet()
             if (st.tid != 1)
                 second_thread(m, st.tid, st.state == STATE_DEAD ? "member has an exited thread other than its first"
                                                                 : "member has more than one live thread");
-            if (!thread_quiet(m, st)) quiet = false;
+            if (!thread_quiet(m, st, members.size() > 1)) quiet = false;
             st.tid++;
         }
     }
