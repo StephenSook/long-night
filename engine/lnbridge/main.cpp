@@ -1,0 +1,634 @@
+// lnbridge: the bench's read-only event stream for the panel (docs/PANEL-PROTOCOL.md v1).
+//
+// lnbridge serves two GETs on TCP port 8080: /events (server-sent events) and
+// /snapshot.json. QEMU forwards the port to 127.0.0.1:8091 on the Mac. It
+// accepts no commands: anything but those two GETs gets 404 and is closed.
+//
+// What it reads, all on the guest, all read-only:
+//   <bench>/rt.starts, <bench>/aged.starts  one pid per line, appended by the
+//       twins' start scripts; the last line is the current process, the line
+//       count less one is the restart count since the bench folder was made
+//       (bench.py makes it fresh; /tmp also clears at every boot)
+//   /proc/<pid>/exefile, then that file      the twin's executable, hashed
+//   /ln-breath-rt, /ln-breath-aged            ventd's breath pages (shm, read
+//       only; engine/include/ln_breath.h)
+//   <bench>/aged.logs                         the aged copy's warpd logs, one
+//       path per line; lnbridge follows them for `fail` events. It never
+//       opens /dev/warp, so it never sends warpd a message.
+//   <bench>/lnwatch.beat                      the watchdog's heartbeat file
+//   `busybox date` and `uname -a`             sent verbatim (no date binary here)
+//
+// Every value on the wire is either a state, a hash, a count of restarts, the
+// programs' own clocks or the virtual failure day. Nothing on the wire is a
+// QNX timing or performance number, and lnbridge computes nothing from the two
+// twins' clocks (no ratio, no rate).
+//
+// Usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX]
+// Prototype, not for real-world use.
+
+#include <algorithm>
+#include <cerrno>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
+#include <sys/neutrino.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "../include/ln_breath.h"
+#include "../warpd/sha256.hpp"
+
+namespace {
+
+struct Options {
+    int port = 8080;
+    std::string bench = "/tmp/ln-bench";
+    int priority = 35;
+    unsigned runmask = 0x4; // CPU 2; QNX 8 accepts one CPU or all of them, not a subset
+};
+Options opt;
+
+constexpr std::size_t kMaxFrame = 16 * 1024;
+constexpr std::size_t kMaxBacklog = 1 << 20;
+constexpr std::uint64_t kSampleNs = 100'000'000;    // how often lnbridge looks
+constexpr std::uint64_t kHeartbeatNs = 400'000'000; // protocol: every 400 ms
+constexpr std::uint64_t kDateNs = 5'000'000'000;    // protocol: every 5 s
+constexpr std::uint64_t kBeatStaleNs = 1'000'000'000;
+
+[[noreturn]] void die(const char *what)
+{
+    std::fprintf(stderr, "lnbridge: %s: %s\n", what, std::strerror(errno));
+    std::exit(1);
+}
+
+[[noreturn]] void usage()
+{
+    std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX]\n");
+    std::exit(2);
+}
+
+std::uint64_t now_ns()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000ULL + static_cast<std::uint64_t>(ts.tv_nsec);
+}
+
+// A JSON string literal, quotes included. Bytes 0x80 and up pass through, so
+// UTF-8 text stays UTF-8.
+std::string jstr(const std::string &s)
+{
+    std::string out = "\"";
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += static_cast<char>(c);
+        } else if (c == '\n') {
+            out += "\\n";
+        } else if (c == '\r') {
+            out += "\\r";
+        } else if (c == '\t') {
+            out += "\\t";
+        } else if (c < 0x20) {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\u%04x", c);
+            out += b;
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    return out + "\"";
+}
+
+std::string run_text(const char *cmd)
+{
+    std::string out;
+    FILE *f = popen(cmd, "r");
+    if (!f) return out;
+    char buf[512];
+    std::size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+    pclose(f);
+    return out;
+}
+
+std::string read_file(const std::string &path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+bool pid_alive(int pid)
+{
+    return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
+}
+
+// The first 12 hex digits of the SHA-256 of the process's executable, or ""
+// if it cannot be read. /proc/<pid>/exefile holds the executable's path.
+std::string exe_prefix(int pid)
+{
+    std::string path = read_file("/proc/" + std::to_string(pid) + "/exefile");
+    while (!path.empty() && (path.back() == '\n' || path.back() == '\0')) path.pop_back();
+    if (path.empty()) return {};
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    Sha256 h;
+    char buf[65536];
+    while (in) {
+        in.read(buf, sizeof buf);
+        if (in.gcount() > 0) h.update(buf, static_cast<std::size_t>(in.gcount()));
+    }
+    return h.hex().substr(0, 12);
+}
+
+std::string boot_id()
+{
+    std::string path = opt.bench + "/boot_id";
+    std::string id = read_file(path);
+    while (!id.empty() && id.back() == '\n') id.pop_back();
+    if (!id.empty()) return id;
+    unsigned char raw[8] = {};
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd < 0 || read(fd, raw, sizeof raw) != static_cast<ssize_t>(sizeof raw)) die("/dev/urandom");
+    close(fd);
+    char hex[17];
+    for (int i = 0; i < 8; i++) std::snprintf(hex + 2 * i, 3, "%02x", raw[i]);
+    id = std::string("guest-") + hex;
+    // Written once per boot; a restarted lnbridge reads the same id back.
+    std::ofstream(path) << id << "\n";
+    return id;
+}
+
+// --- observations ---------------------------------------------------------
+
+struct Breath {
+    bool ok = false;
+    std::uint64_t seq = 0, app_ms = 0;
+    std::uint32_t value_ppm = 0, pid = 0;
+};
+
+struct Twin {
+    Twin(const char *n, const char *s) : name(n), shm(s) {}
+    const char *name;
+    const char *shm;
+    std::string starts;
+    int pid = 0;
+    bool alive = false;
+    unsigned restarts = 0;
+    std::string exe;
+    bool known = false; // a start has been seen
+    const ln_breath_page *page = nullptr;
+    std::uint64_t last_seq = UINT64_MAX;
+    std::string frame; // the last twin payload sent
+};
+
+Breath read_breath(Twin &t)
+{
+    Breath b;
+    if (!t.page) {
+        int fd = shm_open(t.shm, O_RDONLY, 0);
+        if (fd < 0) return b;
+        void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
+        close(fd);
+        if (m == MAP_FAILED) return b;
+        t.page = static_cast<const ln_breath_page *>(m);
+    }
+    const ln_breath_page *p = t.page;
+    if (p->magic != LN_BREATH_MAGIC || p->version != LN_BREATH_VERSION) return b;
+    for (int tries = 0; tries < 8; tries++) {
+        std::uint64_t g1 = __atomic_load_n(&p->gen, __ATOMIC_ACQUIRE);
+        if (g1 & 1) continue;
+        b.seq = __atomic_load_n(&p->seq, __ATOMIC_RELAXED);
+        b.app_ms = __atomic_load_n(&p->app_ms, __ATOMIC_RELAXED);
+        b.value_ppm = __atomic_load_n(&p->value_ppm, __ATOMIC_RELAXED);
+        b.pid = __atomic_load_n(&p->pid, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (__atomic_load_n(&p->gen, __ATOMIC_RELAXED) == g1) {
+            b.ok = b.value_ppm <= 1'000'000;
+            return b;
+        }
+    }
+    return b;
+}
+
+std::string twin_payload(const Twin &t, const char *state, int pid, unsigned restarts, const std::string &exe)
+{
+    std::string s = "{\"v\":1,\"twin\":\"" + std::string(t.name) + "\",\"state\":\"" + state + "\",\"pid\":";
+    s += pid > 0 ? std::to_string(pid) : "null";
+    s += ",\"restarts\":" + std::to_string(restarts) + ",\"exe_sha256\":";
+    s += exe.empty() ? "null" : jstr(exe);
+    return s + "}";
+}
+
+struct Fault {
+    std::string defect;
+    std::uint64_t vns = 0;
+};
+
+// Follows the aged copy's warpd logs (one path per line in aged.logs) and keeps
+// the latest `fail` event. Offsets persist, so each byte is read once.
+struct LogFollower {
+    std::map<std::string, std::uint64_t> offset;
+    std::map<std::string, std::string> partial;
+
+    // Returns true if a new fail event was read into f.
+    bool poll(Fault &f)
+    {
+        bool fresh = false;
+        std::string list = read_file(opt.bench + "/aged.logs");
+        std::size_t pos = 0;
+        while (pos < list.size()) {
+            std::size_t nl = list.find('\n', pos);
+            if (nl == std::string::npos) break;
+            std::string path = list.substr(pos, nl - pos);
+            pos = nl + 1;
+            if (!path.empty()) fresh |= follow(path, f);
+        }
+        return fresh;
+    }
+
+    bool follow(const std::string &path, Fault &f)
+    {
+        int fd = open(path.c_str(), O_RDONLY);
+        if (fd < 0) return false;
+        std::uint64_t &off = offset[path];
+        if (lseek(fd, static_cast<off_t>(off), SEEK_SET) < 0) {
+            close(fd);
+            return false;
+        }
+        std::string &buf = partial[path];
+        char chunk[65536];
+        ssize_t n;
+        while ((n = read(fd, chunk, sizeof chunk)) > 0) {
+            buf.append(chunk, static_cast<std::size_t>(n));
+            off += static_cast<std::uint64_t>(n);
+        }
+        close(fd);
+        bool fresh = false;
+        std::size_t start = 0, nl;
+        while ((nl = buf.find('\n', start)) != std::string::npos) {
+            fresh |= parse_fail(buf.substr(start, nl - start), f);
+            start = nl + 1;
+        }
+        buf.erase(0, start);
+        return fresh;
+    }
+
+    // warpd writes canonical JSON: {"detail":{"reason":"table"},"kind":"fail",...,"vns":N}
+    static bool parse_fail(const std::string &line, Fault &f)
+    {
+        if (line.find("\"kind\":\"fail\"") == std::string::npos || line.find("\"type\":\"event\"") == std::string::npos)
+            return false;
+        std::size_t r = line.find("\"reason\":\"");
+        std::size_t v = line.rfind("\"vns\":");
+        if (r == std::string::npos || v == std::string::npos) return false;
+        r += 10;
+        std::size_t e = line.find('"', r);
+        if (e == std::string::npos) return false;
+        std::string reason = line.substr(r, e - r);
+        if (reason != "table" && reason != "wrap") return false;
+        char *end = nullptr;
+        unsigned long long vns = std::strtoull(line.c_str() + v + 6, &end, 10);
+        if (end == line.c_str() + v + 6) return false;
+        f.defect = reason;
+        f.vns = vns;
+        return true;
+    }
+};
+
+// --- clients --------------------------------------------------------------
+
+struct Client {
+    int fd;
+    std::string in, out;
+    bool streaming = false;
+    bool closing = false;
+};
+
+std::vector<std::unique_ptr<Client>> clients;
+
+void queue(Client &c, const std::string &bytes)
+{
+    if (c.out.size() + bytes.size() > kMaxBacklog) {
+        c.closing = true; // a reader that stopped reading is dropped
+        return;
+    }
+    c.out += bytes;
+}
+
+std::string frame(const char *event, const std::string &payload)
+{
+    std::string f = std::string("event: ") + event + "\ndata: " + payload + "\n\n";
+    return f.size() <= kMaxFrame ? f : std::string();
+}
+
+void broadcast(const char *event, const std::string &payload)
+{
+    std::string f = frame(event, payload);
+    if (f.empty()) return;
+    for (auto &c : clients)
+        if (c->streaming) queue(*c, f);
+}
+
+// --- the bench state ------------------------------------------------------
+
+struct Bench {
+    std::string hello;
+    Twin twins[2] = {{"rt", "/ln-breath-rt"}, {"aged", "/ln-breath-aged"}};
+    LogFollower logs;
+    bool have_fault = false;
+    Fault fault;
+    std::string date, watchdog;
+    std::string beat_seen;
+    std::uint64_t beat_changed = 0;
+
+    std::string fault_payload() const
+    {
+        char day[64];
+        std::snprintf(day, sizeof day, "%.6f", static_cast<double>(fault.vns) / 86400e9);
+        std::string s = "{\"v\":1,\"twin\":\"aged\",\"defect\":";
+        s += jstr(fault.defect);
+        s += ",\"virtual_day\":";
+        s += day;
+        s += ",\"receipt_sha256\":null}";
+        return s;
+    }
+
+    void sample_twin(Twin &t)
+    {
+        std::string text = read_file(t.starts);
+        std::vector<int> pids;
+        std::size_t pos = 0;
+        while (pos < text.size()) {
+            std::size_t nl = text.find('\n', pos);
+            if (nl == std::string::npos) break;
+            int p = std::atoi(text.substr(pos, nl - pos).c_str());
+            if (p > 0) pids.push_back(p);
+            pos = nl + 1;
+        }
+        if (pids.empty()) return;
+        int pid = pids.back();
+        unsigned restarts = static_cast<unsigned>(pids.size() - 1);
+        bool alive = pid_alive(pid);
+        if (t.known && pid != t.pid) {
+            if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
+            t.last_seq = UINT64_MAX;
+            t.exe.clear();
+        }
+        if (!t.known || pid != t.pid) t.exe = alive ? exe_prefix(pid) : std::string();
+        t.known = true;
+        t.pid = pid;
+        t.restarts = restarts;
+        t.alive = alive;
+        std::string payload = twin_payload(t, alive ? "ALIVE" : "STOPPED", pid, restarts, t.exe);
+        if (payload != t.frame) {
+            t.frame = payload;
+            broadcast("twin", payload);
+        }
+        if (!alive) return;
+        Breath b = read_breath(t);
+        if (!b.ok || static_cast<int>(b.pid) != pid || b.seq == t.last_seq) return;
+        t.last_seq = b.seq;
+        char value[32];
+        std::snprintf(value, sizeof value, "%.6f", b.value_ppm / 1e6);
+        bool aged = std::strcmp(t.name, "aged") == 0;
+        broadcast("breath", "{\"v\":1,\"twin\":\"" + std::string(t.name) + "\",\"seq\":" + std::to_string(b.seq) +
+                                ",\"" + (aged ? "virtual_ms" : "real_ms") + "\":" + std::to_string(b.app_ms) +
+                                ",\"value\":" + value + "}");
+    }
+
+    void sample(std::uint64_t now)
+    {
+        // The log first: a fault and the aged copy's exit seen in the same look
+        // go out in the order they happened, fault then STOPPED.
+        Fault f;
+        if (logs.poll(f)) {
+            fault = f;
+            have_fault = true;
+            broadcast("fault", fault_payload());
+        }
+        for (Twin &t : twins) sample_twin(t);
+        // The watchdog is UP while its beat file keeps changing and its pid lives.
+        std::string beat = read_file(opt.bench + "/lnwatch.beat");
+        if (beat != beat_seen) {
+            beat_seen = beat;
+            beat_changed = now;
+        }
+        int wpid = 0;
+        if (std::size_t sp = beat.rfind(' '); sp != std::string::npos) wpid = std::atoi(beat.c_str() + sp + 1);
+        std::string w = !beat.empty() && now - beat_changed < kBeatStaleNs && pid_alive(wpid) ? "UP" : "DOWN";
+        if (w != watchdog) {
+            watchdog = w;
+            broadcast("watchdog", "{\"v\":1,\"state\":\"" + w + "\"}");
+        }
+    }
+
+    void tick_date()
+    {
+        // This image has no date binary; busybox's date applet is the guest's date.
+        date = "{\"v\":1,\"guest_date\":" + jstr(run_text("/usr/bin/busybox date")) + "}";
+        broadcast("date", date);
+    }
+
+    // Sent to a new /events client: hello, then the current state.
+    std::string opening() const
+    {
+        std::string s = frame("hello", hello);
+        for (const Twin &t : twins)
+            if (!t.frame.empty()) s += frame("twin", t.frame);
+        if (have_fault) s += frame("fault", fault_payload());
+        if (!date.empty()) s += frame("date", date);
+        if (!watchdog.empty()) s += frame("watchdog", "{\"v\":1,\"state\":\"" + watchdog + "\"}");
+        return s;
+    }
+
+    std::string snapshot() const
+    {
+        std::string s = "{\"v\":1,\"hello\":" + hello + ",\"twins\":[";
+        bool first = true;
+        for (const Twin &t : twins)
+            if (!t.frame.empty()) {
+                s += (first ? "" : ",") + t.frame;
+                first = false;
+            }
+        s += "],\"fault\":" + (have_fault ? fault_payload() : std::string("null"));
+        s += ",\"date\":" + (date.empty() ? std::string("null") : date);
+        s += ",\"watchdog\":" +
+             (watchdog.empty() ? std::string("null") : "{\"v\":1,\"state\":\"" + watchdog + "\"}");
+        return s + "}";
+    }
+};
+
+Bench bench;
+
+const char *kHeaders = "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n";
+
+void handle_request(Client &c)
+{
+    std::size_t end = c.in.find("\r\n\r\n");
+    if (end == std::string::npos) {
+        if (c.in.size() > 8192) c.closing = true;
+        return;
+    }
+    std::string line = c.in.substr(0, c.in.find("\r\n"));
+    c.in.clear();
+    if (line.rfind("GET /events ", 0) == 0) {
+        c.streaming = true;
+        queue(c, std::string("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n") + kHeaders + "\r\n");
+        queue(c, bench.opening());
+    } else if (line.rfind("GET /snapshot.json ", 0) == 0) {
+        std::string body = bench.snapshot();
+        queue(c, std::string("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ") +
+                     std::to_string(body.size()) + "\r\n" + kHeaders + "\r\n" + body);
+        c.closing = true;
+    } else {
+        queue(c, std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
+        c.closing = true;
+    }
+}
+
+Options parse(int argc, char **argv)
+{
+    Options o;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (i + 1 >= argc) usage();
+        const char *v = argv[++i];
+        if (a == "--bench") {
+            o.bench = v;
+            continue;
+        }
+        char *end = nullptr;
+        unsigned long n = std::strtoul(v, &end, a == "--runmask" ? 16 : 10);
+        if (end == v || *end != '\0') usage();
+        if (a == "--port" && n >= 1 && n <= 65535) o.port = static_cast<int>(n);
+        else if (a == "--prio" && n >= 1 && n <= 63) o.priority = static_cast<int>(n);
+        else if (a == "--runmask" && n != 0 && n <= 0xffffffffUL) o.runmask = static_cast<unsigned>(n);
+        else usage();
+    }
+    return o;
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    opt = parse(argc, argv);
+    signal(SIGPIPE, SIG_IGN);
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(static_cast<std::uintptr_t>(opt.runmask))) == -1)
+        die("ThreadCtl(_NTO_TCTL_RUNMASK)");
+    struct sched_param sp;
+    std::memset(&sp, 0, sizeof sp);
+    sp.sched_priority = opt.priority;
+    if (int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); e != 0) {
+        errno = e;
+        die("pthread_setschedparam");
+    }
+    bench.twins[0].starts = opt.bench + "/rt.starts";
+    bench.twins[1].starts = opt.bench + "/aged.starts";
+    bench.hello = "{\"v\":1,\"boot_id\":" + jstr(boot_id()) + ",\"guest_uname\":" + jstr(run_text("/usr/bin/uname -a")) + "}";
+
+    // INADDR_ANY: the guest's only network is QEMU user networking, whose one
+    // way in is the host forward 127.0.0.1:8091 -> guest 8080 on the Mac.
+    // The two endpoints are read-only GETs.
+    int ls = socket(AF_INET, SOCK_STREAM, 0);
+    if (ls < 0) die("socket");
+    int one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<std::uint16_t>(opt.port));
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(ls, reinterpret_cast<sockaddr *>(&addr), sizeof addr) != 0) die("bind");
+    if (listen(ls, 8) != 0) die("listen");
+    fcntl(ls, F_SETFL, fcntl(ls, F_GETFL) | O_NONBLOCK);
+    std::fprintf(stderr, "lnbridge: ready port=%d prio=%d runmask=0x%x bench=%s\n", opt.port, opt.priority,
+                 opt.runmask, opt.bench.c_str());
+
+    std::uint64_t next_sample = now_ns(), next_heartbeat = next_sample, next_date = next_sample;
+    for (;;) {
+        std::uint64_t now = now_ns();
+        if (now >= next_sample) {
+            bench.sample(now);
+            next_sample = now + kSampleNs;
+        }
+        if (now >= next_date) {
+            bench.tick_date();
+            next_date = now + kDateNs;
+        }
+        if (now >= next_heartbeat) {
+            broadcast("heartbeat", "{\"v\":1}");
+            next_heartbeat = now + kHeartbeatNs;
+        }
+        std::vector<pollfd> fds;
+        fds.push_back({ls, POLLIN, 0});
+        for (auto &c : clients)
+            fds.push_back({c->fd, static_cast<short>(POLLIN | (c->out.empty() ? 0 : POLLOUT)), 0});
+        std::uint64_t wake = std::min({next_sample, next_heartbeat, next_date});
+        int ms = wake > now ? static_cast<int>((wake - now) / 1'000'000) + 1 : 0;
+        if (poll(fds.data(), fds.size(), ms) < 0 && errno != EINTR) die("poll");
+        if (fds[0].revents & POLLIN) {
+            int fd;
+            while ((fd = accept(ls, nullptr, nullptr)) >= 0) {
+                fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+                clients.push_back(std::make_unique<Client>(Client{fd, {}, {}, false, false}));
+            }
+        }
+        for (std::size_t i = 1; i < fds.size() && i - 1 < clients.size(); i++) {
+            Client &c = *clients[i - 1];
+            if (fds[i].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                c.closing = true;
+                c.out.clear();
+            }
+            if (fds[i].revents & POLLIN) {
+                char buf[4096];
+                ssize_t n = read(c.fd, buf, sizeof buf);
+                if (n <= 0) {
+                    c.closing = true;
+                    c.out.clear();
+                } else if (!c.streaming) {
+                    c.in.append(buf, static_cast<std::size_t>(n));
+                    handle_request(c);
+                }
+            }
+        }
+        for (auto &c : clients) {
+            while (!c->out.empty()) {
+                ssize_t n = write(c->fd, c->out.data(), c->out.size());
+                if (n <= 0) {
+                    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+                    c->closing = true;
+                    c->out.clear();
+                    break;
+                }
+                c->out.erase(0, static_cast<std::size_t>(n));
+            }
+        }
+        for (std::size_t i = 0; i < clients.size();) {
+            if (clients[i]->closing && clients[i]->out.empty()) {
+                close(clients[i]->fd);
+                clients.erase(clients.begin() + static_cast<long>(i));
+            } else {
+                i++;
+            }
+        }
+    }
+}

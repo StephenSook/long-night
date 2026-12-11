@@ -1,4 +1,4 @@
-# warpd, warp-run and the watchdog lnwatch. Build inside the qnx-dev container (python3 -I engine/build.py
+# warpd, warp-run, the watchdog lnwatch and the bridge lnbridge. Build inside the qnx-dev container (python3 -I engine/build.py
 # does the copy in, the build and the copy out):
 #   source ~/qnx800/qnxsdp-env.sh && make -C engine
 # Binaries go to build-qnx/engine/ (gitignored, never committed).
@@ -9,7 +9,7 @@ CXX      := q++ -Vgcc_ntox86_64_cxx
 CFLAGS   := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 
-all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/lnwatch
+all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/lnwatch $(OUT)/lnbridge
 
 $(OUT):
 	mkdir -p $(OUT)
@@ -22,5 +22,8 @@ $(OUT)/warp-run: warp-run/warp-run.c include/warp_proto.h | $(OUT)
 
 $(OUT)/lnwatch: lnwatch/main.cpp | $(OUT)
 	$(CXX) $(CXXFLAGS) -pie -o $@ lnwatch/main.cpp
+
+$(OUT)/lnbridge: lnbridge/main.cpp include/ln_breath.h warpd/sha256.hpp | $(OUT)
+	$(CXX) $(CXXFLAGS) -pie -o $@ lnbridge/main.cpp -lsocket
 
 .PHONY: all
