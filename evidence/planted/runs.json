@@ -1459,6 +1459,43 @@
    "rc": 0,
    "run_id": "planted-warp-lost-20261211T023923Z",
    "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp-no-usleep.so": "fcdf4f54922aaa342902895ca455723a369a1c131f41c94cde23a25fcb6abbe1",
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "ventd": "0c4ff7be0cf3e4b8cea21971a8b4031b34ad9b05767ca6b06c799544c1117df2",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "old arm: the runner's pull-back check passed before the swap",
+     "pass": true
+    },
+    {
+     "name": "old arm (the defect): run1.sh ran the swapped library and printed a clean status line",
+     "pass": true
+    },
+    {
+     "name": "new arm: with libwarp.so swapped, run1.sh stops with exit 3 and names the file",
+     "pass": true
+    },
+    {
+     "name": "new arm: with libwarp.so swapped, no re-hash line and no status line",
+     "pass": true
+    },
+    {
+     "name": "new arm control: with libwarp.so restored, one re-hash line and a clean status line",
+     "pass": true
+    }
+   ],
+   "code_sha": "a1bea341ad6e39665356eb87758aab87f1c78d67",
+   "label": "",
+   "log": "evidence/planted/batch-swap-20261211T030411Z.txt",
+   "rc": 0,
+   "run_id": "batch-swap-20261211T030411Z",
+   "test": "batchswap"
   }
  ]
 }

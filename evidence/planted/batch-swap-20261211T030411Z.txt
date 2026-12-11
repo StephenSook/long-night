@@ -1,0 +1,14 @@
+== old arm: run1.sh at 7d46734, launched from /tmp/ln
+guest exit: 0
+warpd: ready path=/dev/warp pid=22183966 prio=30 runmask=0x8 log=/tmp/ln/batch-swap-old-20261211T030411Z.jsonl
+warpd: done outcome=NO_FAILURE events=3 releases=1440 scans=1445 polls=5 elapsed_ns=86400000000000
+run1-status /tmp/ln/batch-swap-old-20261211T030411Z.jsonl ventd=0 warpd=0
+== new arm, libwarp.so swapped: run1.sh from the working tree, launched from /tmp/ln/batch-swap-0063a7384db9
+guest exit: 3
+run1: libwarp.so hash fcdf4f54922aaa342902895ca455723a369a1c131f41c94cde23a25fcb6abbe1 differs from the batch's d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f
+== new arm, libwarp.so restored: run1.sh from the working tree, launched from /tmp/ln/batch-swap-0063a7384db9
+guest exit: 0
+run1-hashes /tmp/ln/batch-swap-0063a7384db9 ok
+warpd: ready path=/dev/warp pid=22462494 prio=30 runmask=0x8 log=/tmp/ln/batch-swap-0063a7384db9/restored.jsonl
+warpd: done outcome=NO_FAILURE events=3 releases=1440 scans=1444 polls=4 elapsed_ns=86400000000000
+run1-status /tmp/ln/batch-swap-0063a7384db9/restored.jsonl ventd=0 warpd=0
