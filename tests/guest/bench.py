@@ -108,10 +108,17 @@ FAULT_EVIDENCE = ROOT / "evidence" / "bench-faults"
 ENDED = "ENDED"
 STOPPED_BY_BENCH = "STOPPED BY BENCH"
 FORCED = "FORCED STOP"
-# The bench's secret token for the F key: made fresh for each bench, kept on the
-# Mac in .private/ (gitignored) and on the guest in a file only root can read,
-# and removed from the guest at teardown. It is never printed or committed.
-KEY = "/root/.lnswap-" + B.rsplit("/", 1)[-1]
+# lnbridge's two refusals of POST /swap-fixed (engine/lnbridge/main.cpp).
+TOKEN_REFUSAL = "a missing or wrong swap token"
+PEER_REFUSAL = "only the host's forward may press F"
+# The bench's root-only state folder on the guest: the F key's build choice
+# (aged.next, written by warpd) and the secret swap token. The bench folder
+# itself is writable by the console user, so neither lives there.
+STATE = "/root/.ln-" + B.rsplit("/", 1)[-1]
+KEY = STATE + "/swap-token"
+# The token: made fresh for each bench by root inside the guest, pulled to the
+# Mac's .private/ (gitignored, mode 0600), removed from both at teardown. It
+# is never printed or committed.
 TOKEN_FILE = ROOT / ".private" / "bench" / "swap-token"
 FAULT_COMPONENTS = {"lnwatch": "lnwatch", "lnbridge": "lnbridge", "rt": "ventd-rt"}
 
@@ -367,31 +374,40 @@ def setup(code_sha: str, trial: bool, aged_build: str, red_component: str | None
         if guest("push", str(upload / name), f"{B}/bin/{name}", "--exec").returncode != 0:
             raise SystemExit(f"bench: push of {name} failed")
     prereg = git("log", "-1", "--format=%H", "--", "docs/PREREG.md")
-    rc, _ = sh(f"echo {code_sha} > {B}/code_sha; echo {prereg} > {B}/prereg_sha"
-               + (f"; echo fixed > {B}/aged.next" if aged_build == "fixed" else ""))
+    rc, _ = sh(f"echo {code_sha} > {B}/code_sha; echo {prereg} > {B}/prereg_sha")
     if rc != 0:
         raise SystemExit("bench: could not write the bench's commit files")
-    install_token()
+    install_state(aged_build)
     # Only this bench's slog2 lines: clear our two buffer sets first.
     sh("sudo -n slog2info -c -b warpd,lnwatch >/dev/null 2>&1; true")
     return hashes, config, stopped_boot
 
 
-def install_token() -> None:
-    """A fresh swap token: on the Mac in .private/, on the guest in KEY (root only, mode 0400)."""
+def install_state(aged_build: str) -> None:
+    """The root-only state folder, a fresh swap token in it, and its copy on the Mac.
+
+    Root makes the token inside the guest. The Mac fetches it through a folder
+    only the console user can read, by the guest PUTting it to this process
+    (tools/guest.py pull checks its hash); nothing serves it to anyone.
+    """
+    rc, out = sh(f"sudo -n sh -c 'umask 077; mkdir -p {STATE}; chmod 700 {STATE}; rm -f {STATE}/aged.next {KEY}; "
+                 f"od -An -tx1 -N32 /dev/urandom | tr -d \" \\n\" > {KEY}.new && chmod 400 {KEY}.new && "
+                 f"mv -f {KEY}.new {KEY}"
+                 + (f"; echo fixed > {STATE}/aged.next" if aged_build == "fixed" else "")
+                 + f"'; sudo -n ls -ld {STATE} {KEY}")
+    if rc != 0 or not re.search(r"(?m)^drwx------ .* root ", out) or not re.search(r"(?m)^-r-------- .* root ", out):
+        raise SystemExit("bench: the state folder or the swap token on the guest is not root-only")
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.unlink(missing_ok=True)
-    fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(secrets.token_hex(32) + "\n")
-    # Through a folder only the console user can read, then into root's home.
-    rc, _ = sh("rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok 2>/dev/null; mkdir -m 700 /tmp/ln-tok")
-    if rc != 0 or guest("push", str(TOKEN_FILE), "/tmp/ln-tok/k").returncode != 0:
-        raise SystemExit("bench: could not stage the swap token")
-    rc, out = sh(f"sudo -n sh -c 'umask 077; cat /tmp/ln-tok/k > {KEY}.new && chmod 400 {KEY}.new && "
-                 f"mv -f {KEY}.new {KEY}'; rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok; sudo -n ls -l {KEY}")
-    if rc != 0 or not out.strip().startswith("-r--------"):
-        raise SystemExit("bench: the swap token file on the guest is not root-only")
+    rc, _ = sh(f"umask 077; rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok 2>/dev/null; mkdir -m 700 /tmp/ln-tok && "
+               f"sudo -n cat {KEY} > /tmp/ln-tok/k")
+    pulled = rc == 0 and guest("pull", "/tmp/ln-tok/k", str(TOKEN_FILE)).returncode == 0
+    sh("rm -f /tmp/ln-tok/k; rmdir /tmp/ln-tok")
+    if TOKEN_FILE.exists():
+        TOKEN_FILE.chmod(0o600)
+    if not pulled or not re.fullmatch(r"[0-9a-f]{64}", token()):
+        TOKEN_FILE.unlink(missing_ok=True)
+        raise SystemExit("bench: could not fetch the swap token")
 
 
 def token() -> str:
@@ -439,7 +455,7 @@ def stop() -> list[str]:
     left = bench_processes()
     if left:  # leave the guest as it was found
         sh("sudo -n kill -KILL " + " ".join(line.split()[0] for line in left))
-    sh(f"sudo -n rm -f {KEY}")  # no live swap credential outlives the bench
+    sh(f"sudo -n rm -f {KEY} {STATE}/aged.next")  # no live swap credential outlives the bench
     TOKEN_FILE.unlink(missing_ok=True)
     return left
 
@@ -558,16 +574,19 @@ def planted_swaps() -> list[dict]:
     runs; the bench checks that warpctl ran once in all, for the real F.
     """
     port = guest_env().get("QNX_GUEST_HTTP_PORT", "8091")
-    out = [{"case": "from the Mac, no token", "status": post_swap(None).get("status")},
-           {"case": "from the Mac, a wrong token", "status": post_swap("0" * 64).get("status")}]
+    def mac(key):
+        r = post_swap(key)
+        return {"status": r.get("status"), "reason": (r.get("body") or {}).get("error")}
+    out = [{"case": "from the Mac, no token", **mac(None)}, {"case": "from the Mac, a wrong token", **mac("0" * 64)}]
     for case, command in (
             ("inside the guest as root, the right token, to the bridge's own port",
              f"sudo -n python3 -I {B}/bin/swap_probe.py --url http://127.0.0.1:8080/swap-fixed --token-file {KEY}"),
             ("inside the guest as the console user, no token, through the host's forward",
              f"python3 -I {B}/bin/swap_probe.py --url http://10.0.2.2:{port}/swap-fixed")):
         _, text = sh(command)
-        m = re.search(r"^swap-status (\S+)", text, re.M)
-        out.append({"case": case, "status": int(m.group(1)) if m and m.group(1).isdigit() else None})
+        m = re.search(r"^swap-status (\S+)(?: (.*))?$", text, re.M)
+        out.append({"case": case, "status": int(m.group(1)) if m and m.group(1).isdigit() else None,
+                    "reason": m.group(2) if m else None})
     return out
 
 
@@ -878,6 +897,7 @@ def run_bench(args) -> int:
             ("F: four planted requests (no token, wrong token, right token from inside the guest, "
              "no token through the forward from inside) were refused with 403, and none swapped",
              [r["status"] for r in planted] == [403, 403, 403, 403]
+             and [r["reason"] for r in planted] == [TOKEN_REFUSAL, TOKEN_REFUSAL, PEER_REFUSAL, TOKEN_REFUSAL]
              and len(re.findall(r"(?m)^lnbridge: swap-fixed: warpctl exit ", bridge_err)) == 1
              and public_slog2.count("swap: the aged copy's next start runs the fixed build") == 1),
             ("F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)",
@@ -903,7 +923,8 @@ def run_bench(args) -> int:
     else:
         checks += [
             ("no F key: the restart ran the faulty build again and failed on the same day",
-             "aged run 2 build faulty" in builds and len(re.findall(r"(?m)^ventd-aged pid \d+ exit 3$", exits)) >= 2
+             len(statuses) >= 2 and statuses[0][1] == ENDED and statuses[1][1] == ENDED
+             and "aged run 2 build faulty" in builds and len(re.findall(r"(?m)^ventd-aged pid \d+ exit 3$", exits)) >= 2
              and second_footer.get("outcome") == "FAIL_DETECTED"
              and second_footer.get("failure_vns") == first_footer.get("failure_vns")),
             ("no F key: the restarted copy reported the faulty ventd's exe_sha256",
@@ -945,11 +966,14 @@ def run_fault(args) -> int:
         before = {"rt": rt_pid, "aged": aged_pid, "lnwatch": fields[2] if len(fields) > 2 else None,
                   "lnbridge": bridge[0] if bridge else None}
         mark = len(stream.frames)
-        victim = before[target]
-        _, kill_text = sh(f"kill -0 {victim} 2>/dev/null && echo was-alive; sudo -n kill -KILL {victim}; "
-                          f"echo kill-status=$?; sleep 1; kill -0 {victim} 2>/dev/null && echo still-alive || echo gone")
-        killed = ("was-alive" in kill_text and "kill-status=0" in kill_text
-                  and re.search(r"^gone$", kill_text, re.M) is not None)
+        victim = before[target] if before[target] and str(before[target]).isdigit() else None
+        killed = False
+        if victim:
+            _, kill_text = sh(f"sudo -n kill -0 {victim} && echo was-alive; sudo -n kill -KILL {victim}; "
+                              f"echo kill-status=$?; sleep 1; sudo -n kill -0 {victim} 2>/dev/null; echo after=$?")
+            # kill -0 by root fails only for a process that is gone (no permission problem).
+            killed = ("was-alive" in kill_text and "kill-status=0" in kill_text
+                      and re.search(r"^after=[1-9]\d*$", kill_text, re.M) is not None)
         if target == "lnbridge":
             time.sleep(1)
             frames = list(stream.frames)
@@ -979,7 +1003,7 @@ def run_fault(args) -> int:
         fields = beat()
         rc, starts_now = sh(f"tail -n 1 {B}/rt.starts; tail -n 1 {B}/aged.starts")
         rt_now, aged_now = (starts_now.split() + [None, None])[:2]
-        rc, alive = sh(f"for p in {rt_now} {aged_now}; do kill -0 $p 2>/dev/null && echo alive $p; done; true")
+        rc, alive = sh(f"for p in {rt_now} {aged_now}; do sudo -n kill -0 $p 2>/dev/null && echo alive $p; done; true")
         after = {"rt": rt_now, "aged": aged_now, "lnwatch": fields[2] if len(fields) > 2 else None,
                  "lnbridge": bridge[0] if bridge else None, "alive": alive.split("\n"),
                  "aged_ring": heartbeat_state(fields, "aged")}

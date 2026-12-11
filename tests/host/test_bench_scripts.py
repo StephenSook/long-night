@@ -39,6 +39,8 @@ class StartAgedTest(unittest.TestCase):
         (self.bench / "prereg_sha").write_text("1" * 40 + "\n")
         self.warp = self.bench / "warp"
         self.warp.write_text("")
+        self.state = self.bench / "state"  # the root-only state folder on the guest
+        self.state.mkdir()
         # warpd records its arguments and exits once its member is gone.
         self.program("warpd", f'echo "$@" >> {self.bench}/warpd.args\nexit 0')
         # The guest's date comes from busybox; the stand-in prints a fixed UTC date.
@@ -55,7 +57,7 @@ class StartAgedTest(unittest.TestCase):
 
     def run_script(self):
         proc = subprocess.Popen(["/bin/sh", str(self.bin / "start-aged.sh"), str(self.bench)],
-                                env={**os.environ, "LN_WARP_PATH": str(self.warp),
+                                env={**os.environ, "LN_WARP_PATH": str(self.warp), "LN_STATE": str(self.state),
                                      "PATH": f"{self.bin}:{os.environ['PATH']}"})
         self.addCleanup(lambda: (proc.poll() is None and proc.kill(), proc.wait()))
         return proc
@@ -81,7 +83,7 @@ class StartAgedTest(unittest.TestCase):
         self.assertIn("exit 127: not the planted failure", (self.bench / "aged.exits").read_text())
 
     def test_the_horizon_is_a_pass_and_is_not_restarted(self):
-        (self.bench / "aged.next").write_text("fixed\n")
+        (self.state / "aged.next").write_text("fixed\n")
         self.stand_in(0)
         proc = self.run_script()
         time.sleep(1.0)
@@ -96,7 +98,7 @@ class StartAgedTest(unittest.TestCase):
         self.assertEqual(len(launcher), 1)
         warpd = (self.bench / "warpd.args").read_text().split()
         self.assertEqual(warpd[warpd.index("--admit-only") + 1], launcher[0])
-        self.assertEqual(warpd[warpd.index("--next-build") + 1], f"{self.bench}/aged.next")
+        self.assertEqual(warpd[warpd.index("--next-build") + 1], f"{self.state}/aged.next")
         self.assertIn("--exit-when-empty", warpd)
         run = (self.bench / "warp-run.args").read_text().split()
         for flag in ("--one-thread", "--drop-abilities", "--events"):
@@ -104,7 +106,7 @@ class StartAgedTest(unittest.TestCase):
         self.assertEqual(run[run.index("--") + 1], f"{self.bin}/ventd")
 
     def test_the_f_key_choice_is_read_at_the_next_start(self):
-        (self.bench / "aged.next").write_text("fixed\n")
+        (self.state / "aged.next").write_text("fixed\n")
         self.stand_in(3)
         self.run_script().wait(timeout=10)
         run = (self.bench / "warp-run.args").read_text().split()

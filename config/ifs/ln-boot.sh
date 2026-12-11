@@ -10,6 +10,13 @@ B=/tmp/ln-boot
 PATH=/usr/bin:/proc/boot:$PATH; export PATH
 rm -rf $B
 mkdir -p $B
+# The boot bench's root-only state folder (the F key's build choice). No swap
+# token is made at boot, so the boot bench's F key is refused until an
+# operator installs one there.
+S=/root/.ln-ln-boot
+mkdir -p -m 700 $S
+chmod 700 $S
+for f in aged.next swap-token; do rm -f $S/$f; done
 sed -n 's/^code_sha //p' /proc/boot/ln-image.txt > $B/code_sha
 sed -n 's/^prereg_sha //p' /proc/boot/ln-image.txt > $B/prereg_sha
 rm -f /dev/shmem/ln-breath-rt /dev/shmem/ln-breath-aged

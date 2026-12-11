@@ -10,9 +10,10 @@
 # to aged.starts.
 #
 # The build: the faulty ventd, or ventd-fixed once `warpctl swap-fixed` (the
-# F key) has asked warpd for it. warpd writes that choice to aged.next, and
-# this script reads it only here, at the next start: a running copy is never
-# touched.
+# F key) has asked warpd for it. warpd writes that choice to aged.next in the
+# bench's root-only state folder, /root/.ln-<bench folder name> (the bench
+# folder itself may be writable by other users), and this script reads it only
+# here, at the next start: a running copy is never touched.
 #
 # How a run ends:
 #   ventd exit 3 (the planted failure) or 86 (WARP LOST: warpd was lost)
@@ -33,9 +34,10 @@ BIN=${0%/*}
 # This image has no date binary; busybox carries the date applet.
 PATH=/usr/bin:/proc/boot:$PATH; export PATH
 WARP=${LN_WARP_PATH:-/dev/warp} # host tests point this at a stand-in file
+S=${LN_STATE:-/root/.ln-${B##*/}} # root-only state; host tests point this elsewhere
 n=$(( $(cat $B/aged.runs 2>/dev/null || echo 0) + 1 ))
 echo $n > $B/aged.runs
-if [ "$(cat $B/aged.next 2>/dev/null)" = fixed ]; then
+if [ "$(cat $S/aged.next 2>/dev/null)" = fixed ]; then
     build=fixed; VENTD=$BIN/ventd-fixed; CASE=none; SCENARIO=fixed
 else
     build=faulty; VENTD=$BIN/ventd; CASE=table; SCENARIO=bench-twins
@@ -53,7 +55,7 @@ rm -f /dev/shmem/ln-breath-aged
       $VENTD --defect table --period-ms 60000 --breath-shm /ln-breath-aged ) >> $B/aged.out 2>&1 &
 v=$!
 echo $v >> $B/aged.starts
-$BIN/warpd --runmask 8 --prio 30 --admit-only $v --exit-when-empty --next-build $B/aged.next \
+$BIN/warpd --runmask 8 --prio 30 --admit-only $v --exit-when-empty --next-build $S/aged.next \
     --log $B/$id.jsonl --header $B/$id.hdr 2>> $B/warpd.err &
 w=$!
 trap 'echo "warpd run $n stopped by bench" >> $B/aged.exits; echo "ventd-aged pid $v stopped by bench" >> $B/aged.exits; kill -TERM $v $w 2>/dev/null; exit 0' TERM INT
