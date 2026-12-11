@@ -14,7 +14,8 @@
     <div class="frame header-row">
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a href="/">Home</a>
+        <a href="/" class="nav-home">Home</a>
+        <a href="/panel">Twin panel</a>
         <a href="/evidence" aria-current="page">Evidence</a>
         <a href="/judge">Judge guide</a>
       </nav>
@@ -26,19 +27,44 @@
       <h1 id="evidence-heading">Check the evidence</h1>
       <p class="lede">The browser recomputes the normalized event hash and checks the displayed day rule. Use the Python verifier for the full check.</p>
       <ol class="checks" aria-label="What each verdict checks">
-        <li><span aria-hidden="true">1</span>The file loads</li>
+        <li><span aria-hidden="true">1</span>The log bytes match the receipt</li>
         <li><span aria-hidden="true">2</span>The normalized event hash matches</li>
         <li><span aria-hidden="true">3</span>The displayed day rule holds</li>
       </ol>
     </section>
-    <section class="doc-body frame" aria-label="Run logs">
-      <p id="evidence-status" class="doc-status mono" role="status">Loading evidence.</p>
+    <section class="doc-body frame" id="guest" aria-labelledby="guest-heading" data-repo="__REPO_URL__">
+      <div class="doc-section-head">
+        <p class="pill source" data-source="qnx-guest">QNX GUEST LOG</p>
+        <h2 id="guest-heading">15 counted runs on the QNX 8.0 guest</h2>
+        <p>Five runs for each case. Your browser rebuilds every log, checks its bytes against the SHA-256 on the runner's receipt, and recomputes its event hash.</p>
+      </div>
+      <p id="evidence-status" class="doc-status mono" role="status">Loading the QNX guest logs.</p>
       <div id="evidence-list" class="evidence-list"></div>
+      <div id="counted-command"></div>
       <noscript>
-        <p>Use the evidence manifest to find the log files.</p>
-        <p><a href="/evidence/manifest.json">Open the evidence manifest</a></p>
+        <p>Turn on JavaScript to check the logs here, or open them in the repository.</p>
+        <p><a href="__REPO_URL__/tree/main/evidence/counted-3">Open the counted guest logs</a></p>
       </noscript>
-      <p class="doc-foot">Each verdict applies to one log. Counted guest trials are a separate check. The rules are in <a href="__REPO_URL__/blob/main/docs/PREREG.md">the pre-registration</a>.</p>
+      <p class="doc-foot">Planted defects are planted in our own ventilator-style test program. The rules were written before the runs, in <a href="__REPO_URL__/blob/main/docs/PREREG.md">the pre-registration</a>.</p>
+    </section>
+    <section class="doc-body frame" id="model" aria-labelledby="model-heading">
+      <details class="doc-fold" id="model-fold">
+        <summary><span class="pill source" data-source="reference-model">REFERENCE MODEL, not a QNX run</span><span class="fold-title" id="model-heading">The host model, for comparison</span></summary>
+        <p>A Python model of the same test program writes its own event list on the host. It never runs on QNX.</p>
+        <p id="model-status" class="doc-status mono" role="status">Loading the model logs.</p>
+        <div id="model-list" class="evidence-list evidence-list-short"></div>
+      </details>
+    </section>
+    <section class="doc-body frame" id="limits" aria-labelledby="limits-heading">
+      <details class="doc-fold">
+        <summary><span class="fold-title" id="limits-heading">What the engine covers, and what it does not</span></summary>
+        <ul class="limits">
+          <li>Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.</li>
+          <li>In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.</li>
+          <li>The twin bench under SLM is a development run. It is not one of the counted runs.</li>
+        </ul>
+        <p><a href="__REPO_URL__/blob/main/docs/coverage.json">Open the coverage register</a></p>
+      </details>
     </section>
     <section class="qnx frame" id="qnx" aria-labelledby="qnx-heading">
       <div class="qnx-head">
@@ -55,6 +81,7 @@
       <p class="footer-note"><strong>Prototype, not for real-world use.</strong> Long Night is a development and test tool. Its ventilator-style test program is not a medical device.</p>
       <nav class="footer-links" aria-label="Footer">
         <a href="/">Home</a>
+        <a href="/panel">Twin panel</a>
         <a href="/judge">Judge guide</a>
         <a href="__REPO_URL__">Source code</a>
         <!--codelab-footer-->
