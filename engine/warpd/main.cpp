@@ -3,11 +3,14 @@
 //
 // - Members load libwarp.so with LD_PRELOAD. Each process says hello once and
 //   gets a read-only mapping of the clock page (shm_create_handle, O_RDONLY).
-//   With --admit-only PID, only that one process may say hello; any other
-//   process, its own children included, is refused, so it cannot join or log.
-//   warpd holds that process's procfs handle from startup: the handle follows
-//   the process through exec and fails once it has exited, and then admission
-//   closes for good, so a later process given the same pid number never joins.
+//   With --admit-only PID (given once per admitted process), only those
+//   processes may say hello; any other process, their own children included,
+//   is refused, so it cannot join or log. warpd holds each admitted process's
+//   procfs handle from startup: the handle follows the process through exec
+//   and fails once it has exited, and then admission closes for that process
+//   for good, so a later process given the same pid number never joins. With
+//   admitted processes, warpd moves virtual time only once each of them has
+//   joined or exited, so every run starts from the same group.
 // - A timed wait becomes a devctl(DCMD_WARP_PARK) that warpd does not answer
 //   at once: the sender stays REPLY-blocked and warpd keeps its rcvid in a
 //   min-heap of virtual deadlines (earliest first, ties broken by logical
@@ -17,13 +20,16 @@
 //   park that warpd holds, or blocked with no kernel timeout armed. It asks the
 //   kernel (devctl DCMD_PROC_TIDSTATUS on /proc/<pid>/ctl) instead of trusting
 //   the members. A thread blocked with a real kernel timeout is an escape: the
-//   group is not quiescent and warpd logs an `uncovered` event. The scan is
-//   sound for single-thread members only; a second live thread voids the run.
-// - A member process that is exiting (the kernel has marked it terminating,
-//   or libwarp has said goodbye) is not quiet, but its waits are not escapes:
-//   QNX 8.0 closes an exiting process's connections from that process's own
-//   thread, with a kernel timeout. warpd waits for its close instead of
-//   voiding the run.
+//   group is not quiescent and warpd logs an `uncovered` event. Without
+//   --hold the scan reads one thread at a time, which is sound for one
+//   single-thread member only; a second live thread voids the run. With
+//   --hold warpd stops every member process (DCMD_PROC_STOP) before it reads
+//   any thread and resumes them after (DCMD_PROC_RUN), so the read is one
+//   snapshot of the whole group, several processes and threads included.
+// - A member process that is exiting (the kernel has marked it terminating)
+//   is not quiet, but its waits are not escapes: QNX 8.0 closes an exiting
+//   process's connections from that process's own thread, with a kernel
+//   timeout. warpd waits for its close instead of voiding the run.
 // - Virtual timers deliver an event the member registered with
 //   MsgRegisterEvent on its /dev/warp connection (MsgDeliverEvent).
 // - Lines written to /dev/warp by a member become events in an append-only
@@ -84,7 +90,8 @@ struct Options {
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
     bool allow_threads = false; // true only for development runs; see second_thread()
     bool selftest_fault = false; // test only: expect a wrong state so the reader self-test fails
-    pid_t admit_pid = 0;        // with --admit-only: the one process that may join
+    bool hold = false;          // stop every member before a scan, so the scan is one snapshot
+    std::vector<pid_t> admit_pids; // with --admit-only: the processes that may join
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
     int priority = 30;
@@ -98,7 +105,8 @@ struct Member {
     std::uint32_t slot = 0;
     int ctl_fd = -1;
     iofunc_ocb_t *hello_ocb = nullptr;
-    bool leaving = false; // it said goodbye (DCMD_WARP_BYE): it is exiting
+    bool leaving = false; // it said goodbye (DCMD_WARP_BYE): it is exiting; never hold it again
+    bool rw = false;      // ctl_fd is open for write (--hold): warpd is attached to it as a debugger
 };
 
 enum DueKind : std::uint32_t { kTimer = 0, kPark = 1 };
@@ -155,8 +163,50 @@ std::set<std::tuple<std::uint32_t, std::uint32_t, unsigned>> uncovered_seen;
 std::uint64_t next_token = 1;
 std::uint32_t next_slot = 0;
 bool had_members = false;
-int admit_fd = -1;             // with --admit-only: procfs handle on the admitted process
-bool admission_closed = false; // set once that process is gone
+
+// One process named by --admit-only.
+struct Admit {
+    pid_t pid = 0;
+    int fd = -1;         // procfs handle opened at startup, before the process could exit
+    bool closed = false; // set once that process is gone; never cleared
+    bool joined = false; // it has said hello at least once
+};
+std::vector<Admit> admits;
+
+// True while the admitted process is alive. The procfs handle stays bound to
+// that process across its exec (its start time changes on exec, so warpd does
+// not compare start times) and fails once it has exited; from then on
+// admission is closed for it.
+bool admitted_alive(Admit &a)
+{
+    if (a.closed) return false;
+    procfs_info info;
+    std::memset(&info, 0, sizeof info);
+    if (devctl(a.fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) != EOK || info.pid != a.pid) {
+        a.closed = true;
+        return false;
+    }
+    return true;
+}
+
+Admit *admit_of(pid_t pid)
+{
+    for (auto &a : admits)
+        if (a.pid == pid) return &a;
+    return nullptr;
+}
+
+// True once every admitted process has joined or is gone. Until then virtual
+// time does not move, so a group of several processes always starts together
+// at virtual time 0, whichever process the kernel started first. With no
+// --admit-only the group is whatever has joined.
+bool group_formed()
+{
+    for (auto &a : admits)
+        if (!a.joined && admitted_alive(a)) return false;
+    return true;
+}
+
 bool poll_armed = false;
 bool idle_poll_fired = false;
 unsigned armed_us = 0;
@@ -190,7 +240,7 @@ const char *state_name(unsigned s)
     return s < sizeof n / sizeof n[0] ? n[s] : "UNKNOWN";
 }
 
-void finish_and_exit(int code)
+[[noreturn]] void finish_and_exit(int code)
 {
     if (!finished) {
         finished = true;
@@ -280,9 +330,10 @@ void uncovered_wait(const Member &m, const procfs_status &st)
                                  "(uncovered)\"}");
 }
 
-// several_members: the group has more than one member, so only a park on
-// warpd counts as quiet (see the comment above group_quiet).
-bool thread_quiet(const Member &m, const procfs_status &st, bool several_members)
+// only_parks: the group has more than one member and the scan is not one
+// snapshot (no --hold), so only a park on warpd counts as quiet (see the
+// comment above group_quiet).
+bool thread_quiet(const Member &m, const procfs_status &st, bool only_parks)
 {
     unsigned s = st.state;
     if (s == STATE_DEAD) return true;
@@ -319,46 +370,52 @@ bool thread_quiet(const Member &m, const procfs_status &st, bool several_members
         const Park *p = park_of(m.pid, st.tid);
         return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
     }
-    return !several_members;
+    return !only_parks;
 }
 
-// The scan reads one thread at a time. In a group of one single-thread member
-// nothing in the group can wake that thread once it is read as blocked, so a
-// quiet scan holds until warpd itself acts. Counted runs are single-member and
-// single-thread: quiescence is proven for that case only, enforced by
-// warp-run --one-thread (RLIMIT_NTHR=1), by warpd --admit-only, and by the
-// runner and verifier refusing a log with a second member or thread.
+// Without --hold the scan reads one thread at a time. In a group of one
+// single-thread member nothing in the group can wake that thread once it is
+// read as blocked, so a quiet scan holds until warpd itself acts. The counted
+// ventd runs (evidence/counted-3/) are single-member and single-thread and
+// were made this way, enforced by warp-run --one-thread (RLIMIT_NTHR=1), by
+// warpd --admit-only, and by the runner and verifier refusing a log with a
+// second member or thread.
 //
-// With several members, a member read as blocked on a semaphore, condvar,
-// mutex or message queue can be woken by another member through a shared
-// object, and that member can then block before the scan reads it. Every
-// thread was read as blocked while one runs (tests/guest/planted_fixes.py
-// pingpong). Only a park on warpd cannot be undone by another member, since
-// warpd alone replies to it, so with more than one member the scan counts a
-// thread as quiet only if it is parked on warpd (with no unblock pending) or
-// has exited. The cost: in a group of several members, a member that stays
-// blocked on another member's object, or waits for a virtual timer's signal or
-// pulse instead of parking, is never quiet, so warpd never releases and the
-// run does not finish. Such groups are for development only.
+// With --hold (hold_member below) every member is stopped before any thread
+// is read, so the scan is one snapshot and none of the races below can
+// happen: a blocked thread counts as quiet whatever it waits on and whoever
+// would wake it, with any number of members and threads.
 //
-// With two threads in one member, one read as blocked can be woken
-// by another that then blocks elsewhere, or exits, before it is read, so the
-// scan cannot prove quiescence: a member seen with any thread but its first,
-// live or exited and not yet joined, makes the run VOID unless
+// Without --hold, with several members, a member read as blocked on a
+// semaphore, condvar, mutex or message queue can be woken by another member
+// through a shared object, and that member can then block before the scan
+// reads it. Every thread was read as blocked while one runs
+// (tests/guest/planted_fixes.py pingpong). Only a park on warpd cannot be
+// undone by another member, since warpd alone replies to it, so with more than
+// one member and no --hold the scan counts a thread as quiet only if it is
+// parked on warpd (with no unblock pending) or has exited. The cost: a member
+// that stays blocked on another member's object, or waits for a virtual
+// timer's signal or pulse instead of parking, is never quiet, so warpd never
+// releases and the run does not finish.
+//
+// Without --hold, with two threads in one member, one read as blocked can be
+// woken by another that then blocks elsewhere, or exits, before it is read, so
+// the scan cannot show quiescence: a member seen with any thread but its first,
+// live or exited and not yet joined, makes the run VOID unless --hold or
 // --allow-threads (development runs only, never counted). So does a request
 // (park, timer or log line) from any thread but the first, which shows a
 // second thread even if no scan has caught it. A thread created, run and
-// joined entirely between two reads leaves neither trace; counted runs close
-// that gap by starting the member with warp-run --one-thread, which sets the
-// kernel's per-process thread limit (RLIMIT_NTHR) to 1 so pthread_create
-// fails (docs/ASSUMPTIONS.md, Engine limits).
+// joined entirely between two reads leaves neither trace; the counted ventd
+// runs close that gap by starting the member with warp-run --one-thread,
+// which sets the kernel's per-process thread limit (RLIMIT_NTHR) to 1 so
+// pthread_create fails (docs/ASSUMPTIONS.md, Engine limits).
 void second_thread(const Member &m, std::int32_t tid, const char *why)
 {
-    if (opt.allow_threads || elog.voided()) return;
+    if (opt.allow_threads || opt.hold || elog.voided()) return;
     char detail[240];
     std::snprintf(detail, sizeof detail,
-                  "{\"member\":%" PRIu32 ",\"reason\":\"%s; quiescence is proven for single-thread members "
-                  "only\",\"tid\":%d}",
+                  "{\"member\":%" PRIu32 ",\"reason\":\"%s; without --hold the quiescence check covers "
+                  "single-thread members only\",\"tid\":%d}",
                   m.slot, why, tid - 1);
     elog.void_run(elapsed(), detail);
 }
@@ -384,9 +441,8 @@ int tid_status(int ctl_fd, procfs_status &st)
 // open (docs/lanes/ln-q1.md, "Why 2 of 5 development runs went VOID"). Those
 // are not escaped waits. group_quiet reads the process flags before any
 // thread of the member: one that is exiting is not quiet and its threads are
-// not read. A process can still start its teardown between the flags read
-// and the thread read; libwarp's goodbye at exit (DCMD_WARP_BYE) marks a
-// member as leaving before that, for every exit through exit().
+// not read. Without --hold a process can still start its teardown between the
+// flags read and the thread read; with --hold it is stopped in between.
 bool member_exiting(const Member &m)
 {
     procfs_info pi;
@@ -395,14 +451,107 @@ bool member_exiting(const Member &m)
     return (pi.flags & (_NTO_PF_TERMING | _NTO_PF_ZOMBIE)) != 0;
 }
 
+// --hold: stop one member process before any thread is read.
+// DCMD_PROC_STOP returns once every thread of the process has stopped. On the
+// QNX 8.0 guest (probe P11, evidence/hold-probe/): a blocked thread keeps its
+// state (REPLY, SEM, CONDVAR, NANOSLEEP) and its kernel timeout flag, and no
+// unblock request reaches the server it waits on; a running thread reads
+// STOPPED; a held thread that another process wakes (sem_post) stops reading
+// as blocked and does not run until resumed; no blocked call returns early.
+// So while every member is held, a thread can only go from quiet to not
+// quiet, never back: a scan that reads every thread as quiet after the last
+// member is held saw one moment, the moment the last member stopped, when the
+// whole group was quiet together.
+//
+// The handle open for write makes warpd the member's debugger, and the
+// kernel stops a debugged process when it terminates (thread STOPPED, debug
+// reason _DEBUG_WHY_TERMINATED, procfs refuses DCMD_PROC_RUN with ENXIO) until
+// that handle closes; with _DEBUG_FLAG_RLC set the close lets it go on. Two
+// development runs left a member stopped in its exit this way
+// (docs/lanes/ln-q1.md). So warpd lets go of a member before it exits: libwarp
+// says goodbye at exit (DCMD_WARP_BYE), and warpd then closes the write
+// handle and keeps a read-only one (release_debugger). A member that dies
+// without saying goodbye (a signal, _exit) is let go at the next scan that
+// finds it exiting. warpd never stops a member that said goodbye or that the
+// kernel marks as exiting.
+bool hold_member(const Member &m)
+{
+    procfs_status st;
+    std::memset(&st, 0, sizeof st);
+    return devctl(m.ctl_fd, DCMD_PROC_STOP, &st, sizeof st, nullptr) == EOK;
+}
+
+// Closes warpd's write (debugger) handle on a member and keeps a read-only
+// one for the reads that follow. With _DEBUG_FLAG_RLC the close lets a member
+// run again if it is stopped, its stop at termination included.
+void release_debugger(Member &m)
+{
+    if (!m.rw) return;
+    char path[64];
+    std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(m.pid));
+    int ro = open(path, O_RDONLY | O_CLOEXEC); // fails once the process is gone; reads then fail too
+    close(m.ctl_fd);
+    m.ctl_fd = ro;
+    m.rw = false;
+}
+
+// Returns false if the member could not be resumed and is not exiting.
+bool resume_member(Member &m)
+{
+    procfs_run run;
+    std::memset(&run, 0, sizeof run);
+    int r = devctl(m.ctl_fd, DCMD_PROC_RUN, &run, sizeof run, nullptr);
+    if (r == EOK) return true;
+    if (member_exiting(m)) { // it started to exit while held: let it go on
+        release_debugger(m);
+        return true;
+    }
+    std::fprintf(stderr, "warpd: could not resume member %" PRIu32 " (pid %d): %s\n", m.slot,
+                 static_cast<int>(m.pid), std::strerror(r));
+    if (!elog.voided())
+        elog.void_run(elapsed(), "{\"reason\":\"warpd stopped a member that then could not be resumed\"}");
+    return false;
+}
+
+void drop_member(pid_t pid);
+
 // Every thread of every member is read on every scan, even after one is found
 // not quiet, so the thread count does not depend on which thread was busy.
+// Members are taken in slot order, so any report of the scan is the same from
+// run to run. With --hold every member is stopped first and resumed after (see
+// hold_member), so the result describes one moment of the whole group.
 bool group_quiet()
 {
     bool quiet = true;
-    for (auto &[pid, m] : members) {
-        if (m.leaving || member_exiting(m)) { // exiting: not quiet, and its waits are not read
-            quiet = false;
+    std::vector<Member *> order;
+    for (auto &[pid, m] : members) order.push_back(&m);
+    std::sort(order.begin(), order.end(), [](const Member *a, const Member *b) { return a->slot < b->slot; });
+    auto busy = [&](const Member &, int, const char *) { quiet = false; };
+    std::vector<Member *> scan, held;
+    for (Member *m : order) {
+        if (m->leaving) { // it said goodbye: not quiet, never held, wait for its close
+            busy(*m, 1, "is leaving");
+            continue;
+        }
+        if (opt.hold) {
+            if (member_exiting(*m)) {
+                release_debugger(*m); // a stop at termination waits for warpd's handle to close
+                busy(*m, 1, "is exiting");
+                continue;
+            }
+            if (!hold_member(*m)) {
+                busy(*m, 1, "could not be held");
+                continue;
+            }
+            held.push_back(m);
+        }
+        scan.push_back(m);
+    }
+    const bool only_parks = members.size() > 1 && !opt.hold;
+    for (Member *mp : scan) {
+        Member &m = *mp;
+        if (member_exiting(m)) { // with --hold: it started to exit before the hold took
+            busy(m, 1, "is exiting");
             continue;
         }
         procfs_status st;
@@ -412,16 +561,21 @@ bool group_quiet()
             int r = tid_status(m.ctl_fd, st);
             if (r == ESRCH) break;
             if (r != EOK) { // process going away: wait for its close
-                quiet = false;
+                busy(m, st.tid, "could not be read");
                 break;
             }
             if (st.tid != 1)
                 second_thread(m, st.tid, st.state == STATE_DEAD ? "member has an exited thread other than its first"
                                                                 : "member has more than one live thread");
-            if (!thread_quiet(m, st, members.size() > 1)) quiet = false;
+            bool q = thread_quiet(m, st, only_parks);
+            if (!q) busy(m, st.tid, state_name(st.state));
             st.tid++;
         }
     }
+    std::vector<pid_t> lost;
+    for (Member *m : held)
+        if (!resume_member(*m)) lost.push_back(m->pid);
+    for (pid_t pid : lost) drop_member(pid); // it can never take part again; the run is already VOID
     return quiet;
 }
 
@@ -475,6 +629,10 @@ bool release_one()
     take_unblocks(); // a timer released just before may have signalled a parked thread
     while (!heap.empty() && stale(heap.top())) heap.pop();
     if (heap.empty()) return false;
+    if (!group_formed()) { // an admitted process has not joined yet: time stays at its start
+        arm_poll(opt.idle_poll_us);
+        return false;
+    }
     if (opt.quiesce_check && !group_quiet()) {
         arm_poll(opt.poll_us);
         return false;
@@ -790,32 +948,27 @@ int devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg, const union warp_msg &
     return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + sizeof out);
 }
 
-// True while the process pinned at startup is alive. The procfs handle stays
-// bound to that process across its exec (its start time changes on exec, so
-// warpd does not compare start times) and fails once it has exited; from then
-// on admission is closed.
-bool admitted_alive()
-{
-    if (admission_closed) return false;
-    procfs_info info;
-    std::memset(&info, 0, sizeof info);
-    if (devctl(admit_fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) != EOK || info.pid != opt.admit_pid) {
-        admission_closed = true;
-        return false;
-    }
-    return true;
-}
-
 int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union warp_msg in)
 {
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
-    if (opt.admit_pid > 0 && (pid != opt.admit_pid || !admitted_alive())) return EPERM;
+    Admit *admit = admit_of(pid);
+    if (!admits.empty() && (admit == nullptr || !admitted_alive(*admit))) return EPERM;
     drop_member(pid); // a re-hello after fork or exec replaces the old entry
     char path[64];
     std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
-    int ctl = open(path, O_RDONLY | O_CLOEXEC);
+    // --hold stops and resumes the member through this handle, which needs it
+    // open for write. Run-on-last-close: if warpd dies while it holds the
+    // member, the kernel lets the member run again (it then finds warpd gone).
+    int ctl = open(path, (opt.hold ? O_RDWR : O_RDONLY) | O_CLOEXEC);
     if (ctl < 0) return errno;
+    if (opt.hold) {
+        std::uint32_t rlc = _DEBUG_FLAG_RLC;
+        if (int e = devctl(ctl, DCMD_PROC_SET_FLAG, &rlc, sizeof rlc, nullptr); e != EOK) {
+            close(ctl);
+            return e;
+        }
+    }
     shm_handle_t h;
     if (shm_create_handle(page_fd, pid, O_RDONLY, &h, 0) == -1) {
         int e = errno;
@@ -840,10 +993,12 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     m.pid = pid;
     m.slot = slot;
     m.ctl_fd = ctl;
+    m.rw = opt.hold;
     m.hello_ocb = ocb;
     members[pid] = m;
     hello_ocbs[ocb] = pid;
     had_members = true;
+    if (admit) admit->joined = true;
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     out.hello.version = WARP_PROTO_VERSION;
@@ -874,13 +1029,16 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
 }
 
 // libwarp at exit: the member is leaving. It stays a member (its log lines
-// still count) until its connections close, but it is not quiet. Any thread
-// may say it; it is not a request that needs the member's first thread.
+// still count) until its connections close, but it is not quiet and warpd
+// never stops it again: a process must not be stopped while it exits
+// (hold_member). Any thread may say it; it is not a request that needs the
+// member's first thread.
 int on_bye(resmgr_context_t *ctp, io_devctl_t *msg)
 {
     Member *m = member_of(ctp->info.pid);
     if (!m) return EPERM;
     m->leaving = true;
+    release_debugger(*m);
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     return devctl_reply(ctp, msg, out);
@@ -1001,7 +1159,8 @@ void on_signal(int) { stop_requested = 1; }
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
-                 "             [--allow-threads] [--admit-only PID] [--selftest-fault]\n");
+                 "             [--allow-threads] [--admit-only PID ...] [--hold]\n"
+                 "             [--selftest-fault]\n");
     std::exit(2);
 }
 
@@ -1032,7 +1191,8 @@ void parse(int argc, char **argv)
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;
         else if (a == "--selftest-fault") opt.selftest_fault = true;
-        else if (a == "--admit-only") opt.admit_pid = parse_pid(next());
+        else if (a == "--admit-only") opt.admit_pids.push_back(parse_pid(next()));
+        else if (a == "--hold") opt.hold = true;
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
@@ -1040,6 +1200,13 @@ void parse(int argc, char **argv)
         else usage();
     }
     if ((opt.log_path == nullptr) != (opt.header_path == nullptr)) usage();
+    if (opt.admit_pids.size() > 16) usage();
+    for (std::size_t i = 0; i < opt.admit_pids.size(); i++)
+        for (std::size_t j = 0; j < i; j++)
+            if (opt.admit_pids[i] == opt.admit_pids[j]) {
+                std::fprintf(stderr, "warpd: --admit-only %d is given twice\n", static_cast<int>(opt.admit_pids[i]));
+                usage();
+            }
 }
 
 std::string read_header(const char *path)
@@ -1066,16 +1233,19 @@ int main(int argc, char **argv)
     parse(argc, argv);
     self_pid = getpid();
 
-    if (opt.admit_pid > 0) {
-        // Pin the admitted process before anything else; a pid that names no
+    for (pid_t pid : opt.admit_pids) {
+        // Pin each admitted process before anything else; a pid that names no
         // live process ends warpd before it creates a log or /dev/warp.
         char path[64];
-        std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(opt.admit_pid));
-        admit_fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (admit_fd < 0 || !admitted_alive()) {
-            std::fprintf(stderr, "warpd: --admit-only %d: no such process\n", static_cast<int>(opt.admit_pid));
+        std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
+        Admit a;
+        a.pid = pid;
+        a.fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (a.fd < 0 || !admitted_alive(a)) {
+            std::fprintf(stderr, "warpd: --admit-only %d: no such process\n", static_cast<int>(pid));
             return 1;
         }
+        admits.push_back(a);
     }
 
     if (opt.log_path) {
@@ -1153,6 +1323,9 @@ int main(int argc, char **argv)
 
     std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
                  static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
+    std::fprintf(stderr,
+                 "warpd: mode hold=%d quiescence_check=%d allow_threads=%d admitted=%zu\n", opt.hold ? 1 : 0,
+                 opt.quiesce_check ? 1 : 0, opt.allow_threads ? 1 : 0, admits.size());
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {
