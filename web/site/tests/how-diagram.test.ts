@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { frameLabels, howDiagram, links, parts } from '../src/how-diagram'
+import { edges, frameLabels, howDiagram, links, parts } from '../src/how-diagram'
 
 const root = resolve(import.meta.dirname, '../../..')
 const files = new Map<string, string>()
@@ -49,4 +49,23 @@ it('says only what the SLM file says about restarts', () => {
   expect(slm.match(/<SLM:repair>restart<\/SLM:repair>/g)).toHaveLength(1)
   expect(slm).toMatch(/<SLM:component name="warpd-aged">[\s\S]*?<SLM:repair>restart<\/SLM:repair>/)
   expect(slm).toMatch(/<SLM:component name="ventd-aged">\s*<SLM:depend>warpd-aged<\/SLM:depend>/)
+})
+
+it('draws every edge once in each layout, from the part that sends to the part that receives', () => {
+  const [wide, tall] = svg.split('</svg>')
+  const expected = edges.map(([id, from, to]) => `${id} ${from} ${to}`).sort()
+  for (const layout of [wide, tall]) {
+    const drawn = [...layout.matchAll(/data-edge="([a-z]+)" data-from="([a-z]+)" data-to="([a-z]+)"/g)]
+      .map((match) => `${match[1]} ${match[2]} ${match[3]}`).sort()
+    expect(drawn).toEqual(expected)
+  }
+  // The breath pages belong to the two copies of the test program, never to the watchdog.
+  expect(edges.filter(([id]) => id === 'breath').map(([, from]) => from).sort()).toEqual(['aged', 'rt'])
+  expect(edges.filter(([, from]) => from === 'watch')).toEqual([['beat', 'watch', 'bridge']])
+})
+
+it('names both breath pages and both start scripts where the edges say they come from', () => {
+  expect(read('config/bench/start-rt.sh')).toMatch(/--breath-shm \/ln-breath-rt/)
+  expect(read('config/bench/start-aged.sh')).toMatch(/--breath-shm \/ln-breath-aged/)
+  expect(read('engine/lnbridge/main.cpp')).toMatch(/ln-breath-rt, \/ln-breath-aged/)
 })

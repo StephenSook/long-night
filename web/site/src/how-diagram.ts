@@ -148,13 +148,49 @@ function box(part: Part, at: Box, size: number): string {
   </g>`
 }
 
-function arrow(link: Link, points: [number, number][], labelAt: [number, number], size: number, anchor = 'start', head = 'how-head'): string {
-  const { colour, dash } = strokes[link.kind]
-  const path = points.map(([x, y], index) => `${index ? 'L' : 'M'}${x} ${y}`).join(' ')
-  return `<g>
-    <path d="${path}" fill="none" stroke="${colour}" stroke-width="4" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''} marker-end="url(#${head}-${link.kind})"/>
-    <text x="${labelAt[0]}" y="${labelAt[1]}" class="how-d-label" font-size="${size}" text-anchor="${anchor}" fill="${colour === '#5b6478' ? '#0b0e1a' : colour}">${escape(link.label)}</text>
+/** Where each edge starts and ends. A layout that draws an edge from the wrong box fails to build. */
+export const edges: [link: string, from: string, to: string][] = [
+  ['restart', 'slm', 'aged'], ['restart', 'slm', 'warpd'],
+  ['park', 'aged', 'warpd'], ['reply', 'warpd', 'aged'],
+  ['log', 'warpd', 'bridge'], ['beat', 'watch', 'bridge'],
+  ['breath', 'rt', 'bridge'], ['breath', 'aged', 'bridge'],
+  ['events', 'bridge', 'panel'],
+]
+
+function touches(at: Box, [x, y]: [number, number]): boolean {
+  const slack = 9
+  const inside = x >= at.x - slack && x <= at.x + at.w + slack && y >= at.y - slack && y <= at.y + at.h + slack
+  const onSide = Math.min(Math.abs(x - at.x), Math.abs(x - at.x - at.w)) <= slack ||
+    Math.min(Math.abs(y - at.y), Math.abs(y - at.y - at.h)) <= slack
+  return inside && onSide
+}
+
+/** Builds the edge drawer for one layout. Each edge must leave its own box and reach its own box. */
+function edgesFor(at: Layout, size: number, head: string) {
+  const drawn: string[] = []
+  function edge(id: string, from: string, to: string, points: [number, number][], labelAt?: [number, number], anchor = 'start'): string {
+    const found = links.find((candidate) => candidate.id === id)
+    if (!found || !edges.some(([link, start, end]) => link === id && start === from && end === to)) {
+      throw new Error(`Unknown edge ${id} from ${from} to ${to}`)
+    }
+    if (!touches(at[from], points[0]) || !touches(at[to], points[points.length - 1])) {
+      throw new Error(`Edge ${id} does not run from ${from} to ${to}`)
+    }
+    drawn.push(`${id}:${from}:${to}`)
+    const { colour, dash } = strokes[found.kind]
+    const path = points.map(([x, y], index) => `${index ? 'L' : 'M'}${x} ${y}`).join(' ')
+    const label = labelAt ? `\n    <text x="${labelAt[0]}" y="${labelAt[1]}" class="how-d-label" font-size="${size}" text-anchor="${anchor}" fill="${colour === '#5b6478' ? '#0b0e1a' : colour}">${escape(found.label)}</text>` : ''
+    return `<g data-edge="${id}" data-from="${from}" data-to="${to}">
+    <path d="${path}" fill="none" stroke="${colour}" stroke-width="4" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''} marker-end="url(#${head}-${found.kind})"/>${label}
   </g>`
+  }
+  /** Every edge in the list is drawn once. */
+  function complete(): string {
+    const missing = edges.filter(([id, from, to]) => drawn.filter((key) => key === `${id}:${from}:${to}`).length !== 1)
+    if (missing.length) throw new Error(`Edges not drawn exactly once: ${missing.map((entry) => entry.join(' ')).join('; ')}`)
+    return ''
+  }
+  return { edge, complete }
 }
 
 function heads(prefix: string): string {
@@ -169,12 +205,6 @@ function frame(label: string, at: Box, size: number, dashed = false): string {
     <rect x="${at.x + 22}" y="${at.y - size * .95}" width="${width}" height="${size * 1.9}" rx="8" fill="${dashed ? '#f5ecd7' : '#ffc247'}" stroke="#0b0e1a" stroke-width="3"/>
     <text x="${at.x + 36}" y="${at.y + size * .36}" class="how-d-title" font-size="${size}" fill="#0b0e1a">${escape(label)}</text>
   </g>`
-}
-
-const link = (id: string) => {
-  const found = links.find((candidate) => candidate.id === id)
-  if (!found) throw new Error(`Unknown link ${id}`)
-  return found
 }
 
 const summary = 'Diagram. Inside the QNX 8.0 guest, the aged copy of the test program parks each timed call on warpd, ' +
@@ -194,21 +224,22 @@ function wide(): string {
     panel: { x: 892, y: 566, w: 284, h: 96 },
     verify: { x: 892, y: 222, w: 284, h: 138 },
   }
-  const label = 15
+  const { edge, complete } = edgesFor(at, 15, 'how-head')
   return `<svg class="how-diagram how-wide" viewBox="0 0 1200 700" role="img" aria-label="${escape(summary)}" focusable="false">
   <defs>${heads('how-head')}</defs>
   ${frame(frameLabels.guest, { x: 24, y: 32, w: 820, h: 654 }, 18)}
   ${frame(frameLabels.browser, { x: 872, y: 512, w: 316, h: 174 }, 16, true)}
   ${frame(frameLabels.host, { x: 872, y: 168, w: 316, h: 216 }, 16, true)}
   ${parts.map((item) => box(item, at[item.id], size)).join('\n  ')}
-  ${arrow(link('restart'), [[180, 162], [180, 216]], [192, 198], label)}
-  ${arrow(link('restart'), [[612, 162], [612, 216]], [624, 198], label)}
-  ${arrow(link('park'), [[308, 262], [478, 262]], [396, 250], label, 'middle')}
-  ${arrow(link('reply'), [[484, 322], [314, 322]], [396, 346], label, 'middle')}
-  ${arrow(link('log'), [[740, 290], [792, 290], [792, 588], [746, 588]], [748, 279], label)}
-  ${arrow(link('beat'), [[612, 510], [612, 560]], [624, 544], label)}
-  ${arrow(link('breath'), [[180, 510], [180, 560]], [192, 544], label)}
-  ${arrow(link('events'), [[740, 640], [886, 640]], [824, 628], label, 'middle')}
+  ${edge('restart', 'slm', 'aged', [[180, 162], [180, 216]], [192, 198])}
+  ${edge('restart', 'slm', 'warpd', [[612, 162], [612, 216]], [624, 198])}
+  ${edge('park', 'aged', 'warpd', [[308, 262], [478, 262]], [396, 250], 'middle')}
+  ${edge('reply', 'warpd', 'aged', [[484, 322], [314, 322]], [396, 346], 'middle')}
+  ${edge('log', 'warpd', 'bridge', [[740, 290], [792, 290], [792, 588], [746, 588]], [748, 279])}
+  ${edge('beat', 'watch', 'bridge', [[612, 510], [612, 560]], [624, 544])}
+  ${edge('breath', 'rt', 'bridge', [[180, 510], [180, 560]], [192, 544])}
+  ${edge('breath', 'aged', 'bridge', [[52, 300], [38, 300], [38, 624], [46, 624]])}
+  ${edge('events', 'bridge', 'panel', [[740, 640], [886, 640]], [824, 628], 'middle')}${complete()}
 </svg>`
 }
 
@@ -220,27 +251,29 @@ function tall(): string {
     slm: { x, y: 72, w, h: 118 },
     aged: { x, y: 246, w, h: 118 },
     warpd: { x, y: 458, w, h: 118 },
-    rt: { x, y: 632, w: 276, h: 96 },
-    watch: { x, y: 752, w: 276, h: 96 },
-    bridge: { x, y: 908, w, h: 118 },
-    panel: { x, y: 1146, w, h: 96 },
-    verify: { x, y: 1322, w, h: 96 },
+    rt: { x, y: 640, w: 172, h: 150 },
+    watch: { x: 206, y: 640, w: 172, h: 150 },
+    bridge: { x, y: 852, w, h: 118 },
+    panel: { x, y: 1090, w, h: 96 },
+    verify: { x, y: 1266, w, h: 96 },
   }
-  const label = 15
   const head = 'how-head-t'
-  return `<svg class="how-diagram how-tall" viewBox="0 0 400 1450" role="img" aria-label="${escape(summary)}" focusable="false">
+  const { edge, complete } = edgesFor(at, 15, head)
+  return `<svg class="how-diagram how-tall" viewBox="0 0 400 1394" role="img" aria-label="${escape(summary)}" focusable="false">
   <defs>${heads(head)}</defs>
-  ${frame(frameLabels.guest, { x: 8, y: 30, w: 384, h: 1014 }, 17)}
-  ${frame(frameLabels.browser, { x: 8, y: 1112, w: 384, h: 146 }, 15, true)}
-  ${frame(frameLabels.host, { x: 8, y: 1288, w: 384, h: 146 }, 15, true)}
+  ${frame(frameLabels.guest, { x: 6, y: 30, w: 388, h: 958 }, 17)}
+  ${frame(frameLabels.browser, { x: 6, y: 1056, w: 388, h: 146 }, 15, true)}
+  ${frame(frameLabels.host, { x: 6, y: 1232, w: 388, h: 146 }, 15, true)}
   ${parts.map((item) => box(item, at[item.id], size)).join('\n  ')}
-  ${arrow(link('restart'), [[76, 190], [76, 240]], [90, 222], label, 'start', head)}
-  ${arrow(link('park'), [[110, 364], [110, 452]], [124, 400], label, 'start', head)}
-  ${arrow(link('reply'), [[322, 458], [322, 370]], [308, 432], label, 'end', head)}
-  ${arrow(link('breath'), [[56, 848], [56, 902]], [70, 884], label, 'start', head)}
-  ${arrow(link('beat'), [[212, 848], [212, 902]], [224, 884], label, 'start', head)}
-  ${arrow(link('log'), [[338, 576], [338, 902]], [326, 612], label, 'end', head)}
-  ${arrow(link('events'), [[290, 1026], [290, 1140]], [278, 1082], label, 'end', head)}
+  ${edge('restart', 'slm', 'aged', [[76, 190], [76, 240]], [90, 222])}
+  ${edge('restart', 'slm', 'warpd', [[378, 150], [387, 150], [387, 517], [384, 517]])}
+  ${edge('park', 'aged', 'warpd', [[110, 364], [110, 452]], [124, 400])}
+  ${edge('reply', 'warpd', 'aged', [[322, 458], [322, 370]], [308, 432], 'end')}
+  ${edge('log', 'warpd', 'bridge', [[200, 576], [200, 846]], [212, 612])}
+  ${edge('breath', 'rt', 'bridge', [[132, 790], [132, 846]], [122, 828], 'end')}
+  ${edge('beat', 'watch', 'bridge', [[292, 790], [292, 846]], [304, 828])}
+  ${edge('breath', 'aged', 'bridge', [[22, 305], [13, 305], [13, 911], [16, 911]])}
+  ${edge('events', 'bridge', 'panel', [[290, 970], [290, 1084]], [278, 1030], 'end')}${complete()}
 </svg>`
 }
 
