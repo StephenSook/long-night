@@ -40,15 +40,19 @@ C_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp"}
 MIN_SOURCES = 30
 BUILD_FLAG = re.compile(r"(?<![\w-])-std=gnu\+\+20(?![\w+])")
 # Field names that would carry a QNX timing or performance number (licence
-# 4.6(i)), or a comparison of the two twins' clocks: a ratio, a speed-up,
+# 4.6(i)): scanned in evidence, docs, every guest source folder, config/ and
+# web/, prose included.
+PRIVATE_FIELDS = {"per_wake", "wake_cost", "ns_per_wake"}
+# Field names for a comparison of the two twins' clocks: a ratio, a speed-up,
 # "x faster", a rate of wakes or of virtual days per real minute. The panel
 # may show both clocks side by side; nothing may compute or name one from
-# the other. Scanned in evidence, docs, every guest source folder, config/
-# and web/, including keys written inside C and C++ string literals.
-PRIVATE_FIELDS = {"per_wake", "wake_cost", "ns_per_wake",
-                  "ratio", "time_ratio", "clock_ratio", "speedup", "speed_up", "x_faster", "acceleration",
-                  "wake_rate", "wakes_per_second", "days_per_minute", "days_per_real_minute",
-                  "virtual_days_per_minute", "virtual_days_per_real_minute", "virtual_per_real"}
+# the other. Scanned in the same places, in code and data files only (prose
+# like "contrast ratio: 13.38" in a README is not a field), and never as part
+# of a hyphenated name (CSS aspect-ratio).
+CLOCK_FIELDS = {"ratio", "time_ratio", "clock_ratio", "speedup", "speed_up", "x_faster", "acceleration",
+                "wake_rate", "wakes_per_second", "days_per_minute", "days_per_real_minute",
+                "virtual_days_per_minute", "virtual_days_per_real_minute", "virtual_per_real"}
+PROSE_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
 FIELD_DIRS = {"config", "web"}
 FIELD = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|\b[a-zA-Z_]\w*)\s*[:=]""")
 ESCAPED_FIELD = re.compile(r'\\"([a-zA-Z_]\w*)\\"\s*:')
@@ -60,7 +64,8 @@ def is_build_file(path: Path) -> bool:
             or path.suffix.lower() in {".mk", ".mak", ".cmake", ".ninja", ".sh", ".yml", ".yaml"})
 
 
-def private_fields(text: str):
+def private_fields(text: str, prose: bool = False):
+    names = PRIVATE_FIELDS if prose else PRIVATE_FIELDS | CLOCK_FIELDS
     for match in FIELD.finditer(text):
         key = match[1]
         if key.startswith('"'):
@@ -70,10 +75,12 @@ def private_fields(text: str):
                 continue
         elif key.startswith("'"):
             key = key[1:-1]
-        if key in PRIVATE_FIELDS:
+        elif match.start() > 0 and text[match.start() - 1] == "-" and key not in PRIVATE_FIELDS:
+            continue  # part of a hyphenated name, such as CSS aspect-ratio
+        if key in names:
             yield key, match.start()
     for match in ESCAPED_FIELD.finditer(text):
-        if match[1] in PRIVATE_FIELDS:
+        if match[1] in names:
             yield match[1], match.start()
 
 
@@ -116,7 +123,7 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
                 for match in BUILD_FLAG.finditer(text):
                     report("-std=gnu++20", match.start())
             if top in EVIDENCE_DIRS | SOURCE_DIRS | FIELD_DIRS:
-                for key, offset in private_fields(text):
+                for key, offset in private_fields(text, path.suffix.lower() in PROSE_SUFFIXES):
                     report(f"private timing field {key}", offset)
     return findings, sources
 
