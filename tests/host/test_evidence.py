@@ -595,6 +595,40 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
+    def parallel_sections(self, merged):
+        """Two branches each append a dated section; the merge commit writes `merged`."""
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "rule one\n## B\nb\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n## A\na\n")
+        try:  # both sides appended at the same place: git reports a conflict
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        (self.root / "docs/PREREG.md").write_text(merged)
+        self.git("add", "--", "docs/PREREG.md")
+        self.git("commit", "-qm", "merge both sections")
+
+    def test_a_merge_may_keep_both_parallel_sections_whole(self):
+        for merged in ("rule one\n## A\na\n## B\nb\n", "rule one\n## B\nb\n## A\na\n"):
+            with self.subTest(merged=merged), tempfile.TemporaryDirectory() as d:
+                self.root = Path(d)
+                self.parallel_sections(merged)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertTrue(verify_prereg(self.root))
+
+    def test_a_merge_that_edits_or_interleaves_parallel_sections_is_refused(self):
+        for merged in ("rule one\n## A\na\n## B\nbb\n", "rule one\n## A\n## B\na\nb\n",
+                       "rule one\n## A\na\n", "rule 1\n## A\na\n## B\nb\n"):
+            with self.subTest(merged=merged), tempfile.TemporaryDirectory() as d:
+                self.root = Path(d)
+                self.parallel_sections(merged)
+                with self.assertRaisesRegex(ValueError, "changes or removes"):
+                    verify_prereg(self.root)
+
     def test_prereg_rejects_evidence_in_the_same_commit(self):
         self.git("init", "-q")
         for name in ("docs/PREREG.md", "evidence/fixture.jsonl"):

@@ -520,8 +520,12 @@ def verify_prereg(root: Path) -> bool:
     created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
     _require(bool(created), "no prereg commit in git history")
     prereg = created[-1]
-    # Append-only by content: at every commit, merges included, each parent's
-    # docs/PREREG.md must be an exact prefix of the commit's own.
+    # Append-only by content: at every commit, each parent's docs/PREREG.md
+    # must be an exact prefix of the commit's own. A merge of two branches
+    # that each appended a section cannot keep both parents as prefixes; it
+    # passes only if its file is the file at the merge base followed by each
+    # parent's appended text, whole and unchanged, one after the other (in
+    # either order). No line of any parent is changed, removed or interleaved.
     blobs: dict[str, str] = {}
 
     def blob(commit: str) -> str:
@@ -529,6 +533,25 @@ def verify_prereg(root: Path) -> bool:
             listed = _git(root, "ls-tree", commit, "--", "docs/PREREG.md").split()
             blobs[commit] = listed[2] if len(listed) >= 3 else ""
         return blobs[commit]
+
+    def text(commit: str) -> bytes:
+        return _git_bytes(root, "cat-file", "blob", blob(commit)) if blob(commit) else b""
+
+    def parallel_appends(commit: str, parents: list[str]) -> bool:
+        if len(parents) != 2 or not all(blob(p) for p in parents):
+            return False
+        base = text(_git(root, "merge-base", parents[0], parents[1]))
+        new = text(commit)
+        if not new.startswith(base):
+            return False
+        tails = []
+        for p in parents:
+            old = text(p)
+            if not old.startswith(base):
+                return False
+            tails.append(old[len(base):])
+        rest = new[len(base):]
+        return rest in (tails[0] + tails[1], tails[1] + tails[0])
 
     for line in _git(root, "rev-list", "--parents", "HEAD").splitlines():
         commit, *parents = line.split()
@@ -539,7 +562,7 @@ def verify_prereg(root: Path) -> bool:
                 continue
             old = _git_bytes(root, "cat-file", "blob", theirs)
             new = _git_bytes(root, "cat-file", "blob", mine) if mine else b""
-            _require(new.startswith(old),
+            _require(new.startswith(old) or parallel_appends(commit, parents),
                      f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())
