@@ -51,12 +51,16 @@ def build(source: Path = SOURCE, root: Path = ROOT) -> dict[str, bytes]:
     receipts = json.loads(receipts_bytes)["runs"]
     if root.resolve() == verify_evidence.ROOT.resolve():
         # The same check a judge runs: all logs, five per case, each against its receipt.
+        # The logs are listed from the folder, not from the receipts, so a log with no receipt is seen.
         report = io.StringIO()
         with contextlib.redirect_stdout(report):
-            counted = verify_logs([root / row["log"] for row in receipts], counted=True,
+            counted = verify_logs(sorted(source.glob("*/*.jsonl")), counted=True,
                                   receipts=load_receipts(receipts_path))
         if not counted:
             raise ValueError("the counted check does not pass:\n" + report.getvalue().strip())
+    on_disk = {path.relative_to(root).as_posix() for path in source.glob("*/*.jsonl")}
+    if on_disk != {row["log"] for row in receipts}:
+        raise ValueError("the logs in the folder and the logs on the receipts are not the same set")
     files: dict[str, bytes] = {}
     cases = []
     for case in CASES:

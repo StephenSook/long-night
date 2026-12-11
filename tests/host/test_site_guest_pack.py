@@ -46,6 +46,13 @@ class GuestPack(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SHA-256 differs from its receipt"):
             guest_evidence.build(tmp / "evidence/counted-3", tmp)
 
+    def test_refuses_a_log_that_has_no_receipt(self):
+        tmp = self.scratch()
+        first = next((tmp / "evidence/counted-3/table").glob("table-1-*.jsonl"))
+        shutil.copy(first, first.with_name("table-6-20261211T060000Z.jsonl"))
+        with self.assertRaisesRegex(ValueError, "not the same set"):
+            guest_evidence.build(tmp / "evidence/counted-3", tmp)
+
     def test_refuses_a_run_whose_events_differ_from_its_case(self):
         tmp = self.scratch()
         log = next((tmp / "evidence/counted-3/wrap").glob("wrap-2-*.jsonl"))
