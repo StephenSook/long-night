@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e1a">
-  <meta name="description" content="Replay months of virtual uptime in a ventilator test program. A Long Night development prototype.">
+  <meta name="description" content="A short tour of Long Night for judges: watch the clock, pick the other defect, verify the evidence. Development prototype, not for real-world use.">
   <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
   <title>Judge guide | Long Night</title>
 </head>
-<body>
+<body class="ground-dawn">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="frame header-row">
-      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="32" height="32">Long Night</a>
-      <nav aria-label="Main navigation">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <nav class="site-nav" aria-label="Main navigation">
         <a href="/">Home</a>
         <a href="/evidence">Evidence</a>
         <a href="/judge" aria-current="page">Judge guide</a>
@@ -21,30 +21,65 @@
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="document frame" aria-labelledby="judge-heading">
-      <p class="eyebrow">Judge guide</p>
+    <section class="doc-hero frame" aria-labelledby="judge-heading">
+      <p class="pill pill-ink">Judge guide</p>
       <h1 id="judge-heading">Take the short tour</h1>
-      <p class="intro">Use one minute per stop.</p>
-      <ol class="judge-steps">
-        <li><h2><a href="/#run">Watch the clock</a></h2><p>Press Play and watch the weeks stack up until the planted defect stops the run.</p></li>
-        <li><h2><a href="/#defects">Pick the other defect</a></h2><p>Select it, watch its run and match the failure day to the receipt.</p></li>
-        <li><h2><a href="/evidence">Verify the evidence</a></h2><p>Check the browser verdict, then run the same check on your laptop.</p></li>
+      <p class="lede">Three stops, about one minute each. Each link opens the page at the right place.</p>
+    </section>
+    <section class="doc-body frame" aria-label="Tour">
+      <ol class="stops">
+        <li class="stop">
+          <span class="stop-num" aria-hidden="true">1</span>
+          <div class="stop-body">
+            <p class="pill">About 1 minute</p>
+            <h2><a href="/#run">Watch the clock</a></h2>
+            <p>Press Play. The machine's clock runs to the day the planted defect stops it.</p>
+            <p><strong>Look for:</strong> the failure day on the screen, with the label that says where the run came from.</p>
+          </div>
+        </li>
+        <li class="stop">
+          <span class="stop-num" aria-hidden="true">2</span>
+          <div class="stop-body">
+            <p class="pill">About 1 minute</p>
+            <h2><a href="/#defects">Pick the other defect</a></h2>
+            <p>Pick the other card. The stack falls on a different day and the receipt prints for that run.</p>
+            <p><strong>Look for:</strong> the run ID and the hash on the receipt.</p>
+          </div>
+        </li>
+        <li class="stop">
+          <span class="stop-num" aria-hidden="true">3</span>
+          <div class="stop-body">
+            <p class="pill">About 1 minute</p>
+            <h2><a href="/evidence">Verify the evidence</a></h2>
+            <p>Your browser recomputes each hash. Then run the same check on your machine with one command.</p>
+            <p><strong>Look for:</strong> the same hash on the receipt, on the evidence card and in your terminal.</p>
+          </div>
+        </li>
       </ol>
-      <p><a href="/#how">How the virtual clock works</a></p>
+      <aside class="real" aria-labelledby="real-heading">
+        <h2 id="real-heading">What these runs are</h2>
+        <p id="judge-source" role="status">Loading the evidence list.</p>
+        <noscript><p><a href="/evidence/manifest.json">Open the evidence manifest</a> to see the source of each log.</p></noscript>
+        <p>Each defect is planted in our own test program and is labelled planted. Long Night is a prototype, not for real-world use.</p>
+      </aside>
       <section class="codelab" id="codelab" aria-labelledby="codelab-heading">
         <h2 id="codelab-heading">Codelab</h2>
-        <p><a href="https://example.com/long-night-codelab">Open the codelab (TODO placeholder URL)</a></p>
+        <!--codelab-link-->
       </section>
+      <p class="doc-links"><a href="/#how">How the virtual clock works</a><a href="__REPO_URL__">Source code</a></p>
     </section>
   </main>
-  <footer class="site-footer">
+  <footer class="site-footer ground-ink">
     <div class="frame footer-row">
-      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="28" height="28">Long Night</a>
-      <p>Development prototype. Not for real-world use.</p>
-      <a href="/judge#codelab">Codelab (TODO)</a>
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <p class="footer-note"><strong>Prototype. Not for real-world use.</strong> Long Night is a development and test tool.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/evidence">Evidence</a>
+        <a href="__REPO_URL__">Source code</a>
+      </nav>
     </div>
   </footer>
-  <script type="module" src="/src/shared.ts"></script>
-
+  <script type="module" src="/src/judge-page.ts"></script>
 </body>
 </html>
