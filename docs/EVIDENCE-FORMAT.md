@@ -126,6 +126,13 @@ case requires (3 for `table` and `wrap`, failure detected; 0 for `none`,
 horizon reached). The runner records the run as `VOID` otherwise, with the
 reason, and the verifier applies the same rule to the receipt.
 
+ventd reports a failure at the first wake after it happens, so the logged
+day depends on the wake period. The windows assume one wake per virtual
+minute, which lands on every virtual hour and day boundary. The runner
+refuses any other period for a counted set, and the verifier fails a receipt
+whose `period_ms` is not 60000. The period is the runner's record; the log
+itself does not carry it.
+
 What a passing check shows:
 
 - Each log is internally consistent: schema, order, the event digest, the

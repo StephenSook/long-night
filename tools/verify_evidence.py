@@ -41,6 +41,12 @@ RECEIPT_FORMAT = "longnight-receipt/1"
 # exited as its case requires (ventd/ventd.c: 3 = failure detected, 0 = the
 # horizon reached). Anything else, or a missing status, makes the run VOID.
 EXPECTED_VENTD_EXIT = {"table": 3, "wrap": 3, "none": 0}
+# ventd reports a failure at its next wake, so the logged day is the wake
+# after the defect. The windows above assume one wake per virtual minute
+# (scenarios/runs/counted.json, profile "sparse"), which lands on every
+# virtual hour and day boundary. A counted run with any other period is not
+# a run of the preregistered profile.
+COUNTED_PERIOD_MS = 60_000
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -227,6 +233,8 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
             return f"receipt {key} differs from the log header"
     if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
         return "receipt outcome or digest differs from the log"
+    if record.get("period_ms") != COUNTED_PERIOD_MS:
+        return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
     expected = EXPECTED_VENTD_EXIT.get(header.get("case"))
     if record.get("warpd_exit") != 0 or record.get("ventd_exit") != expected:
         return (f"VOID by exit status: warpd {record.get('warpd_exit')} (want 0), "

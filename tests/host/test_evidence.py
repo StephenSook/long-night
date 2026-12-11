@@ -75,7 +75,7 @@ class EvidenceTest(unittest.TestCase):
                           code_sha=header["code_sha"], guest_uname=header["guest_uname"],
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
                           normalized_sha256=run.digest, warpd_exit=0, ventd_exit=3,
-                          runner_verdict="COUNTED")
+                          runner_verdict="COUNTED", period_ms=60000)
             record.update(edits)
             runs.append(record)
         path = self.root / "runs.json"
@@ -101,6 +101,7 @@ class EvidenceTest(unittest.TestCase):
                                ({"ventd_exit": 0}, "VOID by exit status: warpd 0 (want 0), ventd 0 (want 3)"),
                                ({"ventd_exit": None}, "ventd None (want 3)"),
                                ({"warpd_exit": 1}, "warpd 1 (want 0)"),
+                               ({"period_ms": 10}, "period_ms 10 is not the counted 60000"),
                                ({"runner_verdict": "VOID", "runner_note": "timed out"},
                                 "runner verdict 'VOID': timed out")]:
             with self.subTest(message=message):

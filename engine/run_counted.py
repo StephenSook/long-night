@@ -41,7 +41,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
-from tools.verify_evidence import EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, WARPD_MEMBER, canonical_event  # noqa: E402
+from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT,  # noqa: E402
+                                   WARPD_MEMBER, canonical_event)
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -232,6 +233,9 @@ def main(argv: list[str]) -> int:
         print(f"run_counted: {manifest_path.relative_to(ROOT)} predates receipts; write a new set with --out")
         return 2
     period_ms = rundef["profile"]["period_ms"]
+    if period_ms != COUNTED_PERIOD_MS and not args.smoke:
+        print(f"run_counted: profile period {period_ms} ms is not the preregistered {COUNTED_PERIOD_MS} ms")
+        return 2
     for case in cases:
         spec = rundef["cases"][case]
         for i in range(1, runs + 1):
