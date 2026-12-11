@@ -83,8 +83,17 @@ test.describe('Home', () => {
     await expect(page.locator('#twins')).toBeHidden()
     await expect(page.locator('#twins-facts')).toContainText('recorded with the alarm-table defect')
 
+    await expect(page.locator('.defect-card[data-case="wrap"] .defect-day')).toHaveText('Breaks on day 248.551389')
     await page.locator('#source-toggle').click()
     await expect(page.locator('#clock-source')).toHaveText('REPLAY · REFERENCE MODEL, not a QNX run')
+    await expect(page.locator('.defect-card[data-case="wrap"] .defect-day')).toHaveText('Breaks on day 248.551348')
+    // The host model reaches the alarm-table day too, and still gets no QNX bench states.
+    await page.locator('.defect-card[data-case="table"]').click()
+    await page.locator('#jump').click()
+    await expect(page.locator('#day')).toHaveText('170.67')
+    await expect(page.locator('#twins')).toBeHidden()
+    await expect(page.locator('#twins-facts')).toHaveText('The twin lines belong to the QNX guest log. Switch back to see both copies.')
+    await page.locator('.defect-card[data-case="wrap"]').click()
     await expect(receipt).toContainText('248.551348')
     await expect(receipt).toContainText('REFERENCE MODEL, not a QNX run')
     await expect(receipt).not.toContainText('248.551389')
@@ -219,12 +228,18 @@ test.describe('Twin panel', () => {
   })
 
   test('plays the steps by itself, and falls back to the bench when no bridge answers', async ({ page }) => {
-    await page.route(/:8091\//, (route) => route.abort('connectionrefused'))
+    const tried: string[] = []
+    await page.route(/:8091\//, (route) => {
+      tried.push(route.request().url())
+      return route.abort('connectionrefused')
+    })
     await page.goto('/panel')
     // Served from this machine, the panel tries the bridge first. Nothing answers, so the bench plays.
     await expect(page.locator('#stream-state')).toHaveText('REPLAY', { timeout: 10_000 })
     await expect(page.locator('.panel-step[aria-current="step"]')).toContainText('ventd-aged is back', { timeout: 20_000 })
     await expect(page.locator('#aged-pid')).toHaveText('22392864')
+    // The bridge was really tried first, at the default address and nowhere else.
+    expect(tried).toEqual(['http://127.0.0.1:8091/events'])
   })
 })
 
