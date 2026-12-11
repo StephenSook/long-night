@@ -278,6 +278,17 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
         if count > 1:
             print(f"duplicate run_id {run_id!r}: FAIL")
             ok = False
+    if receipts is not None:
+        # Every attempt the runner recorded for a case being checked must be
+        # given, VOID ones included, so leaving a file out cannot raise the score.
+        def case_of(record: dict) -> str:
+            return "none" if record.get("case") == "fixed" else str(record.get("case"))
+        given = {path.resolve() for path in paths}
+        cases = {case_of(receipts[path]) for path in given if path in receipts}
+        for target, record in sorted(receipts.items()):
+            if case_of(record) in cases and target not in given:
+                print(f"{record['log']}: FAIL (recorded in the receipts but not given)")
+                ok = False
     for case, items in sorted(groups.items()):
         runs = [run for _, run in items]
         passed = sum(map(passes_window, runs))

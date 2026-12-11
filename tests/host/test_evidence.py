@@ -115,6 +115,19 @@ class EvidenceTest(unittest.TestCase):
         result = self.cli("--counted", "--runs", runs, *logs[:4], other)
         self.assertIn("no runner receipt names this log", result.stdout)
 
+    def test_every_recorded_attempt_of_a_case_must_be_given(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        runs = self.receipts_for([*logs, void])
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("run-void.jsonl: FAIL (recorded in the receipts but not given)", result.stdout)
+        void.unlink()
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("run-void.jsonl: FAIL (recorded in the receipts but not given)", result.stdout)
+
     def test_receipt_exit_statuses_use_the_normalized_case_and_must_be_integers(self):
         horizon = 3652 * DAY_NS
         logs = [self.write_log(f"fixed-{i}", [event(0, horizon)], case="fixed", outcome="NO_FAILURE",

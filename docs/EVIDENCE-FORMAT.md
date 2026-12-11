@@ -117,7 +117,9 @@ the whole pulled log (header included), the run id, case, code SHA and guest
 uname, the SHA-256 of each binary pushed (each pulled back from the guest
 and re-hashed before the runs), and the warpd and ventd exit statuses.
 `--counted` needs `--runs` with that file. Each log must then match its
-receipt byte for byte, and its header and footer must agree with it. The
+receipt byte for byte, and its header and footer must agree with it. Every
+attempt the file records for a case being checked must be given, VOID ones
+included, so a run cannot be dropped from the count by leaving its file out. The
 first set, `evidence/counted/`, was made before receipts existed: verify it
 with `--no-receipts`, which checks the logs alone and says so.
 
