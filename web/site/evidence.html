@@ -47,6 +47,56 @@
       </noscript>
       <p class="doc-foot">Planted defects are planted in our own ventilator-style test program. The rules were written before the runs, in <a href="__REPO_URL__/blob/main/docs/PREREG.md">the pre-registration</a>.</p>
     </section>
+    <section class="doc-body frame" id="more-runs" aria-labelledby="more-heading">
+      <div class="doc-section-head">
+        <p class="pill source" data-source="qnx-guest">QNX GUEST LOG</p>
+        <h2 id="more-heading">More runs on the QNX 8.0 guest</h2>
+        <p>The Python verifier checks these sets from the repository. This page does not recheck them in your browser.</p>
+      </div>
+      <div class="evidence-list evidence-list-short">
+        <article class="evidence-card" id="set-counted-mp">
+          <h3 class="evidence-title">Several processes and threads</h3>
+          <p class="pill pill-ink">Counted: 25 runs, 5 per case</p>
+          <dl class="evidence-facts">
+            <div><dt>What ran</dt><dd>Two processes whose deadlines tie. One process with two threads. Two processes passing QNX messages. A real timed wait. A deadlock.</dd></div>
+            <div><dt>How</dt><dd>With warpd --hold, warpd stops every member before it reads any thread, so a scan in which each thread reads as quiet shows the whole group was quiet together when the last member stopped.</dd></div>
+            <div><dt>Recorded result</dt><dd>The first three each logged the expected events with one event hash in 5 of 5 runs. The timed wait made the run VOID in 5 of 5. The deadlock was reported as a stall in 5 of 5.</dd></div>
+          </dl>
+          <p><a href="__REPO_URL__/tree/main/evidence/counted-mp">Open the logs in the repository</a></p>
+          <div class="command">
+            <h4>Check from the repository root, in a full git clone</h4>
+            <pre tabindex="0" aria-label="Verify command"><code>python3 -I tools/verify_evidence.py --counted-mp evidence/counted-mp/runs.json</code></pre>
+          </div>
+        </article>
+        <article class="evidence-card" id="set-coremqtt">
+          <h3 class="evidence-title">A real program: coreMQTT</h3>
+          <p class="pill pill-ink">Unmodified upstream source</p>
+          <dl class="evidence-facts">
+            <div><dt>What ran</dt><dd>coreMQTT, an open-source MQTT client library, at v2.2.0 and v2.3.0. Five runs of each, each set to run to virtual day 100.</dd></div>
+            <div><dt>Recorded result</dt><dd>v2.2.0 failed at virtual day 49.710069 in 5 of 5 runs, from its documented bug, coreMQTT issue #286. v2.3.0, the release with the upstream fix, reached day 100 in 5 of 5.</dd></div>
+            <div><dt>Our part</dt><dd>Our glue gives it a clock, an in-process broker and a transport that accepts at most one byte per send call. That is our choice: it makes each send incomplete after its first call, which the bug needs.</dd></div>
+          </dl>
+          <p><a href="__REPO_URL__/tree/main/evidence/real-program/coremqtt">Open the logs in the repository</a></p>
+          <div class="command">
+            <h4>Check from the repository root, in a full git clone</h4>
+            <pre tabindex="0" aria-label="Verify command"><code>python3 -I tools/verify_realprog.py</code></pre>
+          </div>
+        </article>
+        <article class="evidence-card" id="set-coverage">
+          <h3 class="evidence-title">The coverage register</h3>
+          <p class="pill pill-ink">49 entries</p>
+          <dl class="evidence-facts">
+            <div><dt>Covered</dt><dd>33 rows. Each has a green run on the guest, a red run with a mutant library that leaves out the wrapper and the libc call chain it reaches, and a static check of both libraries.</dd></div>
+            <div><dt>Uncovered</dt><dd>16 rows, each with its reason. A program that uses them is outside what we show.</dd></div>
+          </dl>
+          <p><a href="__REPO_URL__/blob/main/docs/coverage.json">Open the coverage register</a></p>
+          <div class="command">
+            <h4>Check from the repository root</h4>
+            <pre tabindex="0" aria-label="Verify command"><code>python3 -I tools/verify_evidence.py --coverage docs/coverage.json</code></pre>
+          </div>
+        </article>
+      </div>
+    </section>
     <section class="doc-body frame" id="model" aria-labelledby="model-heading">
       <details class="doc-fold" id="model-fold">
         <summary><span class="pill source" data-source="reference-model">REFERENCE MODEL, not a QNX run</span><span class="fold-title" id="model-heading">The host model, for comparison</span></summary>
@@ -60,7 +110,7 @@
         <summary><span class="fold-title" id="limits-heading">What the engine covers, and what it does not</span></summary>
         <ul class="limits">
           <li>Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.</li>
-          <li>In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.</li>
+          <li>In the 15 counted ventd runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. In the counted runs with several processes or threads, warpd first stops every member, then reads all their threads. Other runs with several members are development trials.</li>
           <li>The twin bench under SLM is a development run. It is not one of the counted runs.</li>
         </ul>
         <p><a href="__REPO_URL__/blob/main/docs/coverage.json">Open the coverage register</a></p>
