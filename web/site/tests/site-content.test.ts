@@ -37,6 +37,12 @@ it('links the codelab from Home, the judge guide and the footers once it is publ
   expect(count('evidence.html')).toBe(1)
 })
 
+it('names the codelab by its real topic, SLM, once it is published', () => {
+  const html = fillPage(read('index.html'), site('https://codelab.example/long-night'), pieces)
+  expect(html).toContain('Keep a QNX 8.0 service alive with SLM, and prove it recovered.')
+  expect(html).not.toMatch(/virtual clock on QNX/i)
+})
+
 it('refuses a codelab link that is not https', () => {
   expect(() => fillPage(read('index.html'), site('javascript:alert(1)'), pieces)).toThrow(/https/)
 })
