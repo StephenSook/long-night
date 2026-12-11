@@ -73,12 +73,22 @@ class RealProgramRulesTest(unittest.TestCase):
         other = run_events("mqtt-v2.2.0")
         other[-1]["detail"]["status"] = "MQTTRecvFailed"
         self.assertIn("status", self.problem("mqtt-v2.2.0", other))
+        reason = run_events("mqtt-v2.2.0")
+        reason[-1]["detail"]["reason"] = "MQTT_Publish failed"
+        self.assertIn("reason", self.problem("mqtt-v2.2.0", reason))
 
     def test_v230_rules(self):
         failed = run_events("mqtt-v2.3.0")
         self.assertIn("want NO_FAILURE", self.problem("mqtt-v2.3.0", failed))
         short = run_events("mqtt-v2.3.0", None, horizon=50)
         self.assertIn("horizon", self.problem("mqtt-v2.3.0", short))
+        late = run_events("mqtt-v2.3.0", None)
+        late[-1]["vns"] += 1
+        self.assertIn("not exactly day", self.problem("mqtt-v2.3.0", late))
+        quiet = [e for e in run_events("mqtt-v2.3.0", None) if e["kind"] != "uptime" or e["detail"]["day"] < 60]
+        for i, e in enumerate(quiet):
+            e["seq"] = i
+        self.assertIn("uptime events", self.problem("mqtt-v2.3.0", quiet))
 
     def test_a_second_thread_or_a_void_run_fails(self):
         evs = run_events("mqtt-v2.3.0", None)
@@ -93,29 +103,58 @@ class RealProgramRulesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "normalized_sha256"):
             read_log(path, CASES)
 
-    def test_five_runs_with_one_hash_each_case(self):
+    def receipts(self, prog_exit=None):
+        binaries = {"mqtt-uptime-v2.2.0": "1" * 64, "mqtt-uptime-v2.3.0": "2" * 64}
+        (self.dir / "surface-check.txt").write_text(
+            "".join(f"file: build-qnx/realprog/{n} sha256 {h}\n" for n, h in binaries.items())
+            + "exit: 0\n--- output ---\nx: PASS\n--- end ---\n")
         runs = []
         for case, fail in (("mqtt-v2.2.0", FAIL_MS), ("mqtt-v2.3.0", None)):
             for i in range(5):
-                path = self.dir / f"{case}-{i}.jsonl"
-                write_log(path, case, run_events(case, fail), run_id=f"{case}-{i}")
-                runs.append({"case": case, "run_id": f"{case}-{i}", "log": str(path),
+                run_id = f"{case}-{i}"
+                path = self.dir / f"{run_id}.jsonl"
+                write_log(path, case, run_events(case, fail), run_id=run_id)
+                exit_code = RUNDEF["cases"][case]["exit"] if prog_exit is None else prog_exit
+                t = self.dir / f"{run_id}.launch.txt"
+                t.write_text("guest command exit: 0\n--- output ---\nreal-hashes /tmp/ln/b ok\n"
+                             "real-launch warp-run --lib /tmp/ln/b/libwarp.so --member 0 --events --one-thread\n"
+                             "real-launch warpd --runmask 8 --admit-only 123 --exit-when-empty\n"
+                             "warpd: reader self-test passed (x)\n"
+                             f"real-status /tmp/ln/b/{run_id}.jsonl prog={exit_code} warpd=0\n--- end ---\n")
+                runs.append({"case": case, "run_id": run_id, "log": str(path),
                              "log_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                             "failure_vns": FAIL_MS * 10**6 if fail else None,
-                             "prog_exit": RUNDEF["cases"][case]["exit"], "warpd_exit": 0,
-                             "launch_problems": [], "verify_rc": 0})
-        receipts = self.dir / "runs.json"
-        receipts.write_text(json.dumps({"runs": runs}))
+                             "failure_vns": FAIL_MS * 10**6 if fail else None, "launch_problems": [],
+                             "launch_transcript": str(t), "launch_transcript_sha256": hashlib.sha256(t.read_bytes()).hexdigest(),
+                             "binary_sha256": binaries})
+        return runs
+
+    def check(self, runs):
+        path = self.dir / "runs.json"
+        path.write_text(json.dumps({"runs": runs}))
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(check_all(receipts, need_prereg=False))
-        runs[0]["prog_exit"] = 0
-        receipts.write_text(json.dumps({"runs": runs}))
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertFalse(check_all(receipts, need_prereg=False))
-        runs[0]["prog_exit"] = 3
-        receipts.write_text(json.dumps({"runs": runs[1:]}))
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertFalse(check_all(receipts, need_prereg=False))
+            return check_all(path, need_prereg=False)
+
+    def test_five_runs_with_one_hash_each_case(self):
+        self.assertTrue(self.check(self.receipts()))
+
+    def test_an_exit_from_the_transcript_not_the_receipt(self):
+        runs = self.receipts(prog_exit=0)
+        for r in runs:
+            r["prog_exit"] = 3  # a receipt field the checker must not trust
+        self.assertFalse(self.check(runs))
+
+    def test_a_missing_or_repeated_attempt_fails(self):
+        runs = self.receipts()
+        self.assertFalse(self.check(runs[1:]))
+        self.assertFalse(self.check(runs[:5] + [runs[0]] + runs[6:]))
+        missing = dict(runs[0], outcome="MISSING")
+        self.assertFalse(self.check([missing] + runs[1:]))
+
+    def test_surface_check_must_name_the_binaries_used(self):
+        runs = self.receipts()
+        for r in runs:
+            r["binary_sha256"] = {"mqtt-uptime-v2.2.0": "3" * 64, "mqtt-uptime-v2.3.0": "2" * 64}
+        self.assertFalse(self.check(runs))
 
 
 if __name__ == "__main__":

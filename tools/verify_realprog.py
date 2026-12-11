@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +43,9 @@ RUNDEF = ROOT / "realprog" / "runs.json"
 RECEIPTS = ROOT / "evidence" / "real-program" / "coremqtt" / "runs.json"
 DAY_NS = 86_400 * 10**9
 PREREG_HEADING = "## 2026-12-11: the real-program runs (stated before they run)"
+# A 10 s keep-alive gives 8,640 PINGREQs a day; a floor below that checks the
+# client kept pinging without pinning a count the PREREG does not state.
+MIN_PINGS_PER_DAY = 8000
 
 
 def read_log(path: Path, cases: set[str]) -> dict:
@@ -118,6 +122,8 @@ def log_problem(run: dict, case: str, spec: dict) -> str | None:
             return f"getTime() {gt} at the failure, outside [{glo}, {ghi}]"
         if fail["detail"].get("status") != spec["fail_status"]:
             return f"status {fail['detail'].get('status')!r}, want {spec['fail_status']!r}"
+        if fail["detail"].get("reason") != "MQTT_ProcessLoop failed":
+            return f"reason {fail['detail'].get('reason')!r}, want 'MQTT_ProcessLoop failed'"
         if kinds[-1] != "fail" or kinds.count("fail") != 1:
             return "the fail event is not the last and only one"
     else:
@@ -126,26 +132,97 @@ def log_problem(run: dict, case: str, spec: dict) -> str | None:
         last = events[-1]
         if last["kind"] != "horizon" or last["detail"].get("days") != spec["horizon_days"]:
             return f"the last event is {last['kind']} {last['detail']}, want horizon at {spec['horizon_days']} days"
-        if last["vns"] < spec["horizon_days"] * DAY_NS:
-            return "the horizon event comes before the horizon day"
+        if last["vns"] != spec["horizon_days"] * DAY_NS:
+            return f"the horizon event is at {last['vns']} ns, not exactly day {spec['horizon_days']}"
+    # The client must have kept pinging every day (both 32-bit wraps
+    # included): the broker's count of whole PINGREQs grows each day.
+    days = [e for e in events if e["kind"] == "uptime"]
+    want_days = int(run["fails"][0]["vns"] // DAY_NS) if run["fails"] else spec["horizon_days"]
+    if [e["detail"].get("day") for e in days] != list(range(1, want_days + 1)):
+        return "the uptime events do not cover every day once"
+    pings = [0] + [e["detail"].get("pings") for e in days]
+    if not all(_uint(b) and b - a >= MIN_PINGS_PER_DAY for a, b in zip(pings, pings[1:])):
+        return f"the broker counted fewer than {MIN_PINGS_PER_DAY} pings on some day"
     return None
 
 
-def prereg_problem(logs: list[Path]) -> str | None:
-    """The PREREG section stating these runs must be in a commit before the one that added each log."""
+def prereg_problem(logs: list[tuple[Path, str]]) -> str | None:
+    """Each log's header names a PREREG commit (prereg_sha). That commit must
+    hold the real-program section and the run plan exactly as checked here, and
+    come before the commit that added the log. docs/PREREG.md itself is
+    append-only (tools/verify_evidence.py --prereg), so the rules cannot have
+    changed after it."""
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-    stated = git("log", "--format=%H", "-S", PREREG_HEADING, "--", "docs/PREREG.md").splitlines()
-    if not stated:
-        return "docs/PREREG.md has no commit adding the real-program section"
-    first = stated[-1]
-    for log in logs:
+    plan = RUNDEF.read_text(encoding="utf-8").strip()
+    for log, prereg in logs:
+        try:
+            text = git("show", f"{prereg}:docs/PREREG.md")
+            plan_then = git("show", f"{prereg}:realprog/runs.json")
+        except subprocess.CalledProcessError:
+            return f"{log.name}: its prereg_sha {prereg[:12]} does not hold docs/PREREG.md and realprog/runs.json"
+        if PREREG_HEADING not in text:
+            return f"{log.name}: docs/PREREG.md at {prereg[:12]} has no real-program section"
+        if plan_then != plan:
+            return f"{log.name}: realprog/runs.json at {prereg[:12]} differs from the plan checked here"
         added = git("log", "--diff-filter=A", "--format=%H", "--", log.relative_to(ROOT).as_posix()).splitlines()
         if not added:
             return f"{log.relative_to(ROOT)} is not committed"
         commit = added[-1]
-        if commit == first or git("merge-base", first, commit) != first:
-            return f"the PREREG section ({first[:12]}) does not precede {commit[:12]}, which added {log.name}"
+        if commit == prereg or git("merge-base", prereg, commit) != prereg:
+            return f"the PREREG commit {prereg[:12]} does not precede {commit[:12]}, which added {log.name}"
+    return None
+
+
+def transcript_problem(r: dict, spec: dict, batch_dirs: set) -> str | None:
+    """Read the exits and launch from run_real.sh's own output, not from the receipt."""
+    path = ROOT / r.get("launch_transcript", "")
+    if not r.get("launch_transcript") or not path.is_file():
+        return "no launch transcript"
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != r.get("launch_transcript_sha256"):
+        return "the launch transcript differs from its receipt"
+    text = data.decode("utf-8")
+    if not text.startswith("guest command exit: 0\n"):
+        return "the guest command did not exit 0"
+    status = re.findall(rf"^real-status (/\S+)/{re.escape(r['run_id'])}\.jsonl prog=(\d+) warpd=(\d+)$", text, re.M)
+    if len(status) != 1:
+        return f"{len(status)} status lines for this run, want 1"
+    batch, prog, warpd = status[0][0], int(status[0][1]), int(status[0][2])
+    batch_dirs.add(batch)
+    if prog != spec["exit"] or warpd != 0:
+        return f"exits prog={prog} warpd={warpd}, want prog={spec['exit']} warpd=0"
+    if len(re.findall(rf"^real-hashes {re.escape(batch)} ok$", text, re.M)) != 1:
+        return "no single re-hash line for the run's batch folder"
+    launch = re.findall(r"^real-launch warp-run (.*)$", text, re.M)
+    if launch != [f"--lib {batch}/libwarp.so --member 0 --events --one-thread"]:
+        return f"warp-run launched with {launch}"
+    wd = re.findall(r"^real-launch warpd (.*)$", text, re.M)
+    if len(wd) != 1 or not re.fullmatch(r"--runmask 8 --admit-only \d+ --exit-when-empty", wd[0]):
+        return f"warpd launched with {wd}"
+    if len(re.findall(r"^warpd: reader self-test passed", text, re.M)) != 1:
+        return "no warpd reader self-test line"
+    return None
+
+
+def surface_problem(receipts: list, folder: Path) -> str | None:
+    """surface_check ran, passed, and read the program binaries every run used."""
+    path = folder / "surface-check.txt"
+    if not path.is_file():
+        return "no surface-check.txt next to the runs"
+    text = path.read_text(encoding="utf-8")
+    if "\nexit: 0\n" not in text or re.search(r": FAIL$", text, re.M):
+        return "surface_check did not pass"
+    read = dict(re.findall(r"^file: build-qnx/realprog/(\S+) sha256 ([0-9a-f]{64})$", text, re.M))
+    binaries = {json.dumps(r.get("binary_sha256"), sort_keys=True) for r in receipts}
+    if len(binaries) != 1:
+        return "the runs name different binaries"
+    used = json.loads(binaries.pop()) or {}
+    for name, digest in read.items():
+        if used.get(name) != digest:
+            return f"surface_check read {name} {digest[:12]}, the runs used {str(used.get(name))[:12]}"
+    if len(read) != 2:
+        return f"surface_check read {len(read)} program binaries, want 2"
     return None
 
 
@@ -154,15 +231,23 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
     receipts = json.loads(receipts_path.read_text(encoding="utf-8"))
     ok = True
     logs = []
+    batch_dirs: set = set()
+    ids = [r.get("run_id") for r in receipts["runs"]]
+    paths = [str((ROOT / r.get("log", "")).resolve()) for r in receipts["runs"]]
+    if len(set(ids)) != len(ids) or len(set(paths)) != len(paths):
+        print("receipts: a run id or log appears more than once: FAIL")
+        ok = False
     for case, spec in rundef["cases"].items():
         recs = [r for r in receipts["runs"] if r["case"] == case]
         digests = set()
         problems = []
         if len(recs) != rundef["runs_per_case"]:
-            problems.append(f"{len(recs)} runs, want {rundef['runs_per_case']}")
+            problems.append(f"{len(recs)} attempts on record, want {rundef['runs_per_case']}")
         for r in recs:
+            if r.get("outcome") in ("MISSING", "STARTED"):
+                problems.append(f"{r.get('run_id')}: no log ({r.get('outcome')}), a miss")
+                continue
             log = ROOT / r["log"]
-            logs.append(log)
             try:
                 if hashlib.sha256(log.read_bytes()).hexdigest() != r["log_sha256"]:
                     problems.append(f"{log.name}: bytes differ from the receipt")
@@ -173,15 +258,12 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
                 continue
             if run["header"]["case"] != case or run["header"]["run_id"] != r["run_id"]:
                 problems.append(f"{log.name}: header names another run")
-            why = log_problem(run, case, spec)
+            logs.append((log, run["header"]["prereg_sha"]))
+            why = log_problem(run, case, spec) or transcript_problem(r, spec, batch_dirs)
             if why:
                 problems.append(f"{log.name}: {why}")
-            if r.get("launch_problems") != [] or r.get("verify_rc") != 0:
-                problems.append(f"{log.name}: the runner refused it: {r.get('launch_problems')}, "
-                                f"verify rc {r.get('verify_rc')}")
-            if r.get("prog_exit") != spec["exit"] or r.get("warpd_exit") != 0:
-                problems.append(f"{log.name}: exits prog={r.get('prog_exit')} warpd={r.get('warpd_exit')}, "
-                                f"want prog={spec['exit']} warpd=0")
+            if r.get("launch_problems") != []:
+                problems.append(f"{log.name}: the runner refused it: {r.get('launch_problems')}")
             digests.add(run["digest"])
         if len(digests) > 1:
             problems.append(f"{len(digests)} different normalized hashes, want one")
@@ -193,6 +275,10 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
         for p in problems:
             print(f"  {p}")
         ok &= not problems
+    why = surface_problem([r for r in receipts["runs"] if r.get("outcome") not in ("MISSING", "STARTED")],
+                          receipts_path.parent)
+    print(f"surface_check: {'PASS' if why is None else 'FAIL: ' + why}")
+    ok &= why is None
     if need_prereg:
         why = prereg_problem(logs)
         print(f"prereg: {'PASS' if why is None else 'FAIL: ' + why}")
