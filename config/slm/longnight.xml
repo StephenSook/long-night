@@ -12,7 +12,11 @@
      a pass and is not restarted. The F key (warpctl swap-fixed) only chooses
      the build of the next start.
 
-     lnwatch, lnbridge and ventd-rt are not restarted.
+     lnwatch, lnbridge and ventd-rt are each restarted if they die, on their
+     own: SLM restarts the one component, and no other process is touched.
+     ventd-rt's start script records each start, so a restart shows as
+     restarts = 1 on the panel. SLM retries at most twice a minute (its default
+     -R 2/min).
 
      Priorities and CPUs: lnwatch 50 on CPU 0, ventd-rt 45 on CPU 1, lnbridge
      35 on CPU 2, warpd 30 and ventd-aged 10 on CPU 3. QNX 8 takes a runmask of
@@ -23,7 +27,7 @@
 <SLM:system>
     <SLM:component name="lnwatch">
         <SLM:command>/tmp/ln-bench/bin/start-lnwatch.sh</SLM:command>
-        <SLM:repair>none</SLM:repair>
+        <SLM:repair>restart</SLM:repair>
     </SLM:component>
     <SLM:component name="aged">
         <SLM:command>/tmp/ln-bench/bin/start-aged.sh</SLM:command>
@@ -32,10 +36,10 @@
     <SLM:component name="ventd-rt">
         <SLM:command>/tmp/ln-bench/bin/start-rt.sh</SLM:command>
         <SLM:priority>45f</SLM:priority>
-        <SLM:repair>none</SLM:repair>
+        <SLM:repair>restart</SLM:repair>
     </SLM:component>
     <SLM:component name="lnbridge">
         <SLM:command>/tmp/ln-bench/bin/start-lnbridge.sh</SLM:command>
-        <SLM:repair>none</SLM:repair>
+        <SLM:repair>restart</SLM:repair>
     </SLM:component>
 </SLM:system>
