@@ -12,7 +12,6 @@ import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime
-from itertools import permutations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -527,28 +526,59 @@ def _git_bytes(root: Path, *args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
 
 
-def _nonblank_lines(data: bytes) -> list[bytes]:
-    return [line for line in data.split(b"\n") if line.strip()]
+MAX_MERGE_TAILS = 6  # more appended parts than this in one merge are refused, never searched
+
+
+def _extends(old: bytes, new: bytes) -> bool:
+    """new keeps every line of old unchanged: old is a byte prefix of new, and
+    when old does not end a line, new must not continue old's last line."""
+    if not new.startswith(old):
+        return False
+    return not old or old.endswith(b"\n") or new[len(old):len(old) + 1] in (b"", b"\n")
+
+
+def _section_lines(data: bytes) -> list[bytes]:
+    """The lines of an appended part, exact, without the empty lines at its two ends."""
+    lines = data.split(b"\n")
+    while lines and lines[0] == b"":
+        lines.pop(0)
+    while lines and lines[-1] == b"":
+        lines.pop()
+    return lines
 
 
 def _merge_is_append_only(base: bytes, parents: list[bytes], merged: bytes) -> bool:
     """A merge keeps every pre-registered line: the merge base's docs/PREREG.md
-    is an exact prefix of every parent and of the result, and what the result
-    adds after the base is exactly the parents' appended parts, each whole and
-    in its own order, in some order, with only blank lines between them."""
-    if not merged.startswith(base):
+    is kept whole by every parent and by the result, and what the result adds
+    after the base is exactly the parents' appended parts, each whole with
+    every line exact (whitespace included), in some order, with only empty
+    lines between them."""
+    if not _extends(base, merged):
         return False
     tails: list[list[bytes]] = []
     for parent in parents:
         if not parent:
             continue
-        if not parent.startswith(base):
+        if not _extends(base, parent):
             return False
-        tail = _nonblank_lines(parent[len(base):])
+        tail = _section_lines(parent[len(base):])
         if tail and tail not in tails:
             tails.append(tail)
-    rest = _nonblank_lines(merged[len(base):])
-    return any(rest == [line for tail in order for line in tail] for order in permutations(tails))
+    # A part another parent also carries at its start (shared history) counts once.
+    tails = [t for t in tails if not any(o != t and o[:len(t)] == t for o in tails)]
+    if len(tails) > MAX_MERGE_TAILS:
+        return False
+    rest = merged[len(base):].split(b"\n")
+
+    def match(at: int, left: list[list[bytes]]) -> bool:
+        while at < len(rest) and rest[at] == b"":
+            at += 1
+        if not left:
+            return at == len(rest)
+        return any(rest[at:at + len(t)] == t and match(at + len(t), [o for o in left if o is not t])
+                   for t in left)
+
+    return match(0, tails)
 
 
 def verify_prereg(root: Path) -> bool:
@@ -583,17 +613,24 @@ def verify_prereg(root: Path) -> bool:
         if len(parents) > 1:
             changed = [p for p in parents if blob(p) and blob(p) != mine]
             if changed:
-                found = subprocess.run(["git", "merge-base", "--octopus", *parents], cwd=root,
+                # A criss-cross history can have several best bases: the merge
+                # passes if it is append-only against any of them.
+                mode = ["--all"] if len(parents) == 2 else ["--octopus"]
+                found = subprocess.run(["git", "merge-base", *mode, *parents], cwd=root,
                                        capture_output=True, text=True)
-                base_commit = found.stdout.strip() if found.returncode == 0 else ""
-                # The merge must join histories that share the pre-registration:
-                # a base with no docs/PREREG.md (or none at all) would let a whole
-                # foreign file pass as an appended section.
-                shares_rules = bool(base_commit) and bool(blob(base_commit)) and subprocess.run(
-                    ["git", "merge-base", "--is-ancestor", prereg, base_commit], cwd=root,
-                    capture_output=True).returncode == 0
-                _require(shares_rules and _merge_is_append_only(text(blob(base_commit)),
-                                                                [text(blob(p)) for p in parents], text(mine)),
+                bases = found.stdout.split() if found.returncode == 0 else []
+
+                def shares_rules(base_commit: str) -> bool:
+                    # The merge must join histories that share the pre-registration:
+                    # a base with no docs/PREREG.md (or none at all) would let a
+                    # whole foreign file pass as an appended section.
+                    return bool(blob(base_commit)) and subprocess.run(
+                        ["git", "merge-base", "--is-ancestor", prereg, base_commit], cwd=root,
+                        capture_output=True).returncode == 0
+
+                _require(any(shares_rules(b) and _merge_is_append_only(
+                                 text(blob(b)), [text(blob(p)) for p in parents], text(mine))
+                             for b in bases),
                          f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
             continue
         for parent in parents:
@@ -602,7 +639,7 @@ def verify_prereg(root: Path) -> bool:
                 continue
             old = _git_bytes(root, "cat-file", "blob", theirs)
             new = _git_bytes(root, "cat-file", "blob", mine) if mine else b""
-            _require(new.startswith(old),
+            _require(_extends(old, new),
                      f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())

@@ -666,6 +666,93 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
+    def test_text_glued_onto_a_last_line_without_newline_is_refused(self):
+        # The old bytes stay a prefix, but the last rule's line is changed.
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "Rule remains fixed.")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.add_commit("docs/PREREG.md", "Rule remains fixed.## 2026-12-11: A\nnew\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_merge_that_glues_a_section_onto_the_last_rule_is_refused(self):
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "Rule remains fixed.")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "Rule remains fixed.\n## 2026-12-11: B\nb\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "Rule remains fixed.\n## 2026-12-11: A\na\n")
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge("Rule remains fixed.## 2026-12-11: A\na\n## 2026-12-11: B\nb\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_merge_that_drops_a_whitespace_line_inside_a_section_is_refused(self):
+        # Removing " \t" turns "Run must fail." plus "---" into a Markdown heading.
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "rule one\n\n## 2026-12-11: B\nRun must fail.\n \t\n---\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n\n## 2026-12-11: A\na\n")
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge("rule one\n\n## 2026-12-11: A\na\n\n## 2026-12-11: B\nRun must fail.\n---\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_an_octopus_merge_with_a_shared_section_passes(self):
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "R\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "shared")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-11: A\na\n")
+        self.git("checkout", "-q", "-b", "longer")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-11: A\na\n\n## 2026-12-11: B\nb\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("other.txt", "other work")
+        self.git("merge", "-q", "--no-edit", "shared", "longer")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(verify_prereg(self.root))
+
+    def test_a_criss_cross_merge_that_keeps_both_files_passes(self):
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "R\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-11: B\nb\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "R\n\n## 2026-12-11: A\na\n")
+        main_tip = self.git("rev-parse", "HEAD").strip()
+        both = "R\n\n## 2026-12-11: A\na\n\n## 2026-12-11: B\nb\n"
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge(both)
+        self.git("checkout", "-q", "side")
+        try:
+            self.git("merge", "-q", "--no-commit", main_tip)
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge(both)
+        self.add_commit("docs/PREREG.md", both + "\n## 2026-12-12: C\nc\n")
+        self.git("checkout", "-q", "main")
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass
+        self._commit_merge(both + "\n## 2026-12-12: C\nc\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(verify_prereg(self.root))
+
     def test_prereg_rejects_evidence_in_the_same_commit(self):
         self.git("init", "-q")
         for name in ("docs/PREREG.md", "evidence/fixture.jsonl"):
