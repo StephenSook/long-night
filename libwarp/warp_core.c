@@ -118,8 +118,22 @@ static void after_fork_child(void)
     hello();
 }
 
+/* At exit, tell warpd this process is leaving, before the kernel starts to
+ * tear it down: warpd must not stop a process that is exiting (engine/warpd,
+ * hold_member). Registered from the constructor, so it runs after the
+ * program's own atexit handlers. The process stays a member until its
+ * connections close, so lines it still writes are logged. */
+static void warp_bye(void)
+{
+    if (conn < 0) return;
+    union warp_msg m;
+    memset(&m, 0, sizeof m);
+    (void)devctl(conn, DCMD_WARP_BYE, &m, sizeof m, NULL); /* nothing to do if warpd is gone */
+}
+
 __attribute__((constructor)) static void warp_init(void)
 {
     hello();
     if (pthread_atfork(NULL, NULL, after_fork_child) != 0) warp_lost("pthread_atfork", errno);
+    if (atexit(warp_bye) != 0) warp_lost("atexit", ENOMEM);
 }
