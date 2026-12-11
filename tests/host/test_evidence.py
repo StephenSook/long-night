@@ -92,7 +92,8 @@ class EvidenceTest(unittest.TestCase):
                           binary_sha256={name: "b" * 64 for name in ("warpd", "warp-run", "libwarp.so", "ventd")},
                           ventd_argv=counted_ventd_argv(run.case), guest_rc=0,
                           warpd_argv=["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"],
-                          warp_run_argv=["--lib", "/tmp/ln/b/libwarp.so", "--member", "0", "--events", "--one-thread"],
+                          warp_run_argv=["--lib", f"/tmp/ln/batch-{'0' * 12}-{'a' * 12}/libwarp.so", "--member", "0",
+                                         "--events", "--one-thread"],
                           warpd_selftest="passed")
             record.update(edits)
             for key in drop:
@@ -148,7 +149,11 @@ class EvidenceTest(unittest.TestCase):
         # A header and receipt that agree with each other but name another
         # revision still split the case.
         logs[2].write_text(logs[2].read_text().replace('"code_sha": "' + "0" * 40, '"code_sha": "' + "1" * 40))
-        result = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
+        runs = self.receipts_for(logs)
+        data = json.loads(runs.read_text())
+        data["runs"][2]["warp_run_argv"][1] = f"/tmp/ln/batch-{'1' * 12}-{'a' * 12}/libwarp.so"  # its own batch
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("table: FAIL (the runs differ in code_sha)", result.stdout)
         logs[2].write_text(logs[2].read_text().replace('"qemu-system-x86_64"', '"qemu-system-x86_64", "-s"'))
@@ -246,7 +251,8 @@ class EvidenceTest(unittest.TestCase):
         good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
         self.assertEqual(good.returncode, 0, good.stdout)
         good_wd = ["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"]
-        good_wr = ["--lib", "/tmp/ln/b/libwarp.so", "--member", "0", "--events", "--one-thread"]
+        good_wr = ["--lib", f"/tmp/ln/batch-{'0' * 12}-{'a' * 12}/libwarp.so", "--member", "0", "--events",
+                   "--one-thread"]
         for edits, why in [(dict(warpd_argv=["--runmask", "8", "--exit-when-empty"]), "warpd"),
                            (dict(warp_run_argv=["--member", "0", "--events"]), "warp-run"),
                            (dict(warpd_selftest="missing"), "reader self-test"),
@@ -255,7 +261,15 @@ class EvidenceTest(unittest.TestCase):
                            (dict(warpd_argv=["--runmask", "8", "--runmask", "1", "--admit-only", "4242",
                                              "--exit-when-empty"]), "warpd"),
                            (dict(warp_run_argv=good_wr[:-1] + ["--", "--one-thread"]), "warp-run"),
-                           (dict(warp_run_argv=good_wr + ["--allow-threads"]), "warp-run")]:
+                           (dict(warp_run_argv=good_wr + ["--allow-threads"]), "warp-run"),
+                           # the library must be the one in the hashed batch of this commit
+                           (dict(warp_run_argv=["--lib", "/tmp/alternate/libwarp.so"] + good_wr[2:]), "batch"),
+                           (dict(warp_run_argv=["--lib", f"/tmp/ln/batch-{'1' * 12}-{'a' * 12}/libwarp.so"]
+                                 + good_wr[2:]), "batch"),
+                           (dict(warpd_argv=["--runmask", "8", "--admit-only", "2147483648", "--exit-when-empty"]),
+                            "warpd"),
+                           (dict(warpd_argv=["--runmask", "8", "--admit-only", "\u00b2", "--exit-when-empty"]),
+                            "warpd")]:
             with self.subTest(why=why):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1, result.stdout)

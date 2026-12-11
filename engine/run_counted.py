@@ -160,6 +160,7 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
     a second member or thread is refused here, not only by the final check.
     """
     lines = re.findall(rf"^run1-status {re.escape(remote_log)} ventd=(\d+) warpd=(\d+)$", stdout, re.M)
+    batch = posixpath.dirname(remote_log)
     warpd_launch = re.findall(r"^run1-launch warpd (.*)$", stdout, re.M)
     warp_run_launch = re.findall(r"^run1-launch warp-run (.*)$", stdout, re.M)
     warpd_argv = warpd_launch[0].split() if len(warpd_launch) == 1 else None
@@ -167,8 +168,9 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
     selftest = "passed" if re.search(r"^warpd: reader self-test passed", stdout, re.M) else "missing"
     launch = (f"{len(warpd_launch)} warpd launch lines, want 1" if len(warpd_launch) != 1 else
               f"{len(warp_run_launch)} warp-run launch lines, want 1" if len(warp_run_launch) != 1 else
-              launch_problem(warpd_argv, warp_run_argv, selftest) or "")
-    batch = posixpath.dirname(remote_log)
+              launch_problem(warpd_argv, warp_run_argv, selftest) or
+              ("" if warp_run_argv[1] == f"{batch}/libwarp.so" else
+               f"warp-run --lib {warp_run_argv[1]} is not this batch's library"))
     hashed = re.findall(rf"^run1-hashes {re.escape(batch)} ok$", stdout, re.M)
     ventd_exit, warpd_exit = (int(lines[0][0]), int(lines[0][1])) if len(lines) == 1 else (None, None)
     why = [w for w in (

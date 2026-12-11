@@ -47,7 +47,7 @@ LEGACY_RECEIPTS = {"evidence/counted-2/runs.json":
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
 # Every run of a case must come from one build on one guest.
-SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256")
+SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256", "warp_run_argv")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 # A counted run counts only if warpd finished normally (exit 0) and ventd
 # exited as its case requires (ventd/ventd.c: 3 = failure detected, 0 = the
@@ -279,8 +279,10 @@ def launch_problem(warpd_argv, warp_run_argv, selftest) -> str | None:
     for name, argv in (("warpd", warpd_argv), ("warp-run", warp_run_argv)):
         if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
             return f"no {name} launch arguments"
+    pid = warpd_argv[3] if len(warpd_argv) == 5 else ""
     if (len(warpd_argv) != 5 or warpd_argv[:3] != ["--runmask", "8", "--admit-only"]
-            or not warpd_argv[3].isdigit() or int(warpd_argv[3]) <= 0 or warpd_argv[4] != "--exit-when-empty"):
+            or not re.fullmatch(r"[1-9][0-9]{0,9}", pid) or int(pid) > 2**31 - 1
+            or warpd_argv[4] != "--exit-when-empty"):
         return f"warpd launch {warpd_argv} is not exactly --runmask 8 --admit-only <pid> --exit-when-empty"
     if (len(warp_run_argv) != 6 or warp_run_argv[0] != "--lib" or not warp_run_argv[1].endswith("/libwarp.so")
             or warp_run_argv[1].startswith("-") or warp_run_argv[2:] != ["--member", "0", "--events", "--one-thread"]):
@@ -355,6 +357,12 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
         problem = launch_problem(record.get("warpd_argv"), record.get("warp_run_argv"), record.get("warpd_selftest"))
         if problem:
             return f"receipt launch: {problem}"
+        # The library must be the one run_counted.py pushed and hashed: its batch
+        # folder is named for this commit, /tmp/ln/batch-<sha[:12]>-<12 hex>.
+        lib = record["warp_run_argv"][1]
+        if not re.fullmatch(rf"/tmp/ln/batch-{re.escape(str(record.get('code_sha'))[:12])}-[0-9a-f]{{12}}/libwarp\.so",
+                            lib):
+            return f"receipt launch: warp-run --lib {lib} is not this commit's hashed batch library"
     if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
         return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
                 f"{counted_ventd_argv(run.case)}")
