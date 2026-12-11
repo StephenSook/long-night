@@ -1,0 +1,44 @@
+{
+  "code_sha": "ecffdf1af0056e7638fb216a2bb67c7989c90870",
+  "scenario": "ward-seeded",
+  "cutoff_day": 20,
+  "block_hours": 48,
+  "resamples": 10000,
+  "bootstrap_base_seed": 0,
+  "development": {
+    "seed_start": 10000,
+    "seed_end": 10199,
+    "runs": 200,
+    "moving_block": {
+      "hits": 190,
+      "coverage": 0.95,
+      "wilson_95": [
+        0.9104218518612239,
+        0.972617354399236
+      ],
+      "mean_width_days": 1.2924627132296598
+    },
+    "iid": {
+      "hits": 81,
+      "coverage": 0.405
+    }
+  },
+  "final": {
+    "seed_start": 0,
+    "seed_end": 199,
+    "runs": 200,
+    "moving_block": {
+      "hits": 187,
+      "coverage": 0.935,
+      "wilson_95": [
+        0.8919809207009312,
+        0.961623645350847
+      ],
+      "mean_width_days": 1.3256366523681884
+    },
+    "iid": {
+      "hits": 82,
+      "coverage": 0.41
+    }
+  }
+}

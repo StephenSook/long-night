@@ -1,7 +1,10 @@
 # Day-one probes (P1 to P10). Build inside the qnx-dev container:
 #   source ~/qnx800/qnxsdp-env.sh && make -C probes
-# Binaries go to build-qnx/probes/ (gitignored). P7 uses the runmask thread in
-# p4_subject; P1, P2 and P8 are driven by probes/run_*.sh on the guest.
+# Binaries go to build-qnx/probes/ (gitignored).
+# P1 used guest shell checks such as uname -a and reads of the image files.
+# P2 compared probe imports with guest library exports. See docs/ASSUMPTIONS.md
+# for the checks, including the tools/symdiff.py cross-check for p3_calls.
+# P7 uses the runmask thread in p4_subject. P8 uses run_p8.sh on the guest.
 
 OUT    := ../build-qnx/probes
 CC     := qcc -Vgcc_ntox86_64

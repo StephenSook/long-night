@@ -15,6 +15,9 @@
 
 ## Diagnosis on the development seeds
 
+The calibration script below reproduces the selected method. The other table
+rows and diagnostic figures are development notes, not reproducible from committed code.
+
 The original interval covered 174 of 200 runs. It ended before the true
 failure day 19 times and started after it 7 times. The point forecast
 was 0.0457 days early on average, with an error standard deviation of
@@ -33,7 +36,7 @@ was 0.0457 days early on average, with an error standard deviation of
 | Add one independent future residual to each refitted crossing | 175 | 0.909906 |
 | Scale each refit's error by its own standard error, 48-hour blocks | 188 | 1.267014 |
 | Scale fit error and future noise together, 48-hour blocks | 186 | 1.228011 |
-| Scale fit error, then add future noise separately, 48-hour blocks | 190 | 1.292463 |
+| Scale fit error, then add future noise separately, 48-hour blocks | <!-- n:forecast_development_block_hits -->190<!-- /n --> | <!-- n:forecast_development_mean_width -->1.292463<!-- /n --> |
 
 The original code already refits both line coefficients in every draw.
 Keeping them fixed removed the interval. The mean residual correlation
@@ -75,25 +78,23 @@ distribution as the fitting window. The validation covers the planted
 full blocks, or zero estimated error from the observed blocks, use the
 original percentile interval. Exact linear growth gives a point interval.
 
-On the development set, the selected interval covered 190/200 runs
-(95.0%), with a mean width of 1.292463 days. The iid control covered 81/200.
-The development run used
-`python3 -c 'from host.forecast import _calibration; print(_calibration(start_seed=10000))'`.
+On the development set, the selected interval covered <!-- n:forecast_development_block_hits -->190<!-- /n -->
+of <!-- n:forecast_development_runs -->200<!-- /n --> runs (<!-- n:forecast_development_block_coverage -->95.0%<!-- /n -->).
+The mean width was <!-- n:forecast_development_mean_width -->1.292463<!-- /n --> days.
+The iid control covered <!-- n:forecast_development_iid_hits -->81<!-- /n --> of <!-- n:forecast_development_runs -->200<!-- /n --> runs.
 Run the small development regression with
 `LONGNIGHT_SLOW_TESTS=1 python3 -m unittest discover -s tests/host`.
 
 ## Final host calibration
 
-Ran `python3 host/forecast.py --calibrate` once at
-`ecffdf1af0056e7638fb216a2bb67c7989c90870`, after selecting the method.
-The command exited with status 0.
+From the repository root, run `python3 tools/forecast_evidence.py` to reproduce both seed sets.
+The [calibration record](../evidence/forecast/calibration.json) stores the settings,
+the results and the commit that last changed the forecast inputs.
 
-```text
-moving-block: 187/200 (93.5%), PASS
-Wilson 95% interval: [89.20%, 96.16%]
-mean interval width: 1.325637 days
-iid: 82/200 (41.0%), planted under-coverage reproduced
-```
+- Moving-block coverage was <!-- n:forecast_final_block_hits -->187<!-- /n --> of <!-- n:forecast_final_runs -->200<!-- /n --> (<!-- n:forecast_final_block_coverage -->93.5%<!-- /n -->).
+- The Wilson 95% interval was <!-- n:forecast_final_wilson_low -->89.20%<!-- /n --> to <!-- n:forecast_final_wilson_high -->96.16%<!-- /n -->.
+- The mean interval width was <!-- n:forecast_final_mean_width -->1.325637<!-- /n --> days.
+- The iid control covered <!-- n:forecast_final_iid_hits -->82<!-- /n --> of <!-- n:forecast_final_runs -->200<!-- /n --> (<!-- n:forecast_final_iid_coverage -->41.0%<!-- /n -->).
 
 The observed coverage passed the 93% to 97% gate. The Wilson interval
 extends below 93%. This result applies to the planted host model.

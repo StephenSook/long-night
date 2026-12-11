@@ -14,14 +14,14 @@ const gsapNotice = ['gsap-core', 'CSSPlugin', 'ScrollTrigger', 'Observer'].map((
 interface Piece {
   name: string
   sentence: string
-  status: 'PLANNED' | 'WIRED'
+  status: 'PLANNED' | 'WIRED' | 'CUT'
 }
 const site: { repoUrl: string; codelabUrl: string } = JSON.parse(readFileSync(resolve(here, 'site.config.json'), 'utf8'))
 const pieces: Piece[] = JSON.parse(readFileSync(resolve(here, 'src/qnx-map.json'), 'utf8'))
 const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
 
 // Status words always travel with an icon, never colour alone.
-const chips = { PLANNED: ['&#x25CB;', 'Planned'], WIRED: ['&#x2713;', 'Wired'] }
+const chips = { PLANNED: ['&#x25CB;', 'Planned'], WIRED: ['&#x2713;', 'Wired'], CUT: ['&#x2715;', 'Cut'] }
 const qnxList = pieces.map(({ name, sentence, status }) => {
   if (!(status in chips)) throw new Error(`Unknown status for ${name}`)
   const [icon, word] = chips[status]
@@ -36,7 +36,7 @@ const codelabFooter = codelab ? `<a href="${codelab}">Codelab</a>` : '<a href="/
 export default defineConfig({
   appType: 'mpa',
   plugins: [{
-    // Fills the pages from site.config.json and src/qnx-map.json, so a link or a status is a one-file change.
+    // Fill the pages from the site config and the generated QNX map.
     name: 'site-content',
     // The dev server restarts when either content file changes, so the pages never show stale text.
     configureServer(server) {
@@ -75,6 +75,7 @@ export default defineConfig({
         home: resolve(here, 'index.html'),
         evidence: resolve(here, 'evidence.html'),
         judge: resolve(here, 'judge.html'),
+        panel: resolve(here, 'panel.html'),
       },
     },
   },
