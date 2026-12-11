@@ -176,7 +176,7 @@ class MpTest(unittest.TestCase):
                               f"admitted={len(roles)}",
                 "runner_verdict": "COUNTED", "runner_note": ""}
 
-    def build_set(self, mutate=None, add_logs_before_amendment=False):
+    def build_set(self, mutate=None, add_logs_before_amendment=False, commit_logs=True):
         """A fixture repo: PREREG with the section, the plan, five runs of each case, receipts."""
         self.git("init", "-q")
         (self.root / "docs").mkdir()
@@ -213,11 +213,13 @@ class MpTest(unittest.TestCase):
             self.commit("evidence")
             (self.root / "docs" / "PREREG.md").write_text(f"rules\n\n{MP_AMENDMENT}\nwhat runs\n")
             self.commit("docs/PREREG.md")
+        elif commit_logs:
+            self.commit("evidence")
         return path
 
-    def check(self, path):
+    def check(self, path, committed=True):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            ok = verify_counted_mp(path, self.root)
+            ok = verify_counted_mp(path, self.root, committed=committed)
         return ok, out.getvalue()
 
     def test_a_complete_set_passes(self):
@@ -250,6 +252,38 @@ class MpTest(unittest.TestCase):
         ok, out = self.check(self.build_set(edit))
         self.assertFalse(ok)
         self.assertIn("member exits", out)
+
+    def test_one_log_named_five_ways_is_one_run(self):
+        def alias(receipts):
+            first = receipts[0]
+            for i, r in enumerate(receipts[1:5], 1):
+                r.update({k: first[k] for k in ("log", "log_sha256", "normalized_sha256", "run_id")})
+                r["log"] = "./" * i + first["log"]
+        ok, out = self.check(self.build_set(alias))
+        self.assertFalse(ok)
+        self.assertIn("named by another receipt", out)
+
+    def test_the_plan_is_read_from_the_prereg_commit(self):
+        path = self.build_set()
+        plan = json.loads((self.root / "scenarios" / "runs" / "mp-counted.json").read_text())
+        plan["runs_per_case"] = 0
+        (self.root / "scenarios" / "runs" / "mp-counted.json").write_text(json.dumps(plan))
+        ok, out = self.check(path)
+        self.assertTrue(ok, out)  # the working-tree edit is ignored
+
+    def test_uncommitted_logs_pass_only_with_the_runner_flag(self):
+        path = self.build_set(commit_logs=False)
+        ok, out = self.check(path)
+        self.assertFalse(ok)
+        self.assertIn("not committed", out)
+        ok, out = self.check(path, committed=False)
+        self.assertTrue(ok, out)
+
+    def test_a_json_true_is_not_round_one(self):
+        recs = ordered([(vns, m, t, k, dict(d, k=True) if d["k"] == 1 else d)
+                        for vns, m, t, k, d in mp_expected("msg", 2)])
+        log = self.write_log("t.jsonl", "r", "mp-msg", recs, "NO_FAILURE")
+        self.assertIn("member event 0", mp_rule_problem("mp-msg", 2, read_run(log), recs))
 
     def test_runs_whose_code_predates_the_prereg_section_fail(self):
         ok, out = self.check(self.build_set(add_logs_before_amendment=True))
