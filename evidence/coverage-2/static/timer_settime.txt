@@ -1,0 +1,9 @@
+wrapper: timer_settime
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports timer_settime: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-timer_settime.so exports timer_settime: no (sha256 472a31cdf0faee9543704ff0ccc06de51dc52630ca8950d4f9a5101208e64c80)
+wraptest imports timer_settime: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): timer_settime
+libwarp.so exports all of them: yes
+libwarp-no-timer_settime.so exports none of them: yes
+static hit: yes

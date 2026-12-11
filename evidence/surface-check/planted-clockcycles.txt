@@ -1,0 +1,12 @@
+check: planted-clockcycles
+what: planted fixture ventd/planted/clockcycles.c (must be rejected)
+built from commit: d77ab69da1b076c5a70d400cdbd525818c59ad87
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles sha256 0d08c1b4ad4b1da3152273b2af1476efcd7ffd09d7f282ec174836d8bfa79c35
+command: python3 -I tools/surface_check.py build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles
+expected: every file FAIL, exit 1
+exit: 1
+--- output ---
+build-qnx/surface/d77ab69da1b0/ventd/planted/clockcycles: FAIL
+  inline cycle-counter read (0f 31) in an executable segment
+--- end ---
+verdict: as expected

@@ -1,0 +1,9 @@
+wrapper: timer_delete
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports timer_delete: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-timer_delete.so exports timer_delete: no (sha256 f43e8d246cb30e964481563238101d6871a2c1dde921d39436668f82bab6e102)
+wraptest imports timer_delete: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): timer_delete
+libwarp.so exports all of them: yes
+libwarp-no-timer_delete.so exports none of them: yes
+static hit: yes

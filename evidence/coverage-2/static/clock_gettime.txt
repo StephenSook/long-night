@@ -1,0 +1,9 @@
+wrapper: clock_gettime
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports clock_gettime: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-clock_gettime.so exports clock_gettime: no (sha256 8581fccc221e8bae4f17394ce02605d893fd565fc41c34a45398a38f9485bc1b)
+wraptest imports clock_gettime: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): clock_gettime ClockTime
+libwarp.so exports all of them: yes
+libwarp-no-clock_gettime.so exports none of them: yes
+static hit: yes

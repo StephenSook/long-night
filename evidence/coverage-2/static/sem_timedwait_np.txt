@@ -1,0 +1,9 @@
+wrapper: sem_timedwait_np
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports sem_timedwait_np: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-sem_timedwait_np.so exports sem_timedwait_np: no (sha256 cca87bd997cc6167287113d1be1b11058d224b4c5a0d9783ec527817990354c7)
+wraptest imports sem_timedwait_np: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): sem_timedwait_np TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-sem_timedwait_np.so exports none of them: yes
+static hit: yes

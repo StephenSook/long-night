@@ -1,0 +1,13 @@
+check: planted-thread
+what: planted fixture ventd/planted/thread.c (must be rejected)
+built from commit: d77ab69da1b076c5a70d400cdbd525818c59ad87
+file: build-qnx/surface/d77ab69da1b0/ventd/planted/thread sha256 308f68d312442ce7be0b98deb2a1d9ec65d108ce7386fd7cd97ff8cd848fcc00
+command: python3 -I tools/surface_check.py build-qnx/surface/d77ab69da1b0/ventd/planted/thread
+expected: every file FAIL, exit 1
+exit: 1
+--- output ---
+build-qnx/surface/d77ab69da1b0/ventd/planted/thread: FAIL
+  thread API: pthread_create
+  thread API: pthread_join
+--- end ---
+verdict: as expected

@@ -1,0 +1,13 @@
+wrapper: time
+run: red (expects FAIL)
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+library: libwarp/mutants/libwarp-no-time.so sha256 42c37a7079989e076d1a2e74373729ca240de6f31415c276c3e7320c2272ba55
+warpd sha256 b80c07fd388e6d8ed7617828a94e00321f93cae0c31a81968b5e8797ef36a312
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-time.so time
+guest exit: 0
+--- guest output ---
+FAIL time: time() 1797015334, expected 1798761600
+wraptest exit 1
+--- end ---
+verdict: as expected

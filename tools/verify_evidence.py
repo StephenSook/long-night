@@ -600,8 +600,8 @@ def verify_prereg(root: Path) -> bool:
     # must be an exact prefix of the commit's own. At a merge, two branches may
     # each have appended a dated section to the same base, so neither parent
     # can be a prefix of the result; there the base must stay a prefix, each
-    # parent's appended part must appear whole with every non-blank line
-    # unchanged, and nothing else may be added (see _merge_is_append_only).
+    # parent's appended part must appear whole with every line exact, and
+    # nothing else may be added (see _merge_is_append_only).
     blobs: dict[str, str] = {}
 
     def blob(commit: str) -> str:
@@ -722,9 +722,18 @@ def coverage_arm(text: str, wrapper: str, kind: str) -> tuple[str | None, dict[s
                   "wraptest": test.group(1)}
 
 
-def coverage_static(text: str, wrapper: str) -> tuple[str | None, dict[str, str]]:
-    """Check evidence/coverage/static/<wrapper>.txt: a hit, and the hashes it read."""
+def coverage_static(text: str, wrapper: str, chain: list[str] | None = None) -> tuple[str | None, dict[str, str]]:
+    """Check a static-hit file: a hit, and the hashes it read.
+
+    With a chain (register format 2, docs/PREREG.md 2026-12-11), the file must
+    also name exactly that chain as what the mutant left out, and say that
+    libwarp.so exports all of it and the mutant none of it."""
     fields = _fields(text)
+    if chain is not None:
+        name = f"libwarp-no-{wrapper}.so exports none of them"
+        if (_one(fields, "mutant leaves out (docs/coverage-chains.json)") != " ".join(chain)
+                or _one(fields, "libwarp.so exports all of them") != "yes" or _one(fields, name) != "yes"):
+            return f"static file does not show the mutant leaving out exactly {' '.join(chain)}", {}
     pattern = r"(yes|no) \(sha256 ([0-9a-f]{64})\)"
     lib = re.fullmatch(pattern, _one(fields, f"libwarp.so exports {wrapper}") or "")
     mutant = re.fullmatch(pattern, _one(fields, f"libwarp-no-{wrapper}.so exports {wrapper}") or "")
@@ -739,11 +748,20 @@ def coverage_static(text: str, wrapper: str) -> tuple[str | None, dict[str, str]
                   "wraptest": test.group(2)}
 
 
-def coverage_row_problem(row: dict, root: Path, code_sha: object) -> str | None:
-    """Why a COVERED row is not backed by its three files, or None."""
+def coverage_row_problem(row: dict, root: Path, code_sha: object, chains: dict | None = None) -> str | None:
+    """Why a COVERED row is not backed by its three files, or None.
+
+    chains (register format 2): each COVERED row's mutant_leaves_out must be
+    the wrapper's chain in docs/coverage-chains.json, and its static file must
+    say so."""
     wrapper = row.get("wrapper")
     if not _text(wrapper):
         return "no wrapper name"
+    chain = None
+    if chains is not None:
+        chain = chains.get(wrapper)
+        if not chain or row.get("mutant_leaves_out") != chain:
+            return "mutant_leaves_out is not this wrapper's chain in docs/coverage-chains.json"
     texts = {}
     for field in ("green_log", "red_mutant_log", "static_hit"):
         value = row.get(field)
@@ -757,7 +775,7 @@ def coverage_row_problem(row: dict, root: Path, code_sha: object) -> str | None:
     problem, red = coverage_arm(texts["red_mutant_log"], wrapper, "red")
     if problem:
         return f"red: {problem}"
-    problem, static = coverage_static(texts["static_hit"], wrapper)
+    problem, static = coverage_static(texts["static_hit"], wrapper, chain)
     if problem:
         return f"static: {problem}"
     if not (green["code_sha"] == red["code_sha"] == static["code_sha"] == code_sha):
@@ -773,13 +791,18 @@ def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     rows = data.get("wrappers") if isinstance(data, dict) else None
     _require(isinstance(rows, list) and bool(rows), "coverage requires a nonempty wrappers list")
+    # Format 2 is the only register format: a row's mutant must leave out its
+    # whole libc chain (docs/PREREG.md, 2026-12-11), and a register that names
+    # any other format, or none, is refused rather than checked by older rules.
+    _require(data.get("format") == "longnight-coverage/2", "coverage register format must be longnight-coverage/2")
+    chains = json.loads((root / "docs" / "coverage-chains.json").read_text(encoding="utf-8"))["chains"]
     ok = True
     for index, row in enumerate(rows, 1):
         _require(isinstance(row, dict) and row.get("status") in ("COVERED", "UNCOVERED"),
                  f"invalid status in coverage row {index}")
         if row["status"] == "UNCOVERED":
             continue
-        problem = coverage_row_problem(row, root, data.get("code_sha"))
+        problem = coverage_row_problem(row, root, data.get("code_sha"), chains)
         if problem:
             print(f"coverage row {index} ({row.get('wrapper')}): {problem}: FAIL")
             ok = False

@@ -1,0 +1,9 @@
+wrapper: ppoll
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+libwarp.so exports ppoll: yes (sha256 70c7442af5d7197241afadd5013ab1ad85f326c1540c7015d1895a7231eda38d)
+libwarp-no-ppoll.so exports ppoll: no (sha256 a30b2ad534794b848c8b9879d7f7f002b65d052670bf2037a654eeb8960930a2)
+wraptest imports ppoll: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): ppoll ClockTime TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-ppoll.so exports none of them: yes
+static hit: yes

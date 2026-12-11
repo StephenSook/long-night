@@ -1,0 +1,139 @@
+{
+ "libc_sha256": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+ "chains": {
+  "clock_gettime": [
+   "clock_gettime",
+   "ClockTime"
+  ],
+  "time": [
+   "time",
+   "ClockTime"
+  ],
+  "gettimeofday": [
+   "gettimeofday",
+   "ClockTime"
+  ],
+  "ClockTime": [
+   "ClockTime"
+  ],
+  "ClockTime_r": [
+   "ClockTime_r"
+  ],
+  "clock_nanosleep": [
+   "clock_nanosleep",
+   "TimerTimeout_r"
+  ],
+  "nanosleep": [
+   "nanosleep",
+   "TimerTimeout"
+  ],
+  "sleep": [
+   "sleep",
+   "TimerTimeout"
+  ],
+  "usleep": [
+   "usleep",
+   "TimerTimeout",
+   "nanosleep"
+  ],
+  "delay": [
+   "delay",
+   "TimerTimeout_r"
+  ],
+  "timer_create": [
+   "timer_create"
+  ],
+  "timer_settime": [
+   "timer_settime"
+  ],
+  "timer_gettime": [
+   "timer_gettime"
+  ],
+  "timer_getoverrun": [
+   "timer_getoverrun"
+  ],
+  "timer_delete": [
+   "timer_delete"
+  ],
+  "TimerTimeout": [
+   "TimerTimeout"
+  ],
+  "TimerTimeout_r": [
+   "TimerTimeout_r"
+  ],
+  "sem_timedwait": [
+   "sem_timedwait",
+   "TimerTimeout",
+   "sem_timedwait_np"
+  ],
+  "sem_clockwait": [
+   "sem_clockwait",
+   "TimerTimeout",
+   "sem_timedwait_np"
+  ],
+  "sem_timedwait_np": [
+   "sem_timedwait_np",
+   "TimerTimeout"
+  ],
+  "sem_timedwait_monotonic": [
+   "sem_timedwait_monotonic",
+   "TimerTimeout",
+   "sem_timedwait_np"
+  ],
+  "mq_timedreceive": [
+   "mq_timedreceive",
+   "TimerTimeout"
+  ],
+  "mq_clockreceive": [
+   "mq_clockreceive",
+   "TimerTimeout"
+  ],
+  "mq_timedreceive_monotonic": [
+   "mq_timedreceive_monotonic",
+   "TimerTimeout"
+  ],
+  "mq_timedsend": [
+   "mq_timedsend",
+   "TimerTimeout"
+  ],
+  "mq_clocksend": [
+   "mq_clocksend",
+   "TimerTimeout"
+  ],
+  "mq_timedsend_monotonic": [
+   "mq_timedsend_monotonic",
+   "TimerTimeout"
+  ],
+  "poll": [
+   "poll",
+   "ClockTime",
+   "TimerTimeout"
+  ],
+  "ppoll": [
+   "ppoll",
+   "ClockTime",
+   "TimerTimeout"
+  ],
+  "select": [
+   "select",
+   "ClockTime",
+   "TimerTimeout",
+   "TimerTimeout_r",
+   "pselect"
+  ],
+  "pselect": [
+   "pselect",
+   "ClockTime",
+   "TimerTimeout",
+   "TimerTimeout_r"
+  ],
+  "pthread_cond_timedwait": [
+   "pthread_cond_timedwait",
+   "TimerTimeout_r"
+  ],
+  "pthread_cond_clockwait": [
+   "pthread_cond_clockwait",
+   "TimerTimeout_r"
+  ]
+ }
+}

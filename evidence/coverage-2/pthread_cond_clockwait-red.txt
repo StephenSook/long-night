@@ -1,0 +1,13 @@
+wrapper: pthread_cond_clockwait
+run: red (expects FAIL)
+code_sha: 4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1
+library: libwarp/mutants/libwarp-no-pthread_cond_clockwait.so sha256 69367d77fca1f20a51d250078b45289347abcdd995192298e4e787cc4723e3b4
+warpd sha256 b80c07fd388e6d8ed7617828a94e00321f93cae0c31a81968b5e8797ef36a312
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-pthread_cond_clockwait.so pthread_cond_clockwait 1000000000
+guest exit: 0
+--- guest output ---
+FAIL pthread_cond_clockwait: wait during the timer's signal returned 260; want 0 (spurious wakeup)
+wraptest exit 1
+--- end ---
+verdict: as expected

@@ -4,7 +4,8 @@
  * Prints "PASS <wrapper>" and exits 0, or "FAIL <wrapper>: why" and exits 1.
  *
  * A fresh warpd starts at virtual elapsed 0, CLOCK_MONOTONIC = 1 s and
- * CLOCK_REALTIME = 2027-01-01T00:00:00Z, and every wait ends exactly at its
+ * CLOCK_REALTIME = 2027-01-01T00:00:00Z (or warpd --epoch; the wait tests
+ * read the clock instead of assuming it), and every wait ends exactly at its
  * virtual deadline, so each test asserts exact values. Run against the mutant
  * library that leaves the wrapper out, the same test must FAIL: the call then
  * reaches libc and real time. tests/guest/coverage.py runs both.
@@ -12,12 +13,19 @@
  * Test program only, not for real-world use.
  */
 #include <errno.h>
+#include <fcntl.h>
+#include <mqueue.h>
+#include <poll.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/neutrino.h>
+#include <sys/select.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
@@ -27,6 +35,19 @@
 #define MONO0 NS            /* warpd's CLOCK_MONOTONIC base */
 
 static const char *name;
+
+/* A test that could not set itself up (a pipe, a queue, a channel): exit 2,
+ * which is neither a pass nor a red run's FAIL. */
+__attribute__((format(printf, 1, 2), noreturn)) static void broken(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    printf("ERROR %s: ", name);
+    vprintf(fmt, ap);
+    printf("\n");
+    va_end(ap);
+    exit(2);
+}
 
 __attribute__((format(printf, 1, 2))) static int fail(const char *fmt, ...)
 {
@@ -219,6 +240,374 @@ static int t_timer_delete(void)
     return at(MONO0 + 6 * NS);
 }
 
+static int t_delay(void)
+{
+    unsigned left = delay(1500);
+    if (left != 0) return fail("%u ms left", left);
+    return at(MONO0 + 1500000000ULL);
+}
+
+/* --- TimerTimeout: the sleep form, then an immediate timeout on MsgReceive --- */
+
+#define TT(use_r, ...) ((use_r) ? TimerTimeout_r(__VA_ARGS__) : TimerTimeout(__VA_ARGS__))
+
+/* Arm a timeout for the next kernel call and make that call a MsgReceive on
+ * a channel nobody sends to. Nothing may run between the two calls. */
+static int receive_times_out(int use_r, int chid, clockid_t c, unsigned flags, _Uint64t nt)
+{
+    char buf[16];
+    int r = TT(use_r, c, flags, NULL, &nt, NULL);
+    errno = 0;
+    long got = MsgReceive(chid, buf, sizeof buf, NULL);
+    int e = errno;
+    if (r < 0) return fail("arming returned %d (errno %d)", r, e);
+    if (got != -1 || e != ETIMEDOUT) return fail("MsgReceive returned %ld, errno %d; want ETIMEDOUT", got, e);
+    return 0;
+}
+
+static int tt_case(int use_r)
+{
+    int chid = ChannelCreate(0);
+    if (chid == -1) broken("ChannelCreate errno %d", errno);
+    _Uint64t nt, ot = 99;
+    /* A timeout armed and not yet used must not cut a sleep short: a real
+     * sleep-form call replaces it, and libwarp's makes one before parking
+     * (without it the park on warpd would take the armed timeout). */
+    int r = TT(use_r, CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, NULL, NULL);
+    nt = 1 * NS;
+    int r2 = TT(use_r, CLOCK_MONOTONIC, _NTO_TIMEOUT_NANOSLEEP, NULL, &nt, NULL);
+    if (r < 0 || r2 != 0) return fail("armed then slept: rc %d then %d (errno %d)", r, r2, errno);
+    if (at(MONO0 + NS)) return 1;
+    /* An immediate timeout: MsgReceive times out at once, the clock unchanged. */
+    r = TT(use_r, CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &(_Uint64t){0}, NULL);
+    long got = MsgReceive(chid, &nt, sizeof nt, NULL);
+    if (r < 0 || got != -1) return fail("first immediate timeout: rc %d, MsgReceive %ld", r, got);
+    if (at(MONO0 + NS)) return 1;
+    /* The sleep form, relative then absolute. */
+    nt = 2 * NS + 7;
+    r = TT(use_r, CLOCK_MONOTONIC, _NTO_TIMEOUT_NANOSLEEP, NULL, &nt, &ot);
+    if (r != 0) return fail("relative sleep returned %d (errno %d)", r, errno);
+    if (ot != 0) return fail("relative sleep left %llu ns", (unsigned long long)ot);
+    if (at(MONO0 + 3 * NS + 7)) return 1;
+    nt = 5 * NS + 250000000ULL;
+    r = TT(use_r, CLOCK_MONOTONIC, _NTO_TIMEOUT_NANOSLEEP | TIMER_ABSTIME, NULL, &nt, NULL);
+    if (r != 0) return fail("absolute sleep returned %d (errno %d)", r, errno);
+    if (at(5 * NS + 250000000ULL)) return 1;
+    if (receive_times_out(use_r, chid, CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, 0)) return 1;
+    if (at(5 * NS + 250000000ULL)) return 1;
+    /* An absolute CLOCK_REALTIME deadline one second ago on the virtual clock
+     * (coverage runs this row with warpd --epoch at 2100, far ahead of the
+     * real clock, where the kernel would wait for decades): MsgReceive times
+     * out at once. */
+    struct timespec rt;
+    clock_gettime(CLOCK_REALTIME, &rt);
+    nt = (uint64_t)rt.tv_sec * NS + (uint64_t)rt.tv_nsec - NS;
+    if (receive_times_out(use_r, chid, CLOCK_REALTIME, _NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME, nt)) return 1;
+    return at(5 * NS + 250000000ULL);
+}
+
+static int t_TimerTimeout(void) { return tt_case(0); }
+static int t_TimerTimeout_r(void) { return tt_case(1); }
+
+/* --- timed waits ----------------------------------------------------------- */
+
+/* An absolute deadline `after` ns from now on clock c, from the clock itself. */
+static struct timespec in(clockid_t c, uint64_t after)
+{
+    struct timespec ts;
+    clock_gettime(c, &ts);
+    uint64_t ns = (uint64_t)ts.tv_sec * NS + (uint64_t)ts.tv_nsec + after;
+    ts.tv_sec = (time_t)(ns / NS);
+    ts.tv_nsec = (long)(ns % NS);
+    return ts;
+}
+
+/* Expect rc -1 with errno ETIMEDOUT. */
+static int timed_out(long rc, const char *what)
+{
+    return rc == -1 && errno == ETIMEDOUT ? 0 : fail("%s returned %ld, errno %d; want ETIMEDOUT", what, rc, errno);
+}
+
+enum { SEM_RT, SEM_MONO, SEM_CLOCK, SEM_NP };
+
+static int sem_case(int kind)
+{
+    sem_t s;
+    if (sem_init(&s, 0, 1) != 0) broken("sem_init errno %d", errno);
+    clockid_t c = kind == SEM_RT ? CLOCK_REALTIME : CLOCK_MONOTONIC;
+    for (int round = 0; round < 2; round++) {
+        uint64_t before = mono();
+        struct timespec ts = in(c, round == 0 ? 3 * NS : 2 * NS);
+        errno = 0;
+        int r = kind == SEM_RT ? sem_timedwait(&s, &ts)
+              : kind == SEM_MONO ? sem_timedwait_monotonic(&s, &ts)
+              : kind == SEM_CLOCK ? sem_clockwait(&s, CLOCK_MONOTONIC, &ts)
+              : sem_timedwait_np(&s, &ts, CLOCK_MONOTONIC);
+        if (round == 0) { /* posted: returns at once */
+            if (r != 0) return fail("posted semaphore: rc %d errno %d", r, errno);
+            if (at(before)) return 1;
+        } else { /* empty: times out at the deadline */
+            if (timed_out(r, "empty semaphore")) return 1;
+            if (at(before + 2 * NS)) return 1;
+        }
+    }
+    return 0;
+}
+
+static int t_sem_timedwait(void) { return sem_case(SEM_RT); }
+static int t_sem_timedwait_monotonic(void) { return sem_case(SEM_MONO); }
+static int t_sem_clockwait(void) { return sem_case(SEM_CLOCK); }
+static int t_sem_timedwait_np(void) { return sem_case(SEM_NP); }
+
+enum { MQ_RT, MQ_MONO, MQ_CLOCK };
+
+static mqd_t mq_new(long maxmsg)
+{
+    char qname[40];
+    snprintf(qname, sizeof qname, "/lnwraptest-%d", (int)getpid());
+    struct mq_attr a;
+    memset(&a, 0, sizeof a);
+    a.mq_maxmsg = maxmsg;
+    a.mq_msgsize = 16;
+    mq_unlink(qname);
+    mqd_t q = mq_open(qname, O_CREAT | O_RDWR, 0600, &a);
+    mq_unlink(qname); /* the descriptor keeps it alive */
+    return q;
+}
+
+static int mq_recv_case(int kind)
+{
+    mqd_t q = mq_new(4);
+    if (q == (mqd_t)-1) broken("mq_open errno %d", errno);
+    if (mq_send(q, "hi", 3, 0) != 0) broken("mq_send errno %d", errno);
+    clockid_t c = kind == MQ_RT ? CLOCK_REALTIME : CLOCK_MONOTONIC;
+    char buf[16];
+    unsigned prio = 9;
+    for (int round = 0; round < 2; round++) {
+        uint64_t before = mono();
+        struct timespec ts = in(c, round == 0 ? 3 * NS : 2 * NS);
+        errno = 0;
+        ssize_t n = kind == MQ_RT ? mq_timedreceive(q, buf, sizeof buf, &prio, &ts)
+                  : kind == MQ_MONO ? mq_timedreceive_monotonic(q, buf, sizeof buf, &prio, &ts)
+                  : mq_clockreceive(q, buf, sizeof buf, &prio, CLOCK_MONOTONIC, &ts);
+        if (round == 0) {
+            if (n != 3 || strcmp(buf, "hi") != 0 || prio != 0) return fail("queued message: n %ld errno %d", (long)n, errno);
+            if (at(before)) return 1;
+        } else {
+            if (timed_out((long)n, "empty queue")) return 1;
+            if (at(before + 2 * NS)) return 1;
+        }
+    }
+    mq_close(q);
+    return 0;
+}
+
+static int mq_send_case(int kind)
+{
+    mqd_t q = mq_new(1);
+    if (q == (mqd_t)-1) broken("mq_open errno %d", errno);
+    clockid_t c = kind == MQ_RT ? CLOCK_REALTIME : CLOCK_MONOTONIC;
+    for (int round = 0; round < 2; round++) {
+        uint64_t before = mono();
+        struct timespec ts = in(c, round == 0 ? 3 * NS : 2 * NS);
+        errno = 0;
+        int r = kind == MQ_RT ? mq_timedsend(q, "x", 2, 0, &ts)
+              : kind == MQ_MONO ? mq_timedsend_monotonic(q, "x", 2, 0, &ts)
+              : mq_clocksend(q, "x", 2, 0, CLOCK_MONOTONIC, &ts);
+        if (round == 0) { /* room for one message: sends at once */
+            if (r != 0) return fail("queue with room: rc %d errno %d", r, errno);
+            if (at(before)) return 1;
+        } else { /* full: times out at the deadline */
+            if (timed_out(r, "full queue")) return 1;
+            if (at(before + 2 * NS)) return 1;
+        }
+    }
+    mq_close(q);
+    return 0;
+}
+
+static int t_mq_timedreceive(void) { return mq_recv_case(MQ_RT); }
+static int t_mq_timedreceive_monotonic(void) { return mq_recv_case(MQ_MONO); }
+static int t_mq_clockreceive(void) { return mq_recv_case(MQ_CLOCK); }
+static int t_mq_timedsend(void) { return mq_send_case(MQ_RT); }
+static int t_mq_timedsend_monotonic(void) { return mq_send_case(MQ_MONO); }
+static int t_mq_clocksend(void) { return mq_send_case(MQ_CLOCK); }
+
+enum { W_POLL, W_PPOLL, W_SELECT, W_PSELECT };
+
+static volatile sig_atomic_t usr2_seen;
+static void on_usr2(int sig)
+{
+    (void)sig;
+    usr2_seen++;
+}
+
+/* ppoll and pselect wait under the caller's mask. The thread's own mask
+ * blocks SIGUSR2 throughout, and a virtual timer sends SIGUSR2 at +1 s. A
+ * caller's mask that lets it through ends the wait with EINTR then, with the
+ * handler run during the call (only the caller's mask could admit it). A
+ * caller's mask that blocks it leaves the wait to its deadline; the signal is
+ * then still pending and unhandled, and is handled once the test unblocks it. */
+static int masked_case(int kind, int fd)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_usr2;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGUSR2, &sa, NULL) != 0) broken("sigaction errno %d", errno);
+    sigset_t usr2;
+    sigemptyset(&usr2);
+    sigaddset(&usr2, SIGUSR2);
+    if (pthread_sigmask(SIG_BLOCK, &usr2, NULL) != 0) broken("sigmask failed");
+    struct sigevent ev;
+    SIGEV_SIGNAL_INIT(&ev, SIGUSR2);
+    timer_t t;
+    if (timer_create(CLOCK_MONOTONIC, &ev, &t) != 0) broken("timer_create errno %d", errno);
+    for (int admit = 1; admit >= 0; admit--) {
+        sigset_t mask;
+        sigemptyset(&mask);
+        if (!admit) sigaddset(&mask, SIGUSR2);
+        usr2_seen = 0;
+        uint64_t before = mono();
+        struct itimerspec its;
+        memset(&its, 0, sizeof its);
+        its.it_value.tv_sec = 1;
+        if (timer_settime(t, 0, &its, NULL) != 0) broken("timer_settime errno %d", errno);
+        struct pollfd f = {.fd = fd, .events = POLLIN, .revents = 0};
+        fd_set rd;
+        FD_ZERO(&rd);
+        FD_SET(fd, &rd);
+        struct timespec ts = {.tv_sec = 3, .tv_nsec = 0};
+        errno = 0;
+        int r = kind == W_PPOLL ? ppoll(&f, 1, &ts, &mask) : pselect(fd + 1, &rd, NULL, NULL, &ts, &mask);
+        int e = errno;
+        if (admit) {
+            if (r != -1 || e != EINTR || usr2_seen != 1)
+                return fail("mask admitting the signal: rc %d errno %d handled %d; want EINTR", r, e, (int)usr2_seen);
+            if (at(before + NS)) return 1;
+        } else {
+            sigset_t pending;
+            sigemptyset(&pending);
+            sigpending(&pending);
+            if (r != 0 || usr2_seen != 0 || sigismember(&pending, SIGUSR2) != 1)
+                return fail("mask blocking the signal: rc %d errno %d handled %d pending %d; want 0, unhandled, pending",
+                            r, e, (int)usr2_seen, sigismember(&pending, SIGUSR2));
+            if (at(before + 3 * NS)) return 1;
+            pthread_sigmask(SIG_UNBLOCK, &usr2, NULL);
+            if (usr2_seen != 1) return fail("the pending signal was not handled once unblocked (%d)", (int)usr2_seen);
+        }
+    }
+    return 0;
+}
+
+/* A pipe with one byte in it is readable at once; drained, the wait times out. */
+static int fd_case(int kind)
+{
+    int p[2];
+    if (pipe(p) != 0) broken("pipe errno %d", errno);
+    if (write(p[1], "x", 1) != 1) broken("write errno %d", errno);
+    sigset_t mask;
+    sigemptyset(&mask);
+    for (int round = 0; round < 2; round++) {
+        uint64_t before = mono();
+        uint64_t wait = round == 0 ? 3 * NS : 2 * NS;
+        struct pollfd f = {.fd = p[0], .events = POLLIN, .revents = 0};
+        fd_set rd;
+        FD_ZERO(&rd);
+        FD_SET(p[0], &rd);
+        struct timespec ts = {.tv_sec = (time_t)(wait / NS), .tv_nsec = 0};
+        struct timeval tv = {.tv_sec = (time_t)(wait / NS), .tv_usec = 0};
+        errno = 0;
+        int r = kind == W_POLL ? poll(&f, 1, (int)(wait / 1000000ULL))
+              : kind == W_PPOLL ? ppoll(&f, 1, &ts, &mask)
+              : kind == W_SELECT ? select(p[0] + 1, &rd, NULL, NULL, &tv)
+              : pselect(p[0] + 1, &rd, NULL, NULL, &ts, &mask);
+        int ready = kind <= W_PPOLL ? (f.revents & POLLIN) != 0 : FD_ISSET(p[0], &rd) != 0;
+        if (round == 0) {
+            if (r != 1 || !ready) return fail("readable pipe: rc %d errno %d ready %d", r, errno, ready);
+            if (at(before)) return 1;
+            char c;
+            if (read(p[0], &c, 1) != 1) broken("read errno %d", errno);
+        } else {
+            if (r != 0 || ready) return fail("empty pipe: rc %d errno %d ready %d; want 0, not ready", r, errno, ready);
+            if (at(before + 2 * NS)) return 1;
+        }
+    }
+    if ((kind == W_PPOLL || kind == W_PSELECT) && masked_case(kind, p[0])) return 1;
+    close(p[0]);
+    close(p[1]);
+    return 0;
+}
+
+static int t_poll(void) { return fd_case(W_POLL); }
+static int t_ppoll(void) { return fd_case(W_PPOLL); }
+static int t_select(void) { return fd_case(W_SELECT); }
+static int t_pselect(void) { return fd_case(W_PSELECT); }
+
+/* A virtual timer interrupts the wait at +1 s with SIGUSR2; its handler
+ * reads the mutex's owner word (a plain atomic load, safe in a handler; QNX
+ * keeps 0 there while a mutex is unlocked and the owner's thread id while it
+ * is locked), which must say free while the waiter waits. The wait
+ * returns 0 then (a signal ends a condvar wait as a spurious wakeup, as in
+ * libc), and the next wait times out exactly at its deadline holding the
+ * mutex (the unlock at the end must succeed). */
+static pthread_mutex_t *probe_mutex;
+static volatile sig_atomic_t probe_free = -1;
+
+static void probe(int sig)
+{
+    (void)sig;
+    probe_free = __atomic_load_n(&probe_mutex->__owner, __ATOMIC_SEQ_CST) == 0;
+}
+
+static int cond_case(int clockwait)
+{
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t c = PTHREAD_COND_INITIALIZER; /* CLOCK_REALTIME */
+    probe_mutex = &m;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = probe;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGUSR2, &sa, NULL) != 0) broken("sigaction errno %d", errno);
+    struct sigevent ev;
+    SIGEV_SIGNAL_INIT(&ev, SIGUSR2);
+    timer_t t;
+    if (timer_create(CLOCK_MONOTONIC, &ev, &t) != 0) broken("timer_create errno %d", errno);
+    if (pthread_mutex_lock(&m) != 0) broken("lock failed");
+    if (__atomic_load_n(&m.__owner, __ATOMIC_SEQ_CST) == 0) broken("a locked mutex reads as free");
+    uint64_t before = mono();
+    struct itimerspec its;
+    memset(&its, 0, sizeof its);
+    its.it_value.tv_sec = 1;
+    if (timer_settime(t, 0, &its, NULL) != 0) broken("timer_settime errno %d", errno);
+    clockid_t clk = clockwait ? CLOCK_MONOTONIC : CLOCK_REALTIME;
+    struct timespec ts = in(clk, 2 * NS);
+    int r = clockwait ? pthread_cond_clockwait(&c, &m, clk, &ts) : pthread_cond_timedwait(&c, &m, &ts);
+    if (r != 0) return fail("wait during the timer's signal returned %d; want 0 (spurious wakeup)", r);
+    if (at(before + NS)) return 1;
+    if (probe_free != 1) return fail("the mutex was not free during the wait (probe %d)", (int)probe_free);
+    r = clockwait ? pthread_cond_clockwait(&c, &m, clk, &ts) : pthread_cond_timedwait(&c, &m, &ts);
+    if (r != ETIMEDOUT) return fail("second wait returned %d; want ETIMEDOUT", r);
+    if (at(before + 2 * NS)) return 1;
+    if (!clockwait) { /* a condvar initialized with CLOCK_MONOTONIC waits on that clock */
+        pthread_condattr_t a;
+        pthread_cond_t cm;
+        if (pthread_condattr_init(&a) != 0 || pthread_condattr_setclock(&a, CLOCK_MONOTONIC) != 0 ||
+            pthread_cond_init(&cm, &a) != 0)
+            broken("monotonic condvar setup failed");
+        ts = in(CLOCK_MONOTONIC, NS);
+        r = pthread_cond_timedwait(&cm, &m, &ts);
+        if (r != ETIMEDOUT) return fail("monotonic condvar returned %d; want ETIMEDOUT", r);
+        if (at(before + 3 * NS)) return 1;
+    }
+    r = pthread_mutex_unlock(&m);
+    return r == 0 ? 0 : fail("mutex not held after the wait (unlock %d)", r);
+}
+
+static int t_pthread_cond_timedwait(void) { return cond_case(0); }
+static int t_pthread_cond_clockwait(void) { return cond_case(1); }
+
 static const struct {
     const char *name;
     int (*fn)(void);
@@ -228,6 +617,14 @@ static const struct {
     {"nanosleep", t_nanosleep}, {"sleep", t_sleep}, {"usleep", t_usleep},
     {"timer_create", t_timer_create}, {"timer_settime", t_timer_settime}, {"timer_gettime", t_timer_gettime},
     {"timer_getoverrun", t_timer_getoverrun}, {"timer_delete", t_timer_delete},
+    {"delay", t_delay}, {"TimerTimeout", t_TimerTimeout}, {"TimerTimeout_r", t_TimerTimeout_r},
+    {"sem_timedwait", t_sem_timedwait}, {"sem_timedwait_monotonic", t_sem_timedwait_monotonic},
+    {"sem_clockwait", t_sem_clockwait}, {"sem_timedwait_np", t_sem_timedwait_np},
+    {"mq_timedreceive", t_mq_timedreceive}, {"mq_timedreceive_monotonic", t_mq_timedreceive_monotonic},
+    {"mq_clockreceive", t_mq_clockreceive}, {"mq_timedsend", t_mq_timedsend},
+    {"mq_timedsend_monotonic", t_mq_timedsend_monotonic}, {"mq_clocksend", t_mq_clocksend},
+    {"poll", t_poll}, {"ppoll", t_ppoll}, {"select", t_select}, {"pselect", t_pselect},
+    {"pthread_cond_timedwait", t_pthread_cond_timedwait}, {"pthread_cond_clockwait", t_pthread_cond_clockwait},
 };
 
 int main(int argc, char **argv)
