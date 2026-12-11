@@ -51,6 +51,7 @@ const overclaims = [
   /\bThe pre-registered rule holds\b/,
   /\bsame hash\b[^.]*\bin your terminal\b/i,
   /\bwatch their software live months\b/i,
+  /\byour (?:program|software)\b/i,
 ]
 
 it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
@@ -60,7 +61,7 @@ it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
 
 it('catches a planted overclaim', () => {
   const planted = ['Each clock read and each timed wait goes to Long Night.', 'It finds every bug.', '93.5% accurate', 'It would have prevented the recall.',
-    'Engineers can watch their software live months in a QNX guest.']
+    'Engineers can watch their software live months in a QNX guest.', 'Your program asks for the time.']
   for (const line of planted) expect(overclaims.some((pattern) => pattern.test(line))).toBe(true)
 })
 
