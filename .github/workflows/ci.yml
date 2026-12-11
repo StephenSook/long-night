@@ -24,10 +24,22 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Run host tests
         run: python3 -m unittest discover -s tests/host -v
       - name: Check published numbers
         run: python3 tools/numbers.py --check
+      - name: Rules were written before the runs (append-only PREREG)
+        run: python3 -B -I tools/verify_evidence.py --prereg
+      - name: Recheck the committed counted runs
+        run: python3 -B -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl
+      - name: Recheck the committed multi-process counted runs
+        run: python3 -B -I tools/verify_evidence.py --counted-mp evidence/counted-mp/runs.json
+      - name: Recheck the committed forecast runs
+        run: python3 -B -I tools/verify_evidence.py --forecast evidence/forecast-on-target/runs.json
+      - name: Recheck the coverage register
+        run: python3 -B -I tools/verify_evidence.py --coverage docs/coverage.json
   web:
     name: Web (site)
     runs-on: ubuntu-24.04
