@@ -186,6 +186,20 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True)["runner_verdict"],
                          "SMOKE")
 
+    def test_counted_binaries_need_a_clean_build_record_at_the_pinned_commit(self):
+        from engine.run_counted import BINARIES, build_record_problem
+        sha = "a" * 40
+        hashes = {name: name[0] * 64 for name in BINARIES}
+        record = {"source_sha": sha, "sources_dirty": False,
+                  "artifacts": {rel: hashes[name] for name, rel in BINARIES.items()}}
+        self.assertIsNone(build_record_problem(record, sha, hashes))
+        for broken, why in [(None, "no build-qnx/build-record.json"),
+                            (dict(record, source_sha="b" * 40), "were built from " + "b" * 40),
+                            (dict(record, sources_dirty=True), "uncommitted changes"),
+                            (dict(record, artifacts={}), "differs from the file the build recorded")]:
+            with self.subTest(why=why):
+                self.assertIn(why, build_record_problem(broken, sha, hashes))
+
     def test_format_2_receipts_need_guest_rc_zero(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]

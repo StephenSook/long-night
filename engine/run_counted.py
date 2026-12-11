@@ -4,7 +4,7 @@
 For each run: write a longnight-evidence/1 header (run id, case, scenario,
 seed, code SHA, guest uname, QEMU command, PREREG SHA, start time), push it,
 start a fresh warpd and ventd through engine/guest/run1.sh, pull warpd's log
-into <out>/<case>/ (default evidence/counted-2/), and check it with
+into <out>/<case>/ (default evidence/counted-3/), and check it with
 tools/verify_evidence.py. Every run is kept, whatever its outcome; a log
 without a result footer is closed here as VOID, with a void event that says
 the runner wrote it.
@@ -14,8 +14,11 @@ SHA-256 of the whole pulled log, the run id, case, code SHA, guest uname,
 the hashes of the binaries pushed (each pulled back from the guest and
 re-hashed first) and the warpd and ventd exit statuses. After the runs,
 tools/verify_evidence.py --counted --runs <out>/runs.json checks each case.
-evidence/counted/ holds the first set, made before receipts; this script
-refuses to add to it.
+evidence/counted/ holds the first set, made before receipts, and
+evidence/counted-2/ the second, with format 1 receipts; this script refuses
+to add to either. The binaries must come from a full engine/build.py at the
+pinned commit with committed sources: build-qnx/build-record.json says so,
+and --skip-build reuses them only when it does.
 
 Real durations go to .private/timing/ only (QNX licence 4.6(i)).
 
@@ -114,6 +117,21 @@ def has_footer(log: Path) -> bool:
     return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
 
 
+def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str, str]) -> str | None:
+    """Why the binaries in build-qnx/ cannot back a counted run at code_sha, or None."""
+    if not isinstance(record, dict):
+        return "no build-qnx/build-record.json; run engine/build.py with no arguments"
+    if record.get("source_sha") != code_sha:
+        return f"the binaries were built from {record.get('source_sha')}, not {code_sha}"
+    if record.get("sources_dirty") is not False:
+        return "the binaries were built from sources with uncommitted changes"
+    artifacts = record.get("artifacts") or {}
+    for name, rel in BINARIES.items():
+        if artifacts.get(rel) != binaries.get(name):
+            return f"{rel} differs from the file the build recorded"
+    return None
+
+
 def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outcome: str, verify_rc: int,
                    note: str = "", smoke: bool = False) -> dict:
     """Decide whether one run counts, from run1.sh's status line and the pulled log.
@@ -140,13 +158,13 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
 
 
 def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
-            out_root: Path, smoke: bool) -> dict:
+            out_root: Path, smoke: bool, code_sha: str) -> dict:
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
-        "scenario": spec["scenario"], "seed": sc.get("default_seed", 0), "code_sha": git("rev-parse", "HEAD"),
+        "scenario": spec["scenario"], "seed": sc.get("default_seed", 0), "code_sha": code_sha,
         "guest_uname": uname, "qemu_cmd": qemu_cmd,
         "prereg_sha": git("log", "-1", "--format=%H", "--", "docs/PREREG.md"),
         "started_utc": started.isoformat().replace("+00:00", "Z"),
@@ -201,7 +219,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", action="append", choices=["table", "wrap", "none"])
     ap.add_argument("--runs", type=int)
-    ap.add_argument("--out", default="evidence/counted-2", help="output folder under the repo (default %(default)s)")
+    ap.add_argument("--out", default="evidence/counted-3", help="output folder under the repo (default %(default)s)")
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
@@ -213,9 +231,16 @@ def main(argv: list[str]) -> int:
     if dirty and not args.smoke:
         print(f"run_counted: code paths have uncommitted changes; commit first so code_sha is true:\n{dirty}")
         return 2
+    code_sha = git("rev-parse", "HEAD")  # pinned once; every header and receipt names this commit
     if not args.skip_build:
         if subprocess.run(["python3", "-I", str(ROOT / "engine" / "build.py")]).returncode != 0:
             return 2
+    built = ROOT / "build-qnx" / "build-record.json"
+    problem = build_record_problem(json.loads(built.read_text()) if built.exists() else None, code_sha,
+                                   {name: sha256(ROOT / rel) for name, rel in BINARIES.items()})
+    if problem and not args.smoke:
+        print(f"run_counted: {problem}")
+        return 2
     for name, rel in BINARIES.items():
         if guest("push", str(ROOT / rel), f"{GUEST_DIR}/{name}", "--exec").returncode != 0:
             print(f"run_counted: push of {name} failed")
@@ -262,8 +287,11 @@ def main(argv: list[str]) -> int:
             print(f"run_counted: {error}")
             return 2
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke)
-            rec["code_sha"] = git("rev-parse", "HEAD")
+            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke, code_sha)
+            if git("rev-parse", "HEAD") != code_sha:
+                print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
+                return 2
+            rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
             rec["profile"] = rundef["profile"]["name"]
             rec["period_ms"] = period_ms
