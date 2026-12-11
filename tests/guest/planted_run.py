@@ -45,7 +45,7 @@ def sha256(path: Path) -> str:
 
 def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path | None = None, *,
                 warpd_args: str = "", admit: str = "", prog_args: str = "", extra: str = "",
-                also: tuple[str, ...] = (), launch: str = "") -> Planted:
+                also: tuple[str, ...] = (), launch: str = "", out_dir: Path | None = None) -> Planted:
     """Push the engine and build-qnx/tests/<program>, run it, pull the log.
 
     warpd, when given, replaces build-qnx/engine/warpd for this run. The member
@@ -53,7 +53,7 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
     (--admit-only, or --admit-from on older builds) given the launcher pid.
     extra is shell run once /dev/warp exists, while the member runs; also names
     more build-qnx/tests programs to push; launch adds warp-run options (for
-    example --one-thread).
+    example --one-thread). out_dir replaces evidence/planted/ for the log.
     """
     pushes = {name: ROOT / rel for name, rel in ENGINE.items()}
     pushes[program] = ROOT / "build-qnx" / "tests" / program
@@ -95,7 +95,7 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
            f"{wait_dev}; {extra} "
            f"wait $L; echo \"member exit $?\"; wait $W; echo \"warpd exit $?\"")
     res = guest("run", "--timeout", str(int(timeout)), "--", cmd, timeout=timeout)
-    out = ROOT / "evidence" / "planted" / f"{run_id}.jsonl"
+    out = (out_dir or ROOT / "evidence" / "planted") / f"{run_id}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     if guest("pull", log_remote, str(out)).returncode != 0 or out.stat().st_size == 0:
         raise SystemExit("planted: could not pull the log")
@@ -105,17 +105,19 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
     return Planted(out, res.stdout, run_id, code_sha, binaries)
 
 
-def finish(p: Planted, test: str, label: str, checks: list[tuple[str, bool]]) -> int:
-    """Print the checks, append the run to evidence/planted/runs.json, return the exit code."""
+def finish(p: Planted, test: str, label: str, checks: list[tuple[str, bool]], manifest_path: Path | None = None) -> int:
+    """Print the checks, append the run to evidence/planted/runs.json (or manifest_path), return the exit code."""
     for name, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}")
     rc = 0 if checks and all(ok for _, ok in checks) else 1
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {"runs": []}
+    path = manifest_path or MANIFEST
+    manifest = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"runs": []}
     manifest["runs"].append({
         "run_id": p.run_id, "test": test, "label": label, "code_sha": p.code_sha,
         "binary_sha256": p.binaries, "log": p.log.relative_to(ROOT).as_posix(),
         "checks": [{"name": name, "pass": ok} for name, ok in checks], "rc": rc,
     })
-    MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"log: {p.log.relative_to(ROOT).as_posix()} rc={rc}")
     return rc

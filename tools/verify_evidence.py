@@ -26,7 +26,11 @@ HEADER = set("type format run_id case scenario seed code_sha guest_uname qemu_cm
 EVENT = set("type seq vns member tid kind detail".split())
 RESULT = set("type outcome failure_vns events normalized_sha256".split())
 WINDOWS = {"table": (170_666, 170_667), "wrap": (248_551, 248_552)}
-CASES = {"table", "wrap", "none", "fixed"}
+# The counted runs with several processes or threads (docs/PREREG.md, section
+# "2026-12-11: counted runs with several processes and threads"). Their logs
+# are checked with --counted-mp, never by the ventd rules.
+MP_CASES = {"mp-ties", "mp-threads", "mp-msg", "mp-refuse", "mp-stall"}
+CASES = {"table", "wrap", "none", "fixed"} | MP_CASES
 RUNS_PER_CASE = 5
 # warpd writes its own events (void, uncovered) under this member slot; no
 # member ever gets it. A reserved kind under any other slot, or any other kind
@@ -409,6 +413,7 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
     rejected: dict[str, set[Path]] = defaultdict(set)  # given logs that failed a check, by case
     missing: dict[str, set[Path]] = defaultdict(set)   # recorded attempts not given, by case
     ok = True
+    mp_read = 0  # multi-process logs read without --counted (structure only)
     given = {path.resolve() for path in paths}
     if receipts is not None:
         # Before anything is filtered by case: every receipt must name a log
@@ -436,6 +441,16 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
             print(f"{path}: FAIL ({error})")
             rejected[case].add(path.resolve())
             ok = False
+            continue
+        if run.case in MP_CASES:
+            # A multi-process log has its own receipts and pass rules.
+            if counted or receipts is not None:
+                print(f"{path}: FAIL (a multi-process log is checked with --counted-mp)")
+                rejected[case].add(path.resolve())
+                ok = False
+            else:
+                print(f"{path}: {run.outcome} (multi-process log; its pass rule is checked with --counted-mp)")
+                mp_read += 1
             continue
         problem = None if receipts is None else receipt_problem(path, run, receipts)
         if not problem and counted and not run.members <= COUNTED_MEMBERS:
@@ -499,7 +514,7 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
         print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}{rejected_text}"
               f"{missing_text}: {'PASS' if group_ok else 'FAIL'}")
         ok &= group_ok
-    return ok and bool(groups)
+    return ok and (bool(groups) or mp_read > 0)
 
 
 def _git(root: Path, *args: str) -> str:
@@ -730,6 +745,302 @@ def verify_forecast(path: Path) -> bool:
     return ok
 
 
+# --- counted runs with several processes and threads (--counted-mp) --------
+
+MP_PLAN = ROOT / "scenarios" / "runs" / "mp-counted.json"
+MP_RECEIPT_FORMAT = "longnight-mp-receipt/1"
+MP_BINARIES = ("warpd", "warp-run", "libwarp.so", "mp_group")
+# The heading of the dated PREREG section these runs follow. Its commit must
+# come before every run's code and before the commit that adds its log.
+MP_AMENDMENT = "## 2026-12-11: counted runs with several processes and threads (stated before they run)"
+MP_STALL_REASON = "stall: every member thread is blocked and nothing is due"
+UNCOVERED_REASON = "a member thread waited with a real kernel timeout (uncovered)"
+SECOND_NS = 10**9
+MP_RUNS_PER_CASE = 5
+# Cases whose 5 runs must also share one normalized event hash.
+MP_SAME_HASH = {"mp-ties", "mp-threads", "mp-msg"}
+MP_SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256", "batch")
+
+
+def mp_expected(mode: str, rounds: int) -> list[tuple[int, int, int, str, dict]]:
+    """The member events tests/guest/mp_group logs in a correct run, in order.
+
+    Each entry is (vns, member slot, thread index, kind, detail). In "ties" the
+    lead is member 0 and the follow member 1, one thread each; in "threads"
+    they are threads 0 and 1 of member 0. In round k both log `tick` at k
+    virtual seconds, lead first (the follow waits for the lead's post), then
+    `half` at k and a half seconds, lead first: both park on that instant and
+    warpd breaks the tie by member slot, then thread, never by arrival.
+
+    In "msg" the server is member 0 and the client member 1. Round k starts at
+    t = (k - 1) * 1.5 s: the client logs `send` and sends k, the server logs
+    `got`, sleeps to t + 0.5 s while the client waits for its reply, logs
+    `reply` and replies, and the client logs `back`.
+    """
+    if mode == "msg":
+        out = []
+        for k in range(1, rounds + 1):
+            t = (k - 1) * (3 * SECOND_NS // 2)
+            client, server = {"k": k, "role": "client"}, {"k": k, "role": "server"}
+            out += [(t, 1, 0, "send", client), (t, 0, 0, "got", server),
+                    (t + SECOND_NS // 2, 0, 0, "reply", server), (t + SECOND_NS // 2, 1, 0, "back", client)]
+        return out
+    who = {"ties": [(0, 0), (1, 0)], "threads": [(0, 0), (0, 1)]}[mode]
+    out = []
+    for k in range(1, rounds + 1):
+        for kind, vns in (("tick", k * SECOND_NS), ("half", k * SECOND_NS + SECOND_NS // 2)):
+            for (member, tid), role in zip(who, ("lead", "follow")):
+                out.append((vns, member, tid, kind, {"k": k, "role": role}))
+    return out
+
+
+def _events(path: Path) -> list[dict]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines[1:-1]]
+
+
+def _canon(value) -> str:
+    """JSON text, so that true never equals 1 and 1.0 never equals 1 in a comparison."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def mp_rule_problem(case: str, rounds: int, run: Run, events: list[dict]) -> str | None:
+    """Why a multi-process log does not meet its case's preregistered rule, or None."""
+    members = [[e["vns"], e["member"], e["tid"], e["kind"], e["detail"]] for e in events
+               if e["member"] != WARPD_MEMBER]
+    warpd = [[e["vns"], e["kind"], e["detail"]] for e in events if e["member"] == WARPD_MEMBER]
+    if case in ("mp-ties", "mp-threads", "mp-msg"):
+        if run.outcome != "NO_FAILURE":
+            return f"outcome {run.outcome}, the rule needs NO_FAILURE ({warpd[:2]})"
+        want = [list(x) for x in mp_expected(case[3:], rounds)]
+        for i, (got, exp) in enumerate(zip(members, want)):
+            if _canon(got) != _canon(exp):
+                return f"member event {i} is {_canon(got)}, expected {_canon(exp)}"
+        if len(members) != len(want):
+            return f"{len(members)} member events, expected {len(want)}"
+        return None
+    if case == "mp-refuse":
+        uncovered = [d for _, kind, d in warpd if kind == "uncovered"]
+        voids = [d.get("reason") for _, kind, d in warpd if kind == "void"]
+        if run.outcome != "VOID":
+            return f"outcome {run.outcome}, the rule needs VOID"
+        if _canon(uncovered) != _canon([{"member": 1, "state": "SIGWAITINFO", "tid": 0}]):
+            return f"uncovered events {uncovered}, the rule needs exactly one for member 1, thread 0, SIGWAITINFO"
+        if _canon(voids) != _canon([UNCOVERED_REASON]):
+            return f"void reasons {voids}, the rule needs only the uncovered wait"
+        return None
+    if case == "mp-stall":
+        if run.outcome != "VOID":
+            return f"outcome {run.outcome}, the rule needs VOID"
+        want_members = [[SECOND_NS, 0, 0, "step", {"k": 1, "role": "a"}],
+                        [2 * SECOND_NS, 1, 0, "step", {"k": 2, "role": "b"}]]
+        if _canon(members) != _canon(want_members):
+            return f"member events {members}, the rule needs a step 1 at second 1 and b step 2 at second 2"
+        want = [[2 * SECOND_NS, "void", {"blocked": "member 0 thread 0 SEM; member 1 thread 0 SEM",
+                                         "reason": MP_STALL_REASON}]]
+        if _canon(warpd) != _canon(want):
+            return f"warpd events {warpd}, the rule needs one stall at second 2 with both threads blocked in SEM"
+        return None
+    return f"unknown case {case}"
+
+
+def _mp_argv_problem(record: dict, spec: dict, case: str) -> str | None:
+    """The launch must be exactly the preregistered one (scenarios/runs/mp-counted.json)."""
+    batch = record.get("batch")
+    sha = str(record.get("code_sha"))[:12]
+    if not isinstance(batch, str) or not re.fullmatch(rf"/tmp/ln/batch-mp-{re.escape(sha)}-[0-9a-f]{{12}}", batch):
+        return f"batch {batch!r} is not this commit's hashed batch folder"
+    roles = spec["roles"]
+    warpd = record.get("warpd_argv")
+    members = record.get("member_argv")
+    if not isinstance(warpd, list) or not isinstance(members, list) or len(members) != len(roles):
+        return "no launch record for warpd and every member"
+    pids = warpd[5:-1:2] if isinstance(warpd, list) else []
+    want = ["--runmask", "8", "--hold", "--closed-group"]
+    for pid in pids:
+        want += ["--admit-only", pid]
+    want.append("--exit-when-empty")
+    if (warpd != want or len(pids) != len(roles) or len(set(pids)) != len(pids)
+            or not all(isinstance(p, str) and re.fullmatch(r"[1-9][0-9]{0,9}", p) for p in pids)):
+        return f"warpd launch {warpd} is not exactly --runmask 8 --hold --closed-group, one --admit-only per member, --exit-when-empty"
+    for slot, (argv, role) in enumerate(zip(members, roles)):
+        expect = ["--lib", f"{batch}/libwarp.so", "--member", str(slot), "--events", "--",
+                  "mp_group", spec["mode"], role, record.get("run_id"), str(spec["rounds"])]
+        if argv != expect:
+            return f"member {slot} launch {argv} is not {expect}"
+    if record.get("warpd_selftest") != "passed":
+        return "warpd's reader self-test did not pass"
+    if record.get("warpd_mode") != f"hold=1 closed_group=1 quiescence_check=1 real_clock_ties=0 allow_threads=0 admitted={len(roles)}":
+        return f"warpd mode line {record.get('warpd_mode')!r} is not the counted mode"
+    return None
+
+
+def mp_receipt_problem(path: Path, run: Run, record: dict, spec: dict) -> str | None:
+    """Why the runner's receipt does not back this log as a counted multi-process run, or None."""
+    data = path.read_bytes()
+    header = json.loads(data.split(b"\n", 1)[0])
+    if record.get("log_sha256") != hashlib.sha256(data).hexdigest():
+        return "log bytes differ from the runner receipt (log_sha256)"
+    for key in ("run_id", "case", "code_sha", "guest_uname"):
+        if record.get(key) != header.get(key):
+            return f"receipt {key} differs from the log header"
+    if header.get("scenario") != "mp_group":
+        return f"log scenario {header.get('scenario')!r}, want mp_group"
+    cmd = header.get("qemu_cmd")
+    cmd_bytes = cmd.encode() if isinstance(cmd, str) else json.dumps(cmd, separators=(",", ":")).encode()
+    if record.get("qemu_cmd_sha256") != hashlib.sha256(cmd_bytes).hexdigest():
+        return "receipt qemu_cmd_sha256 differs from the log header"
+    binaries = record.get("binary_sha256")
+    if (not isinstance(binaries, dict) or sorted(binaries) != sorted(MP_BINARIES)
+            or not all(isinstance(v, str) and HEX64.fullmatch(v) for v in binaries.values())):
+        return f"receipt binary_sha256 must hash {', '.join(MP_BINARIES)}"
+    if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
+        return "receipt outcome or digest differs from the log"
+    problem = _mp_argv_problem(record, spec, run.case)
+    if problem:
+        return f"receipt launch: {problem}"
+    guest_rc, warpd_exit, exits = record.get("guest_rc"), record.get("warpd_exit"), record.get("member_exits")
+    if type(guest_rc) is not int or type(warpd_exit) is not int or guest_rc != 0 or warpd_exit != 0:
+        return f"guest command exit {guest_rc!r} and warpd exit {warpd_exit!r}, want the integers 0 and 0"
+    if (not isinstance(exits, list) or not all(type(x) is int for x in exits)
+            or _canon(exits) != _canon(spec["member_exits"])):
+        return f"member exits {exits!r}, the case needs {spec['member_exits']}"
+    if record.get("runner_verdict") != "COUNTED":
+        return f"runner verdict {record.get('runner_verdict')!r}: {record.get('runner_note', '')}"
+    return None
+
+
+def _is_ancestor(root: Path, older: str, newer: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], cwd=root,
+                          capture_output=True).returncode == 0
+
+
+def mp_amendment(root: Path) -> str | None:
+    """The commit that added the PREREG section for these runs."""
+    found = _git(root, "log", "--format=%H", "-S", MP_AMENDMENT, "--", "docs/PREREG.md").splitlines()
+    return found[-1] if found else None
+
+
+def mp_plan(root: Path, amendment: str) -> dict:
+    """The plan as committed with the PREREG section, never the working tree's."""
+    shown = subprocess.run(["git", "show", f"{amendment}:scenarios/runs/mp-counted.json"], cwd=root,
+                           capture_output=True, text=True)
+    _require(shown.returncode == 0, "scenarios/runs/mp-counted.json is not in the PREREG section's commit")
+    plan = json.loads(shown.stdout, object_pairs_hook=_unique_object)
+    _require(plan.get("runs_per_case") == MP_RUNS_PER_CASE, f"the plan must have {MP_RUNS_PER_CASE} runs per case")
+    _require(isinstance(plan.get("cases"), dict) and set(plan["cases"]) == MP_CASES,
+             f"the plan's cases must be exactly {sorted(MP_CASES)}")
+    return plan
+
+
+def mp_committed_bytes_problem(root: Path, rel: str) -> str | None:
+    """In committed mode the bytes checked must be the bytes committed at HEAD, in a regular file."""
+    if (root / rel).is_symlink():
+        return f"{rel} is a symbolic link"
+    listed = _git(root, "ls-tree", "HEAD", "--", rel).split()
+    if len(listed) < 3 or listed[0] != "100644":
+        return f"{rel} is not a regular file committed at HEAD"
+    committed = subprocess.run(["git", "cat-file", "blob", listed[2]], cwd=root, capture_output=True).stdout
+    if committed != (root / rel).read_bytes():
+        return f"{rel} differs from the copy committed at HEAD"
+    return None
+
+
+def mp_order_problem(root: Path, amendment: str, record: dict, header: dict, committed: bool) -> str | None:
+    """The PREREG section must come before the run's code, and the code and the
+    section before the commit that adds the run's log."""
+    for name, commit in (("code_sha", record.get("code_sha")), ("prereg_sha", header.get("prereg_sha"))):
+        if not (isinstance(commit, str) and SHA.fullmatch(commit)) or not _is_ancestor(root, amendment, commit):
+            return f"the PREREG section ({amendment[:12]}) does not come before the run's {name}"
+    added = _git(root, "log", "--diff-filter=A", "--format=%H", "--", record["log"]).splitlines()
+    if not added:
+        return None if not committed else "the log is not committed yet; commit it and check again"
+    add = added[-1]
+    for name, commit in (("the PREREG section", amendment), ("code_sha", record["code_sha"]),
+                         ("prereg_sha", header["prereg_sha"])):
+        if commit == add or not _is_ancestor(root, commit, add):
+            return f"the log was added in {add[:12]}, which does not come after {name} ({commit[:12]})"
+    return None
+
+
+def verify_counted_mp(path: Path, root: Path = ROOT, committed: bool = True) -> bool:
+    """The counted runs with several processes and threads, against their plan and PREREG section.
+
+    The plan is read from the commit that added the PREREG section. Every
+    receipt must name the log <receipts folder>/<case>/<run_id>.jsonl, with a
+    run id no other receipt has. committed=False (the runner, right after the
+    runs) accepts logs that are not committed yet; anyone checking published
+    evidence uses the default.
+    """
+    _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
+             "--counted-mp checks commit order and needs full git history (git fetch --unshallow)")
+    amendment = mp_amendment(root)
+    _require(amendment is not None, "docs/PREREG.md has no section dated 2026-12-11 for multi-process counted runs")
+    plan = mp_plan(root, amendment)
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
+    _require(isinstance(data, dict) and data.get("format") == MP_RECEIPT_FORMAT,
+             f"{path} is not a {MP_RECEIPT_FORMAT} receipt file")
+    _require(isinstance(data.get("runs"), list) and all(isinstance(r, dict) for r in data["runs"]),
+             f"{path} has no runs list")
+    rel_dir = path.resolve().parent.relative_to(root.resolve()).as_posix()
+    ok = True
+    if committed:
+        problem = mp_committed_bytes_problem(root, f"{rel_dir}/{path.name}")
+        if problem:
+            print(f"counted-mp: the receipt file: {problem}: FAIL")
+            ok = False
+    ids = Counter(r.get("run_id") for r in data["runs"])
+    unknown = sorted({str(r.get("case")) for r in data["runs"]} - set(plan["cases"]))
+    if unknown:
+        print(f"counted-mp: receipts for cases outside the plan: {unknown}: FAIL")
+        ok = False
+    if not committed:
+        print("counted-mp: logs not yet committed are accepted (--uncommitted); commit order is not checked for them")
+    for case, spec in plan["cases"].items():
+        records = [r for r in data["runs"] if r.get("case") == case]
+        passed, hashes = 0, set()
+        for record in records:
+            run_id = record.get("run_id")
+            want_log = f"{rel_dir}/{case}/{run_id}.jsonl"
+            target = (root / want_log).resolve()
+            problem = None
+            if not _text(run_id) or not re.fullmatch(r"[A-Za-z0-9_.-]+", run_id) or ids[run_id] != 1:
+                problem = "the run id is missing, malformed or named by another receipt too"
+            elif record.get("log") != want_log:
+                problem = f"the receipt names {record.get('log')!r}, not {want_log!r}"
+            elif not target.is_file():
+                problem = "the log is missing"
+            elif committed and mp_committed_bytes_problem(root, want_log):
+                problem = mp_committed_bytes_problem(root, want_log)
+            else:
+                try:
+                    run = read_run(target)
+                    header = json.loads(target.read_bytes().split(b"\n", 1)[0])
+                    problem = (mp_receipt_problem(target, run, record, spec)
+                               or mp_rule_problem(case, spec["rounds"], run, _events(target))
+                               or mp_order_problem(root, amendment, record, header, committed))
+                except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                    problem = f"the log does not read ({error})"
+            if problem:
+                print(f"{record.get('log')}: FAIL ({problem})")
+                continue
+            passed += 1
+            hashes.add(run.digest)
+        shared_ok = True
+        for key in MP_SHARED_IN_CASE:
+            if len({json.dumps(r.get(key), sort_keys=True) for r in records}) > 1:
+                print(f"{case}: FAIL (the runs differ in {key})")
+                shared_ok = False
+        need = MP_RUNS_PER_CASE
+        same = len(hashes) <= 1
+        group_ok = (len(records) == need and passed == need and shared_ok
+                    and (same or case not in MP_SAME_HASH))
+        hash_text = ("hashes identical" if same and passed else f"{len(hashes)} different hashes")
+        print(f"{case} {passed}/{len(records)} meet the rule (want {need}); {hash_text}: {'PASS' if group_ok else 'FAIL'}")
+        ok &= group_ok
+    return ok
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
@@ -741,9 +1052,14 @@ def main() -> int:
     parser.add_argument("--coverage", type=Path)
     parser.add_argument("--forecast", type=Path, metavar="RUNS_JSON",
                         help="check the on-target forecast runs (evidence/forecast-on-target/runs.json)")
+    parser.add_argument("--counted-mp", type=Path, metavar="RUNS_JSON",
+                        help="check the counted multi-process runs (evidence/counted-mp/runs.json)")
+    parser.add_argument("--uncommitted", action="store_true",
+                        help="with --counted-mp, accept logs not yet committed (the runner's own check)")
     args = parser.parse_args()
-    if not (args.logs or args.prereg or args.coverage or args.forecast) or (args.counted and not args.logs):
-        parser.error("provide logs, --prereg, --coverage or --forecast")
+    if (not (args.logs or args.prereg or args.coverage or args.forecast or args.counted_mp)
+            or (args.counted and not args.logs)):
+        parser.error("provide logs, --prereg, --coverage, --forecast or --counted-mp")
     if args.counted and bool(args.runs) == args.no_receipts:
         parser.error("--counted needs --runs RUNS_JSON, or --no-receipts to check the logs alone")
     ok = True
@@ -766,6 +1082,8 @@ def main() -> int:
         ("prereg", (lambda: verify_prereg(ROOT)) if args.prereg else None),
         ("coverage", (lambda: verify_coverage(args.coverage, ROOT)) if args.coverage else None),
         ("forecast", (lambda: verify_forecast(args.forecast)) if args.forecast else None),
+        ("counted-mp", (lambda: verify_counted_mp(args.counted_mp, committed=not args.uncommitted))
+         if args.counted_mp else None),
     ):
         if check is None:
             continue

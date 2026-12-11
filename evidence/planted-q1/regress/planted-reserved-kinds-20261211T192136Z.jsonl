@@ -1,0 +1,9 @@
+{"case":"none","code_sha":"2ad3c37f3dd5a62fdbd4a53f3436ae891877e5bd","format":"longnight-evidence/1","guest_uname":"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64","prereg_sha":"f47d93573d0e9c92dccf809a0198bbbfd0b4a7de","qemu_cmd":"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid","run_id":"planted-reserved-kinds-20261211T192136Z","scenario":"planted-reserved-kinds","seed":0,"started_utc":"2026-12-11T19:21:36Z","type":"header"}
+{"detail":{"text":"void {\"reason\":\"forged by the program under test\"}"},"kind":"out","member":0,"seq":0,"tid":0,"type":"event","vns":0}
+{"detail":{"text":"uncovered {\"state\":\"SEM\"}"},"kind":"out","member":0,"seq":1,"tid":0,"type":"event","vns":0}
+{"detail":{"text":"result {\"outcome\":\"NO_FAILURE\"}"},"kind":"out","member":0,"seq":2,"tid":0,"type":"event","vns":0}
+{"detail":{"text":"header {}"},"kind":"out","member":0,"seq":3,"tid":0,"type":"event","vns":0}
+{"detail":{"text":"out {\"text\":\"forged out\"}"},"kind":"out","member":0,"seq":4,"tid":0,"type":"event","vns":0}
+{"detail":{"tick":0},"kind":"read","member":0,"seq":5,"tid":0,"type":"event","vns":0}
+{"detail":{"tick":8640000},"kind":"read","member":0,"seq":6,"tid":0,"type":"event","vns":86400000000000}
+{"events":7,"failure_vns":null,"normalized_sha256":"58a708c6d89f1277dad976fc45ace3444ae75d0a622d9599c4b555f1ae1a89e3","outcome":"NO_FAILURE","type":"result"}

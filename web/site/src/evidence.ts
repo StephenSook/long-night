@@ -15,6 +15,8 @@ export interface Run {
   case: RunCase
   scenario: string
   guest: string
+  /** The header's started_utc, shown as a record of when the run was made and never used in any sum. */
+  started: string
   outcome: Outcome
   failure: bigint | null
   last: bigint
@@ -25,10 +27,16 @@ export interface Entry {
   file: string
   source: Source
   replay: boolean
+  /** Where the log lives in the repository, for the verify command. */
+  repo: string
+  /** A counted guest run's place in its case, such as run 2 of 5. */
+  place?: { run: number; of: number }
 }
 export type Loaded =
-  | { entry: Entry; run: Run; error?: never }
-  | { entry: Entry; run?: never; error: string }
+  | { entry: Entry; run: Run; error?: never; text?: () => string }
+  | { entry: Entry; run?: never; error: string; text?: never }
+type RunHead = Pick<Run, 'id' | 'case' | 'scenario' | 'guest' | 'started'>
+type RunBody = Pick<Run, 'outcome' | 'failure' | 'last' | 'digest' | 'events'>
 
 const headerKeys = 'type format run_id case scenario seed code_sha prereg_sha guest_uname qemu_cmd started_utc'
 const eventKeys = 'type seq vns member tid kind detail'
@@ -71,11 +79,8 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export async function readRun(input: string): Promise<Run> {
-  const lines = input.split(/\r\n|\n|\r/)
-  if (lines.at(-1) === '') lines.pop()
-  requireThat(lines.length >= 2, 'Missing header or result footer')
-  const header = readRecord(lines[0])
+function readHeader(line: string): RunHead {
+  const header = readRecord(line)
   requireThat(exactKeys(header, headerKeys) && header.type === 'header', 'Invalid header fields')
   requireThat(header.format === 'longnight-evidence/1', 'Unsupported evidence format')
   requireThat(nonempty(header.run_id) && nonempty(header.scenario) && nonempty(header.guest_uname), 'Invalid header identity')
@@ -89,14 +94,20 @@ export async function readRun(input: string): Promise<Run> {
   requireThat(nonempty(cmd) || (Array.isArray(cmd) && nonempty(cmd[0]) &&
     cmd.every((arg) => typeof arg === 'string')), 'Invalid command')
   requireThat(timestamp(header.started_utc), 'Invalid UTC timestamp')
+  return { id: header.run_id, case: kind, scenario: header.scenario, guest: header.guest_uname,
+    started: header.started_utc as string }
+}
 
+/** Reads the event lines and the result line. `lines` starts at the log's second line. */
+async function readBody(lines: string[]): Promise<RunBody> {
+  requireThat(lines.length >= 1, 'Missing header or result footer')
   const events: RunEvent[] = []
   const canonical: string[] = []
   let previousSeq = -1n
   let last = -1n
   let firstFailure: bigint | null = null
   let sawVoid = false
-  for (let index = 1; index < lines.length - 1; index++) {
+  for (let index = 0; index < lines.length - 1; index++) {
     try {
       const record = readRecord(lines[index])
       requireThat(exactKeys(record, eventKeys) && record.type === 'event', 'Invalid event fields')
@@ -118,7 +129,7 @@ export async function readRun(input: string): Promise<Run> {
       previousSeq = seq
       last = vns
     } catch (error) {
-      throw new Error(`Line ${index + 1}: ${errorMessage(error)}`, { cause: error })
+      throw new Error(`Line ${index + 2}: ${errorMessage(error)}`, { cause: error })
     }
   }
 
@@ -135,11 +146,26 @@ export async function readRun(input: string): Promise<Run> {
   }
   requireThat(outcome !== 'NO_FAILURE' || firstFailure === null, 'NO_FAILURE has a fail event')
   requireThat(!sawVoid || outcome === 'VOID', 'Void event requires a VOID result')
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical.join('\n')))
-  const digest = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const digest = await sha256(new TextEncoder().encode(canonical.join('\n')))
   requireThat(digest === footer.normalized_sha256, 'normalized_sha256 mismatch')
-  return { id: header.run_id, case: kind, scenario: header.scenario, guest: header.guest_uname,
-    outcome, failure, last, digest, events }
+  return { outcome, failure, last, digest, events }
+}
+
+async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function splitLines(input: string): string[] {
+  const lines = input.split(/\r\n|\n|\r/)
+  if (lines.at(-1) === '') lines.pop()
+  return lines
+}
+
+export async function readRun(input: string): Promise<Run> {
+  const lines = splitLines(input)
+  requireThat(lines.length >= 2, 'Missing header or result footer')
+  return { ...readHeader(lines[0]), ...await readBody(lines.slice(1)) }
 }
 
 export function passesWindow(run: Run): boolean {
@@ -195,7 +221,8 @@ export async function loadEvidence(
       typeof value.replay === 'boolean', 'Invalid evidence manifest entry')
     requireThat(!files.has(value.file), 'Duplicate evidence file')
     files.add(value.file)
-    return { file: value.file, source: value.source, replay: value.replay }
+    return { file: value.file, source: value.source, replay: value.replay,
+      repo: `web/site/public/evidence/${value.file}` }
   })
   const downloads = await Promise.allSettled(entries.map((entry) => read(entry.file)))
   onTransfer(downloads.every((result) => result.status === 'fulfilled'))
@@ -220,4 +247,98 @@ export async function loadEvidence(
   }
   return loaded.map((row) => row.run && duplicates.has(row.run.id) ?
     { entry: row.entry, error: 'Duplicate run ID' } : row)
+}
+
+export const guestCases: RunCase[] = ['table', 'wrap', 'none']
+const packPath = 'counted-3/'
+const packLog = /^evidence\/counted-3\/(table|wrap|none)\/([a-z0-9][A-Za-z0-9_-]*\.jsonl)$/
+const sha = /^[0-9a-f]{64}$/
+
+/**
+ * Loads the counted QNX guest logs from the lossless pack (scripts/guest_evidence.py).
+ * The five logs of a case share every line after the header, so the pack holds those
+ * lines once. Each log is rebuilt as header + newline + body. A row passes only if the
+ * rebuilt bytes have the SHA-256 on the runner's receipt and the normalized event hash
+ * recomputes. The first run of each case is the one Home replays.
+ */
+export async function loadGuestPack(
+  cases: RunCase[] = guestCases,
+  onTransfer: (success: boolean) => void = () => {},
+  fetcher: (path: string, options: RequestInit) => Promise<Response> = fetch,
+): Promise<Loaded[]> {
+  const signal = AbortSignal.timeout(20_000)
+  async function read(path: string) {
+    const response = await fetcher(evidencePath + packPath + path, { signal })
+    requireThat(response.ok, `Could not load ${path} (HTTP ${response.status})`)
+    return new Uint8Array(await response.arrayBuffer())
+  }
+  const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  const index: unknown = JSON.parse(utf8.decode(await read('index.json')))
+  requireThat(object(index) && index.format === 'longnight-site-pack/1' && Array.isArray(index.cases),
+    'Invalid guest log index')
+  const all = index.cases.map((value: unknown) => {
+    requireThat(object(value) && (value.case === 'table' || value.case === 'wrap' || value.case === 'none') &&
+      value.body === `${value.case}.body.jsonl` && Array.isArray(value.runs), 'Invalid guest log index entry')
+    // A short pack must not pass as a complete one: the count comes from the pre-registration, not from the pack.
+    requireThat(value.runs.length === prereg.runsPerCase, `Expected ${prereg.runsPerCase} runs for the ${value.case} case`)
+    const runs = value.runs.map((run: unknown) => {
+      requireThat(object(run) && typeof run.log === 'string' && typeof run.header === 'string' &&
+        !/[\r\n]/.test(run.header) && typeof run.log_sha256 === 'string' && sha.test(run.log_sha256),
+      'Invalid guest log index entry')
+      const parts = packLog.exec(run.log)
+      requireThat(parts && parts[1] === value.case, 'Invalid guest log path')
+      return { repo: run.log, file: parts[2], header: run.header, receipt: run.log_sha256 }
+    })
+    requireThat(new Set(runs.map((run) => run.repo)).size === runs.length, 'A guest log is listed twice')
+    return { case: value.case as RunCase, body: value.body as string, runs }
+  })
+  // The whole index must be complete, even for a page that replays only two of the three cases.
+  requireThat(all.length === guestCases.length &&
+    guestCases.every((kind) => all.filter((entry) => entry.case === kind).length === 1), 'The guest pack is missing a case')
+  const listed = all.filter((entry) => cases.includes(entry.case))
+  requireThat(listed.length > 0, 'No guest logs asked for')
+
+  const downloads = await Promise.allSettled(listed.map((entry) => read(entry.body)))
+  onTransfer(downloads.every((result) => result.status === 'fulfilled'))
+  const encoder = new TextEncoder()
+  const loaded: Loaded[] = []
+  for (const [at, group] of listed.entries()) {
+    const download = downloads[at]
+    let shared: { bytes: Uint8Array; text: string; body: RunBody } | { error: string }
+    try {
+      if (download.status === 'rejected') throw download.reason
+      const text = utf8.decode(download.value)
+      shared = { bytes: download.value, text, body: await readBody(splitLines(text)) }
+    } catch (error) {
+      shared = { error: errorMessage(error) }
+    }
+    for (const [number, run] of group.runs.entries()) {
+      const entry: Entry = { file: run.file, source: 'qnx-guest', replay: number === 0, repo: run.repo,
+        place: { run: number + 1, of: group.runs.length } }
+      try {
+        if ('error' in shared) throw new Error(shared.error)
+        const head = readHeader(run.header)
+        requireThat(head.case === group.case && /^QNX(?:\s|$)/.test(head.guest), 'Log identity does not match the QNX guest pack')
+        const headerBytes = encoder.encode(run.header)
+        const whole = new Uint8Array(headerBytes.length + 1 + shared.bytes.length)
+        whole.set(headerBytes)
+        whole[headerBytes.length] = 0x0a
+        whole.set(shared.bytes, headerBytes.length + 1)
+        requireThat(await sha256(whole) === run.receipt, 'Rebuilt log SHA-256 differs from its receipt')
+        const body = shared.text
+        loaded.push({ entry, run: { ...head, ...shared.body }, text: () => `${run.header}\n${body}` })
+      } catch (error) {
+        loaded.push({ entry, error: errorMessage(error) })
+      }
+    }
+  }
+  const ids = new Map<string, number>()
+  for (const { run } of loaded) if (run) ids.set(run.id, (ids.get(run.id) ?? 0) + 1)
+  return loaded.map((row) => row.run && (ids.get(row.run.id) ?? 0) > 1 ?
+    { entry: row.entry, error: 'Duplicate run ID' } : row)
+}
+
+/** A page says which of the two sources it is showing. The guest log is the default. */
+export function otherSource(source: Source): Source {
+  return source === 'qnx-guest' ? 'reference-model' : 'qnx-guest'
 }

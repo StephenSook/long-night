@@ -9,7 +9,13 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
   const grid = byId('defect-grid')
   const buttons = new Map<Replay, HTMLButtonElement>()
 
-  for (const replay of player.replays) {
+  function load(replays: Replay[]) {
+    buttons.clear()
+    grid.replaceChildren()
+    for (const replay of replays) card(replay)
+  }
+
+  function card(replay: Replay) {
     const { entry, run } = replay
     const button = node('button', '', 'defect-card')
     button.type = 'button'
@@ -19,7 +25,8 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
     const body = node('span', '', 'defect-body')
     const source = node('span', replayLabel(entry.source), 'pill source')
     source.dataset.source = entry.source
-    const day = run.failure === null ? 'No failure recorded' : `Breaks on day ${formatDay(run.failure)}`
+    // Six places, so the guest day and the model day never read as the same number.
+    const day = run.failure === null ? 'No failure recorded' : `Breaks on day ${formatDay(run.failure, 6)}`
     body.append(
       node('span', run.case === 'none' ? 'Control' : 'Planted defect', 'pill pill-ink'),
       node('h3', titles[run.case]),
@@ -36,7 +43,10 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
     grid.append(button)
   }
 
+  load(player.replays)
+
   return {
+    load,
     activate(replay, byUser) {
       for (const [candidate, button] of buttons) {
         const selected = candidate === replay

@@ -10,7 +10,7 @@ class CodelabTest(unittest.TestCase):
     def test_source_blocks_are_byte_identical(self):
         article = (LAB / "keep-a-qnx-service-alive-with-slm.md").read_bytes()
         blocks = re.findall(
-            rb"^<!-- file: ([a-z0-9.-]+) -->\n```[a-z]+\n(.*?)^```$",
+            rb"^Save this as `([a-z0-9.-]+)`\.[^\n]*\n{2,}```[a-z]+\n(.*?)^```$",
             article,
             re.MULTILINE | re.DOTALL,
         )

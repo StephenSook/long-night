@@ -25,16 +25,31 @@ export type Fault = ReplayMode & {
   receipt_sha256: string | null; forecast_interval?: [number, number]
 }
 
+const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 /**
  * The hash row on the fault card. A replay carries the log's normalized event hash.
  * The live bench sends no receipt hash, and the row says so instead of "Pending".
  */
-export function faultHashRow(fault: Fault): { label: string; value: string } {
+export function faultHashRow(fault: Fault, recorded = false): { label: string; value: string } {
   if (fault.mode === 'REPLAY') return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'Unavailable' }
+  // Recorded bench frames are live frames played back: the row shows what that bench sent.
+  if (recorded) return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'None sent in this recorded bench' }
   return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'No receipt hash for this live bench' }
 }
 
-const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+/**
+ * Where the panel starts. A public page never calls a loopback address by itself: it
+ * opens on the recorded bench. A page served from the bench machine tries the live
+ * bridge first. `?live=1` and `?source=replay` override both.
+ */
+export function startMode(hostname: string, search: string): 'live' | 'replay' {
+  const query = new URLSearchParams(search)
+  if (query.get('source') === 'replay') return 'replay'
+  if (query.get('live') === '1' || query.get('source') === 'live') return 'live'
+  return localHosts.has(hostname) ? 'live' : 'replay'
+}
+
 
 /**
  * The guest's real date may sit beside a virtual day only on the bench machine itself:

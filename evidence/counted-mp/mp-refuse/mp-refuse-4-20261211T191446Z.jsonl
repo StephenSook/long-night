@@ -1,0 +1,16 @@
+{"case":"mp-refuse","code_sha":"370457d9f36735657b8d112930c8968b6beaa530","format":"longnight-evidence/1","guest_uname":"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64","prereg_sha":"f47d93573d0e9c92dccf809a0198bbbfd0b4a7de","qemu_cmd":"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid","run_id":"mp-refuse-4-20261211T191446Z","scenario":"mp_group","seed":0,"started_utc":"2026-12-11T19:14:46Z","type":"header"}
+{"detail":{"k":1,"role":"lead"},"kind":"tick","member":0,"seq":0,"tid":0,"type":"event","vns":1000000000}
+{"detail":{"k":1,"role":"follow"},"kind":"tick","member":1,"seq":1,"tid":0,"type":"event","vns":1000000000}
+{"detail":{"member":1,"state":"SIGWAITINFO","tid":0},"kind":"uncovered","member":4294967295,"seq":2,"tid":0,"type":"event","vns":1000000000}
+{"detail":{"reason":"a member thread waited with a real kernel timeout (uncovered)"},"kind":"void","member":4294967295,"seq":3,"tid":0,"type":"event","vns":1000000000}
+{"detail":{"k":1,"role":"lead"},"kind":"half","member":0,"seq":4,"tid":0,"type":"event","vns":1500000000}
+{"detail":{"k":1,"role":"follow"},"kind":"half","member":1,"seq":5,"tid":0,"type":"event","vns":1500000000}
+{"detail":{"k":2,"role":"lead"},"kind":"tick","member":0,"seq":6,"tid":0,"type":"event","vns":2000000000}
+{"detail":{"k":2,"role":"follow"},"kind":"tick","member":1,"seq":7,"tid":0,"type":"event","vns":2000000000}
+{"detail":{"k":2,"role":"lead"},"kind":"half","member":0,"seq":8,"tid":0,"type":"event","vns":2500000000}
+{"detail":{"k":2,"role":"follow"},"kind":"half","member":1,"seq":9,"tid":0,"type":"event","vns":2500000000}
+{"detail":{"k":3,"role":"lead"},"kind":"tick","member":0,"seq":10,"tid":0,"type":"event","vns":3000000000}
+{"detail":{"k":3,"role":"follow"},"kind":"tick","member":1,"seq":11,"tid":0,"type":"event","vns":3000000000}
+{"detail":{"k":3,"role":"lead"},"kind":"half","member":0,"seq":12,"tid":0,"type":"event","vns":3500000000}
+{"detail":{"k":3,"role":"follow"},"kind":"half","member":1,"seq":13,"tid":0,"type":"event","vns":3500000000}
+{"events":14,"failure_vns":null,"normalized_sha256":"075c6b98c51faad9d6d2ac5681a7003409fb04d9946488cd7275b52ff08a0813","outcome":"VOID","type":"result"}

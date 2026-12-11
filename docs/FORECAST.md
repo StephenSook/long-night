@@ -3,7 +3,7 @@
 ## Seed split
 
 - Development: ward-seeded scenario seeds 10000 through 10199, inclusive.
-- Final calibration: the original ward-seeded seeds 0 through 199, inclusive.
+- Earlier calibration: the original ward-seeded seeds 0 through 199, inclusive.
   Run the selected method once on these seeds, after freezing it.
   These are the same seeds that measured the previous method's 86.5% coverage,
   so this is their second use: the earlier result told us the old method failed,
@@ -85,7 +85,7 @@ The iid control covered <!-- n:forecast_development_iid_hits -->81<!-- /n --> of
 Run the small development regression with
 `LONGNIGHT_SLOW_TESTS=1 python3 -m unittest discover -s tests/host`.
 
-## Final host calibration
+## Earlier host calibration on reused seeds
 
 From the repository root, run `python3 tools/forecast_evidence.py` to reproduce both seed sets.
 The [calibration record](../evidence/forecast/calibration.json) stores the settings,
@@ -99,3 +99,16 @@ the results and the commit that last changed the forecast inputs.
 The observed coverage passed the 93% to 97% gate. The Wilson interval
 extends below 93%. This result applies to the planted host model.
 Individual log forecasts carry an uncalibrated label.
+
+## 2026-12-11 fresh host calibration
+
+The forecast **remains uncalibrated**. The original workload met the observed coverage band. The workload with longer-lived transient alarms fell below it, so the combined pass rule failed.
+
+| Host workload | Seeds, inclusive | Hits | Coverage | Wilson 95% interval | Gate |
+| --- | --- | ---: | ---: | ---: | --- |
+| `ward-seeded`, 12-hour transient lifetime | 4186273000 to 4186273199 | 190 / 200 | 95.0% | 91.04% to 97.26% | Pass |
+| `ward-seeded-lifetime-24h`, 24-hour transient lifetime | 4186274000 to 4186274199 | 184 / 200 | 92.0% | 87.40% to 95.02% | Below band |
+
+The [registered protocol](PREREG.md#2026-12-11-fresh-host-forecast-calibration-stated-before-it-runs) required 93% to 97% observed coverage in each workload. It fixed both seed ranges before the run. All 400 forecasts returned valid results. The run used only the host model. The 24-hour workload changes one model setting and has no guest run.
+
+The [raw results](../evidence/forecast-fresh-2026-12-11/results.json) record the protocol commit, settings, and each seed's estimate, bounds and true failure day. The [runner](forecast-calibration-2026-12-11.py) refuses to overwrite those results. The process exited 1 because the overall gate failed.

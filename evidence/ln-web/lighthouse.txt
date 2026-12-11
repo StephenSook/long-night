@@ -1,0 +1,13 @@
+# Lighthouse on the built site. Lane ln-web, 2026-12-11T18:26:45Z.
+# Lighthouse 13.8.0, run headless with the Chromium that Playwright installs, against npm run preview on this Mac.
+# desktop = --preset=desktop, mobile = the default phone profile. Scores are for our own pages.
+# seo: the one failing audit is is-crawlable. The site asks search engines to stay away until submission day (site.config.json indexable false).
+# performance is a local reading, not a claim about the deployed site.
+evidence-desktop   accessibility 100  best-practices 100  seo  69  performance  99  layout-shift 0.052   failing: is-crawlable
+evidence-mobile    accessibility 100  best-practices 100  seo  69  performance  84  layout-shift 0.029   failing: is-crawlable
+home-desktop       accessibility 100  best-practices 100  seo  69  performance 100  layout-shift 0       failing: is-crawlable
+home-mobile        accessibility 100  best-practices 100  seo  69  performance  96  layout-shift 0.006   failing: is-crawlable
+judge-desktop      accessibility 100  best-practices 100  seo  69  performance  99  layout-shift 0.04    failing: is-crawlable
+judge-mobile       accessibility 100  best-practices 100  seo  69  performance  84  layout-shift 0.054   failing: is-crawlable
+panel-desktop      accessibility 100  best-practices 100  seo  69  performance 100  layout-shift 0.014   failing: is-crawlable
+panel-mobile       accessibility 100  best-practices 100  seo  69  performance  98  layout-shift 0.086   failing: is-crawlable

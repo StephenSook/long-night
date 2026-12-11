@@ -1,8 +1,8 @@
 import './styles/panel.css'
-import { formatDay, loadEvidence, sourceLabel } from './evidence'
-import { bridgeAddress, defaultBridge, faultHashRow, guestDateView, PanelLink, type Fault, type Hello, type LinkState,
-  type PanelEvent, type Twin, type TwinName } from './panel-protocol'
-import { byId } from './shared'
+import { benchSteps, benchStory, loadBenches, virtualDay, type Bench, type BenchStep } from './bench'
+import { bridgeAddress, defaultBridge, faultHashRow, guestDateView, PanelLink, startMode, type Fault, type Hello,
+  type LinkState, type PanelEvent, type Twin, type TwinName } from './panel-protocol'
+import { byId, node } from './shared'
 
 const stateChip = byId('stream-state')
 const streamNote = byId('stream-note')
@@ -12,19 +12,27 @@ const replayButton = byId<HTMLButtonElement>('panel-replay')
 const reconnectButton = byId<HTMLButtonElement>('panel-reconnect')
 const replayFile = byId('replay-file')
 const faultCard = byId('panel-fault')
+const faultWait = byId('fault-wait')
 const footer = byId('panel-footer')
 const watchdog = byId('panel-watchdog')
+const stepList = byId('panel-steps')
+const picker = byId('bench-picker')
+const ledger = byId('panel-ledger')
+const repo = byId('main').dataset.repo ?? ''
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const windowSamples = 48
+/** The pace of a replay is set here, by the page. It says nothing about the bench. */
+const stepPause = 2600
 let selectedBridge = bridgeAddress(defaultBridge)
 let linkState: LinkState = 'CONNECTING'
 let lastGuestDate: string | undefined
+let recorded = false
 
 class Trace {
   private points: { seq: number; value: number }[] = []
   private dirty = false
   private alive: Twin | undefined
-  private state: Twin['state'] | 'NO DATA' | 'TRACE' = 'NO DATA'
+  private state: Twin['state'] | 'NO DATA' = 'NO DATA'
   private line: Element
   private empty: HTMLElement
   private chip: HTMLElement
@@ -42,11 +50,14 @@ class Trace {
     this.metadata()
   }
 
+  get running() { return this.state === 'ALIVE' }
+
   status(state: Trace['state']) {
     this.state = state
     this.chip.textContent = state
     this.chip.dataset.state = state
     this.empty.textContent = state === 'STOPPED' ? 'Breaths stopped' : 'Waiting for breaths'
+    byId(`${this.twin}-twin`).dataset.state = state
   }
 
   update(twin: Twin) {
@@ -138,16 +149,20 @@ function showLink(state: LinkState, note: string, finished = false) {
   stateChip.dataset.state = state
   if (streamNote.textContent !== note) streamNote.textContent = note
   document.body.toggleAttribute('data-stale', finished && Boolean(hello) && state !== 'REPLAY')
-  replayButton.hidden = !finished || state === 'REPLAY'
-  reconnectButton.hidden = !finished
+  replayButton.textContent = state === 'REPLAY' ? 'Replay again' : 'Replay the recorded bench'
+  replayButton.hidden = state === 'CONNECTING' || state === 'LIVE'
+  reconnectButton.hidden = !finished || state === 'REPLAY'
 }
 
 function reset() {
   cancel()
   hello = undefined
-  replayButton.textContent = 'Replay the reference model'
+  recorded = false
   replayFile.hidden = true
-  faultCard.hidden = true
+  hideFault()
+  stepList.replaceChildren()
+  picker.hidden = true
+  ledger.hidden = true
   byId('fault-announcement').textContent = ''
   lastGuestDate = undefined
   drawGuestDate()
@@ -157,13 +172,19 @@ function reset() {
   traces.aged.reset()
 }
 
+/** The card and the line that holds its place swap, so the page below does not jump. */
+function hideFault() {
+  faultCard.hidden = true
+  faultWait.hidden = false
+}
+
 function showFault(fault: Fault) {
   const heading = fault.defect === 'table' ? 'Alarm table full' : 'Counter wrap'
   const title = `${heading} in ventd-${fault.twin}`
   const day = fault.virtual_day.toFixed(6)
   byId('fault-title').textContent = title
   byId('fault-day').textContent = day
-  const hash = faultHashRow(fault)
+  const hash = faultHashRow(fault, recorded)
   byId('fault-hash-label').textContent = hash.label
   byId('fault-hash').textContent = hash.value
   byId('fault-forecast-row').hidden = !fault.forecast_interval
@@ -172,6 +193,7 @@ function showFault(fault: Fault) {
   const status = byId('fault-announcement')
   if (status.textContent !== announcement) status.textContent = announcement
   faultCard.hidden = false
+  faultWait.hidden = true
 }
 
 function applyEvent(event: PanelEvent) {
@@ -179,11 +201,11 @@ function applyEvent(event: PanelEvent) {
     case 'hello':
       hello = event
       if (event.mode === 'REPLAY') {
-        const source = event.source_kind === 'reference-model' ? sourceLabel('reference-model') : 'QNX GUEST LOG'
+        const source = event.source_kind === 'reference-model' ? 'REFERENCE MODEL, not a QNX run' : 'QNX GUEST LOG'
         showLink('REPLAY', `${source}. Illustrative breath traces and process states.`)
         replayFile.textContent = `REPLAY / ${source} / ${event.source_file}`
         replayFile.hidden = false
-      } else {
+      } else if (!recorded) {
         showLink('LIVE', 'Guest connected.')
       }
       break
@@ -198,7 +220,8 @@ function applyEvent(event: PanelEvent) {
       showFault(event)
       break
     case 'date':
-      lastGuestDate = event.mode === 'REPLAY' ? undefined : event.guest_date
+      // A recorded bench holds no date frames, and a replay never shows one.
+      lastGuestDate = event.mode === 'REPLAY' || recorded ? undefined : event.guest_date
       drawGuestDate()
       break
     case 'watchdog':
@@ -208,7 +231,7 @@ function applyEvent(event: PanelEvent) {
   }
 }
 
-function connect(url: URL) {
+function connect(url: URL, fallBack = false) {
   reset()
   showLink('CONNECTING', 'Waiting for the guest.')
   const controller = new AbortController()
@@ -222,11 +245,16 @@ function connect(url: URL) {
 
   function showEnd() {
     if (!link.ended) return false
+    controller.abort()
+    window.clearTimeout(deadline)
+    if (fallBack && !hello && link.state === 'STREAM LOST') {
+      // No bench is running on this machine: show the recorded one.
+      void replay()
+      return true
+    }
     const note = link.state === 'STREAM ERROR' ? 'The bridge sent invalid data. Reconnect to try again.' :
       hello ? 'The bridge went quiet. Showing the last data received.' : 'No guest or mock answered.'
     showLink(link.state, note, true)
-    controller.abort()
-    window.clearTimeout(deadline)
     return true
   }
 
@@ -269,67 +297,175 @@ function connect(url: URL) {
   void read()
 }
 
-async function replay() {
+let benches: Bench[] | undefined
+let benchAt = 0
+
+function fact(label: string, value: string) {
+  const row = node('div', '')
+  row.append(node('dt', label), node('dd', value, 'mono'))
+  return row
+}
+
+/** The plain record under the traces: who kept its PID, who got a new one. */
+function drawLedger(bench: Bench) {
+  const told = benchStory(bench)
+  const facts = byId('ledger-facts')
+  facts.replaceChildren()
+  if (told.rt) {
+    facts.append(fact('ventd-rt, real time', told.rt.steady ?
+      `PID ${told.rt.pid} from first frame to last. Restarts ${told.rt.restarts}.` : `PID ${told.rt.pid}. Its state changed during the bench.`))
+  }
+  if (told.aged) {
+    const { before, after } = told.aged
+    facts.append(fact('ventd-aged, virtual time', after ?
+      `PID ${before.pid}, then PID ${after.pid} after the fault. Restarts ${before.restarts}, then ${after.restarts}.` :
+      `PID ${before.pid}. Restarts ${before.restarts}.`))
+    if (after && told.aged.newBinary) {
+      facts.append(fact('Binary after the restart', `SHA-256 prefix ${before.exe_sha256}, then ${after.exe_sha256}: a different build.`))
+    }
+  }
+  if (told.fault) {
+    facts.append(fact('Planted fault', `${told.fault.defect === 'table' ? 'Alarm table full' : 'Counter wrap'} on virtual day ${virtualDay(told.fault)}.`))
+  }
+  if (told.watchdog.length) facts.append(fact('Watchdog', told.watchdog.join(', then ')))
+  if (bench.checks) {
+    facts.append(fact('Bench checks', `${bench.checks.passed} of ${bench.checks.total} passed, in ${bench.checks.source}.`))
+  }
+
+  const files = byId('ledger-files')
+  files.replaceChildren()
+  for (const record of bench.records) {
+    const block = node('figure', '', 'ledger-file')
+    const pre = node('pre', record.text.trimEnd())
+    pre.tabIndex = 0
+    block.append(node('figcaption', record.source, 'mono'), pre)
+    files.append(block)
+  }
+  byId('ledger-records').hidden = bench.records.length === 0
+  const note = byId('ledger-note')
+  note.replaceChildren(node('span', 'A development bench on the QNX 8.0 guest. It is not one of the counted runs. '))
+  if (repo) {
+    const link = node('a', 'Open the recorded frames')
+    link.href = `${repo}/blob/main/${bench.source}`
+    note.append(link)
+  }
+  ledger.hidden = false
+}
+
+function drawPicker() {
+  if (!benches || benches.length < 2) {
+    picker.hidden = true
+    return
+  }
+  picker.replaceChildren(...benches.map((bench, index) => {
+    const button = node('button', bench.title, 'button button-small')
+    button.type = 'button'
+    button.setAttribute('aria-pressed', String(index === benchAt))
+    button.addEventListener('click', () => {
+      benchAt = index
+      void replay()
+    })
+    return button
+  }))
+  picker.hidden = false
+}
+
+/**
+ * Replays the state frames of a recorded bench. The frames are real: PIDs, restart
+ * counts, the fault and the watchdog states are exactly what the bridge sent. The
+ * breath lines are a picture, because the bench saved no breath samples.
+ */
+async function replay(fromStep?: number) {
   reset()
   const controller = new AbortController()
-  let timer: number | undefined
+  let ticker: number | undefined
+  let stepper: number | undefined
   cancel = () => {
     controller.abort()
-    window.clearInterval(timer)
+    window.clearInterval(ticker)
+    window.clearTimeout(stepper)
   }
-  showLink('REPLAY', 'Loading the reference model.')
+  recorded = true
+  showLink('REPLAY', 'Loading the recorded bench.')
   try {
-    const rows = await loadEvidence(undefined, (path, options) => fetch(path, {
-      ...options, signal: AbortSignal.any([controller.signal, options.signal ?? controller.signal]),
-    }))
+    benches ??= await loadBenches(fetch, controller.signal)
     if (controller.signal.aborted) return
-    const candidates = rows.filter(({ entry, run }) =>
-      entry.source === 'reference-model' && entry.replay && run?.failure != null)
-    const picked = candidates.find(({ run }) => run?.case === 'wrap') ?? candidates[0]
-    const run = picked?.run
-    if (!run || run.failure === null || run.case === 'none') throw new Error('No reference model fault found')
-
-    const note = `${sourceLabel('reference-model')}. Illustrative breath traces.`
-    showLink('REPLAY', note, true)
+    const bench = benches[benchAt] ?? benches[0]
+    const steps = benchSteps(bench)
+    showLink('REPLAY', 'QNX GUEST, recorded bench. PIDs, restarts, the fault and the watchdog are as recorded. Breath shapes are illustrative.')
+    replayFile.textContent = `REPLAY / QNX GUEST / ${bench.source}`
     replayFile.hidden = false
-    replayFile.textContent = `REPLAY / REFERENCE MODEL / ${picked.entry.file}`
-    replayButton.hidden = false
-    replayButton.textContent = 'Replay again'
-    traces.rt.status('TRACE')
-    traces.aged.status('TRACE')
+    drawPicker()
+    drawLedger(bench)
 
     const wave = [0.13, 0.14, 0.45, 0.83, 0.76, 0.55, 0.28, 0.15]
-    const end = windowSamples
     let seq = 0
     function sample() {
       const value = wave[seq % wave.length]
       traces.rt.sample(seq, value)
-      if (seq < end) traces.aged.sample(seq, value)
+      traces.aged.sample(seq, value)
       seq++
     }
-    const failure: Fault = { type: 'fault', mode: 'REPLAY', twin: 'aged', defect: run.case,
-      virtual_day: Number(formatDay(run.failure, 6)), receipt_sha256: run.digest }
-    function finish() {
-      traces.aged.status('STOPPED')
-      showFault(failure)
+    let applied = -1
+    let current = -1
+    function show(index: number, announce: boolean) {
+      const step = steps[index]
+      for (applied += 1; applied <= step.through; applied++) applyEvent(bench.events[applied])
+      applied = step.through
+      current = index
+      for (const [at, item] of Array.from(stepList.children).entries()) {
+        item.classList.toggle('done', at < index)
+        item.querySelector('button')?.setAttribute('aria-current', at === index ? 'step' : 'false')
+      }
+      if (announce) byId('step-announcement').textContent = `Step ${index + 1} of ${steps.length}. ${step.title}. ${step.detail}`
     }
-    if (reducedMotion.matches) {
-      while (seq <= end) sample()
+    function jump(index: number) {
+      // Rebuild the state from the first frame, so a jump back is exact.
+      window.clearTimeout(stepper)
+      traces.rt.reset()
+      traces.aged.reset()
+      hideFault()
+      watchdog.textContent = 'Watchdog unavailable'
+      delete watchdog.dataset.state
+      applied = -1
+      for (let at = 0; at <= index; at++) {
+        show(at, at === index)
+        for (let fill = 0; fill < 12; fill++) sample()
+      }
       traces.rt.draw()
       traces.aged.draw()
-      finish()
-      return
     }
-    timer = window.setInterval(() => {
+
+    stepList.replaceChildren(...steps.map((step: BenchStep, index) => {
+      const item = node('li', '')
+      const button = node('button', '', 'panel-step')
+      button.type = 'button'
+      button.dataset.tone = step.tone
+      button.append(node('span', String(index + 1), 'step-number'), node('strong', step.title), node('span', step.detail, 'step-detail'))
+      button.addEventListener('click', () => jump(index))
+      item.append(button)
+      return item
+    }))
+    if (reducedMotion.matches || fromStep !== undefined) {
+      // No motion: open on the last step, with every fact already on screen.
+      jump(fromStep ?? steps.length - 1)
+      if (reducedMotion.matches) return
+    } else {
+      show(0, false)
+    }
+    ticker = window.setInterval(() => {
       sample()
       drawSoon()
-      if (seq === end) finish()
-      if (seq === end + 16) window.clearInterval(timer)
     }, 100)
+    function advance() {
+      if (current >= steps.length - 1) return
+      show(current + 1, true)
+      stepper = window.setTimeout(advance, stepPause)
+    }
+    if (fromStep === undefined) stepper = window.setTimeout(advance, stepPause)
   } catch {
     if (controller.signal.aborted) return
-    showLink('REPLAY', 'The reference model log could not be loaded.', true)
-    replayButton.hidden = false
+    showLink('REPLAY', 'The recorded bench could not be loaded.', true)
   }
 }
 
@@ -353,4 +489,6 @@ byId('bridge-form').addEventListener('submit', (event) => {
 replayButton.addEventListener('click', () => void replay())
 reconnectButton.addEventListener('click', () => connect(selectedBridge))
 
-connect(selectedBridge)
+// A public page opens on the recorded bench and calls no local address until Setup is used.
+if (startMode(location.hostname, location.search) === 'live') connect(selectedBridge, true)
+else void replay()
