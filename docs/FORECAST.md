@@ -5,6 +5,9 @@
 - Development: ward-seeded scenario seeds 10000 through 10199, inclusive.
 - Final calibration: the original ward-seeded seeds 0 through 199, inclusive.
   Run the selected method once on these seeds, after freezing it.
+  These are the same seeds that measured the previous method's 86.5% coverage,
+  so this is their second use: the earlier result told us the old method failed,
+  and the new method was then built and tuned only on the development seeds.
 - Use occupancy through virtual day 20 and 10,000 resamples per forecast.
   Seed the bootstrap with the scenario seed (CLI base seed zero).
 - Count a hit when the model's first capacity crossing lies within the
