@@ -40,6 +40,8 @@ jobs:
         run: python3 -B -I tools/verify_evidence.py --forecast evidence/forecast-on-target/runs.json
       - name: Recheck the coverage register
         run: python3 -B -I tools/verify_evidence.py --coverage docs/coverage.json
+      - name: Recheck the real-program runs (coreMQTT)
+        run: python3 -B -I tools/verify_realprog.py
   web:
     name: Web (site)
     runs-on: ubuntu-24.04
