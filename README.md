@@ -21,4 +21,45 @@ Open `/panel` on the local site.
 
 See the [panel protocol](docs/PANEL-PROTOCOL.md).
 
+## Build and run
+
+- **QNX version:** QNX 8.0. We build with QNX SDP 8.0 (free with a QNX Everywhere licence). In the guest, `uname` reports `QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64`.
+- **Target:** QEMU, x86_64. The QNX 8.0 x86_64 QEMU quickstart image from the SDP, unchanged, booted by `qemu-system-x86_64` under TCG with 4 vCPUs and 4 GB on a Mac. It has not been run on hardware. Every counted log records the exact QEMU command in its header (`qemu_cmd`).
+- **Toolchain:** from the SDP, GCC 12.2 for `gcc_ntox86_64`, always with `-D_QNX_SOURCE`:
+  - `qcc -Vgcc_ntox86_64 -std=c11` for `libwarp`, `ventd`, `warp-run` and the on-target tests (`libwarp/Makefile`, `ventd/Makefile`, `engine/Makefile`, `tests/guest/Makefile`).
+  - `q++ -Vgcc_ntox86_64_cxx -std=c++20` for `warpd`, `lnwatch` and `lnbridge` (`engine/Makefile`).
+  - Host: Python 3 for the verifier, the forecast and the guest driver, and Node 22.13 or later for the site and panel.
+
+QNX SDP 8.0 has Linux and Windows host tools only. On our Mac it runs in a `linux/amd64` Ubuntu 22.04 Docker container named `qnx-dev`. Nothing from the SDP, no QNX binary and no image is in this repo (QNX licence), so install the SDP yourself first.
+
+1. Host checks (no QNX needed). The second command re-checks the published counted runs from their logs:
+
+   ```sh
+   python3 -m unittest discover -s tests/host -v
+   python3 -B tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl
+   python3 -B tools/verify_evidence.py --prereg
+   ```
+
+2. Build for QNX. `engine/build.py` copies the committed sources into the `qnx-dev` container, runs `make` there with the SDP for `engine`, `libwarp`, `ventd` and `tests/guest`, and copies `build-qnx/` back:
+
+   ```sh
+   python3 -I engine/build.py
+   ```
+
+3. Boot the guest from a folder that holds the quickstart disk as a copy-on-write `overlay.qcow2`, with the quickstart `ifs.bin` one level up. This is the command in the counted logs:
+
+   ```sh
+   qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid
+   ```
+
+4. Run on the guest. Put `QNX_GUEST_SOCK` (the path of `serial.sock`) and the guest login in `.private/guest.env` (gitignored), then:
+
+   ```sh
+   python3 -I engine/run_counted.py --smoke      # a trial set, written to .private/smoke/, never counted
+   python3 -I engine/run_counted.py --forecast   # the pre-registered on-target forecast runs
+   python3 -I tests/guest/bench.py               # the twin bench under SLM, with the bridge on 127.0.0.1:8091
+   ```
+
+The SLM codelab has its own build and dry-run steps in `docs/codelab/DRYRUN.md`.
+
 Licence: Apache-2.0. QNX is a trademark of BlackBerry Limited.
