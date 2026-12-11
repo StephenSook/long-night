@@ -171,8 +171,15 @@ void look(Ring &r, std::uint64_t now, std::uint64_t stale_ns)
     std::uint32_t pid = 0;
     const char *state;
     Page got = read_page(r.name, token, seq, pid);
-    if (got == Page::Unstable && r.seen) {
-        // No new stable sample: the last one stands and ages toward STALE.
+    if (got == Page::Unstable) {
+        // No new stable sample: the last one stands and ages toward STALE. A
+        // page that has never read stable is present but has no writer we
+        // know, so it is STALE at once.
+        if (!r.seen) {
+            r.seen = true;
+            r.moved_ns = now;
+            r.pid = 0;
+        }
         state = now - r.moved_ns > stale_ns || !pid_alive(r.pid) ? "STALE" : "FRESH";
     } else if (got != Page::Read) {
         state = "ABSENT";
