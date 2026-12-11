@@ -46,3 +46,22 @@ Appended before any of these runs, and before any forecast was computed for thes
 - A run counts only if its log verifies: its events must equal `host/refmodel.py`'s ward-seeded events for that seed (`tools/verify_evidence.py`).
 - The forecast is `host/forecast.py` on that run's own log, using only the table samples up to virtual day 20, with 10,000 resamples and the scenario seed as the bootstrap seed (the calibration settings).
 - Pass: the run's own failure day lies inside its 95% interval for 5 of 5 seeds. A VOID run or a log that does not verify is a miss. The interval stays labelled uncalibrated (section above).
+
+## 2026-12-11: counted runs with several processes and threads (stated before they run)
+Appended before any of these runs. Nothing above this section changes: the ventd counted runs keep their single-member rules.
+- Why. The counted ventd runs are one process with one thread. In development runs with several processes, a member could wake another member after warpd's scan had read it as blocked, and 2 of 5 runs on the fixed rule went VOID. The VOID runs were members exiting: QNX 8.0 closes an exiting process's connections from that process's own thread, with a kernel timeout, and warpd read that as an escaped wait (`docs/lanes/ln-q1.md`).
+- What warpd does in these runs. `--hold` stops every member process (`DCMD_PROC_STOP`) before it reads any thread and resumes it after (`DCMD_PROC_RUN`), so each scan is one snapshot of the whole group (probe P11, `evidence/hold-probe/`). In that snapshot a thread blocked on another member (a semaphore, condition variable, mutex, message queue, or a QNX message sent to another member's channel) counts as quiet. A member that is exiting is never stopped and is not quiet. `--admit-only` names each process, and virtual time does not move until all of them have joined. `--closed-group` reports a group that is quiet with nothing due as a stall, and the run is VOID. Equal deadlines are released by member slot, then thread, never by arrival.
+- Program and tools. `tests/guest/mp_group` (a test fixture), launched by `engine/guest/run_mp.sh`. warpd gets exactly `--runmask 8 --hold --closed-group`, one `--admit-only <pid>` per process, and `--exit-when-empty`. Each process runs under `warp-run --lib <batch>/libwarp.so --member <n> --events`, with no thread limit. Runner `engine/run_mp_counted.py`, plan `scenarios/runs/mp-counted.json`, receipts `evidence/counted-mp/runs.json`, check `python3 tools/verify_evidence.py --counted-mp evidence/counted-mp/runs.json`.
+- Five runs per case, with fresh processes for each run:
+
+| Case | Group | Pass rule, in 5 of 5 runs |
+|---|---|---|
+| mp-ties | two processes, 20 rounds; in each round both wait for the same virtual instant, and which one reaches warpd first changes from run to run | NO_FAILURE; the members' events are exactly the expected list (`mp_expected` in `tools/verify_evidence.py`); the same normalized event hash in all 5 runs |
+| mp-threads | one process with two threads, the same program | the same rule as mp-ties |
+| mp-msg | two processes, 10 rounds; the client sends each request with MsgSend and waits for the reply while the server sleeps half a virtual second | the same rule as mp-ties, with `mp_expected('msg', 10)` |
+| mp-refuse | two processes; one makes one real timed wait of 3 seconds (`sigtimedwait`, which libwarp does not wrap) | VOID, with exactly one `uncovered` event, for member 1, thread 0, state SIGWAITINFO |
+| mp-stall | two processes that each wait for the other after sleeping 1 and 2 virtual seconds (a deadlock) | VOID, with one void event at virtual second 2 that gives the stall reason and both threads blocked in SEM |
+
+- A run counts only with warpd's reader self-test line, the binary re-hash line, the launch above exactly (in its receipt), warpd exit 0, the guest command exit 0, and member exits 0 (mp-ties, mp-threads, mp-msg, mp-refuse) or 137, ended by warpd (mp-stall). Every run is kept, VOID ones included.
+- The pass rules use virtual time only. Host load can make a run take longer; it does not enter any rule. Real durations are not recorded.
+- What these runs do not show: that every wait a program can make is covered (only libwarp's wrapped calls park; other timed waits are found by sampling), that a member killed by a signal at the moment warpd stops it is always handled, or anything about a group that a process outside it acts on.
