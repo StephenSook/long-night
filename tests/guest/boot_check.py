@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,8 +108,12 @@ def main(argv: list[str]) -> int:
             rc, warp = sh("cat /dev/warp")
             info["cat_dev_warp"] = warp.strip()
         command = "sudo -n /proc/boot/longnight check"
-    res = guest("run", "--timeout", "120", "--", command, timeout=120)
+    # The guest echoes the exit status itself: on this console the status the
+    # driver read back was sometimes 1 for another nonzero status.
+    res = guest("run", "--timeout", "120", "--", f"{command}; echo longnight-exit=$?", timeout=120)
     lines = [ln for ln in res.stdout.splitlines() if ln.startswith("longnight check: ")]
+    status = re.findall(r"^longnight-exit=(\d+)$", res.stdout, re.M)
+    exit_status = int(status[0]) if len(status) == 1 else None
     if args.expect == "pass":
         _, slog2 = sh("sudo -n slog2info -b warpd,lnwatch")
         info["slog2"], dropped = slog2_public(slog2)
@@ -118,20 +123,20 @@ def main(argv: list[str]) -> int:
     folder = EVIDENCE / run_id
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "check.txt").write_text(f"$ {command.replace('sudo -n ', '')}\n" + "\n".join(lines) +
-                                      f"\nexit status {res.returncode}\n")
-    ok = res.returncode == EXPECT[args.expect] and bool(lines)
+                                      f"\nexit status {exit_status}\n")
+    ok = exit_status == EXPECT[args.expect] and bool(lines)
     if args.expect == "pass":
         ok = ok and lines[-1] == "longnight check: PASS" and info.get("slog2_dropped_lines") == 0
     result = {"run_id": run_id, "code_sha": code_sha, "expect": args.expect, "want_exit": EXPECT[args.expect],
-              "exit": res.returncode, "pass": ok, "longnight_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+              "exit": exit_status, "pass": ok, "longnight_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               **info}
     (folder / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
     manifest = json.loads((EVIDENCE / "runs.json").read_text()) if (EVIDENCE / "runs.json").exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "expect": args.expect,
-                             "exit": res.returncode, "pass": ok})
+                             "exit": exit_status, "pass": ok})
     (EVIDENCE / "runs.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print("\n".join(lines))
-    print(f"exit {res.returncode}, want {EXPECT[args.expect]}: {'PASS' if ok else 'FAIL'}")
+    print(f"exit {exit_status}, want {EXPECT[args.expect]}: {'PASS' if ok else 'FAIL'}")
     print(f"evidence: {folder.relative_to(ROOT).as_posix()}")
     return 0 if ok else 1
 
