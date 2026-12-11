@@ -404,9 +404,10 @@ static clockid_t cond_clock(const pthread_cond_t *cond)
 
 /* No try: a condvar keeps no state to find already set. The mutex is let go
  * for the park and taken again before returning, as a real wait does, even
- * when the deadline has already passed. Cancellation is held off during the
- * park and acted on once the mutex is held again, so a cancelled waiter's
- * cleanup runs with the mutex locked, as POSIX requires. Limit: the condvar
+ * when the deadline has already passed. A cancellation pending at entry acts
+ * at once; one that arrives during the park is held off and acted on once the
+ * mutex is held again (at the deadline), so a cancelled waiter's cleanup runs
+ * with the mutex locked, as POSIX requires. Limit: the condvar
  * itself is not watched, so a pthread_cond_signal from another thread or
  * process during the park is seen at the deadline (single-thread members,
  * the counted shape, have no one else to signal). */
@@ -416,6 +417,7 @@ static int cond_until(pthread_cond_t *cond, pthread_mutex_t *mutex, clockid_t cl
     int r = warp_deadline(clock, 1, abs, &deadline);
     if (r != 0) return r;
     (void)cond;
+    pthread_testcancel(); /* a cancellation already pending acts now, with the mutex held */
     int cancel;
     pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cancel);
     r = pthread_mutex_unlock(mutex);
