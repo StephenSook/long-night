@@ -1423,6 +1423,42 @@
    "rc": 0,
    "run_id": "planted-reserved-kinds-20261211T023345Z",
    "test": "reserved_kinds"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "79344938563a60d24bf28bb1bb38edb292f7bec246cf5c3a1de7bb5f76976da1"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "the member printed WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 86 (WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run because it was stopped",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "0d0fe22f4a7c887ea3fff5adec6db6673248ea61",
+   "label": "qnx-map-proof",
+   "log": "evidence/planted/planted-warp-lost-20261211T023923Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-20261211T023923Z",
+   "test": "lost"
   }
  ]
 }
