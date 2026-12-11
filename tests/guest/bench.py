@@ -298,6 +298,7 @@ class Stream:
             raise SystemExit("bench: the bridge never answered on 8091")
         self.frames: list[tuple[str, dict, int]] = []
         self.aborted = False
+        self.silences = 0  # read timeouts: 5 s with no byte from the bridge
 
     def until(self, done, seconds: float, abort=None, every: float = 5.0) -> bool:
         """Reads frames until done(frames) is true or seconds pass; says which.
@@ -316,7 +317,16 @@ class Stream:
                     self.aborted = True
                     return False
                 next_check = time.monotonic() + every
-            raw = self.resp.readline()
+            try:
+                raw = self.resp.readline()
+            except TimeoutError:
+                # Heartbeats come every 400 ms, so 5 s of silence is a defect:
+                # record it (a check fails on it) and keep reading.
+                self.silences += 1
+                tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
+                print(f"bench: the stream was silent for 5 s after {len(self.frames)} frames; last: {tail}",
+                      file=sys.stderr)
+                continue
             if not raw:
                 return False
             size += len(raw)
@@ -428,6 +438,7 @@ def main(argv: list[str]) -> int:
     frames, snapshot = [], {}
     placed = ""
     launch_failed = False
+    silences = 0
     watch = {"down": False, "up": False, "misses_counted": False}
     try:
         stream = Stream(args.timeout)
@@ -435,8 +446,10 @@ def main(argv: list[str]) -> int:
         # stream: check its exit record as well, and stop at once if it failed.
         stream.until(aged_back, args.timeout, abort=aged_launch_failed)
         launch_failed = stream.aborted
+        silences = stream.silences
         # The watchdog's DOWN path: stop lnwatch, see DOWN, resume it, see UP.
         watch = watchdog_step(stream)
+        silences = stream.silences
         stream.close()
         frames = stream.frames
         with urllib.request.urlopen(f"{URL}/snapshot.json", timeout=10) as r:
@@ -482,6 +495,7 @@ def main(argv: list[str]) -> int:
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
     checks.append(("the aged copy launched (no exit record before it joined)", not launch_failed))
+    checks.append(("the stream was never silent for 5 s (heartbeats every 400 ms)", silences == 0))
     checks.append(("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
                    watch["down"] and watch["up"]))
     checks.append(("lnwatch counted the beats it missed while stopped", watch["misses_counted"]))
