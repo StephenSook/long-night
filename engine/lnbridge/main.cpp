@@ -47,6 +47,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #ifdef __QNXNTO__
 #include <sys/neutrino.h>
 #endif
@@ -201,24 +202,45 @@ struct Twin {
     std::string exe;
     bool known = false; // a start has been seen
     const ln_breath_page *page = nullptr;
+    std::uint64_t token = 0; // the writer lifetime last read
     std::uint64_t last_seq = UINT64_MAX;
     std::string frame; // the last twin payload sent
 };
 
-Breath read_breath(Twin &t)
+void drop_page(Twin &t)
+{
+    if (t.page) munmap(const_cast<ln_breath_page *>(t.page), sizeof(ln_breath_page));
+    t.page = nullptr;
+}
+
+// Reads the twin's breath page. The name is mapped again whenever the page
+// is not ours to read: wrong magic or version, or a writer pid that is not
+// the twin's (the writer restarted under the same name). An object smaller
+// than the layout is never mapped.
+Breath read_breath(Twin &t, int pid)
 {
     Breath b;
     if (!t.page) {
         int fd = shm_open(t.shm.c_str(), O_RDONLY, 0);
         if (fd < 0) return b;
+        struct stat st;
+        if (fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(ln_breath_page))) {
+            close(fd);
+            return b;
+        }
         void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
         close(fd);
         if (m == MAP_FAILED) return b;
         t.page = static_cast<const ln_breath_page *>(m);
     }
     const ln_breath_page *p = t.page;
-    if (p->magic != LN_BREATH_MAGIC || p->version != LN_BREATH_VERSION) return b;
+    if (p->magic != LN_BREATH_MAGIC || p->version != LN_BREATH_VERSION ||
+        static_cast<int>(__atomic_load_n(&p->pid, __ATOMIC_ACQUIRE)) != pid) {
+        drop_page(t);
+        return b;
+    }
     for (int tries = 0; tries < 8; tries++) {
+        std::uint64_t k1 = __atomic_load_n(&p->token, __ATOMIC_ACQUIRE);
         std::uint64_t g1 = __atomic_load_n(&p->gen, __ATOMIC_ACQUIRE);
         if (g1 & 1) continue;
         b.seq = __atomic_load_n(&p->seq, __ATOMIC_RELAXED);
@@ -226,7 +248,11 @@ Breath read_breath(Twin &t)
         b.value_ppm = __atomic_load_n(&p->value_ppm, __ATOMIC_RELAXED);
         b.pid = __atomic_load_n(&p->pid, __ATOMIC_RELAXED);
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&p->gen, __ATOMIC_RELAXED) == g1) {
+        if (__atomic_load_n(&p->gen, __ATOMIC_RELAXED) == g1 && __atomic_load_n(&p->token, __ATOMIC_RELAXED) == k1) {
+            if (k1 != t.token) {
+                t.token = k1; // a new writer lifetime: its seq starts again
+                t.last_seq = UINT64_MAX;
+            }
             b.ok = b.value_ppm <= 1'000'000;
             return b;
         }
@@ -411,7 +437,7 @@ struct Bench {
             broadcast("twin", payload);
         }
         if (!alive) return;
-        Breath b = read_breath(t);
+        Breath b = read_breath(t, pid);
         if (!b.ok || static_cast<int>(b.pid) != pid || b.seq == t.last_seq) return;
         t.last_seq = b.seq;
         char value[32];

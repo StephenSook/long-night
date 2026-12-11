@@ -95,7 +95,9 @@ static void usage(void)
 
 static struct ln_breath_page *breath_open(const char *name)
 {
-    int fd = shm_open(name, O_RDWR | O_CREAT, 0644);
+    /* A fresh object for each writer lifetime, readable by its owner only. */
+    shm_unlink(name);
+    int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
     if (fd < 0 || ftruncate(fd, sizeof(struct ln_breath_page)) != 0) _exit(1);
     struct ln_breath_page *p = mmap(NULL, sizeof *p, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -103,6 +105,7 @@ static struct ln_breath_page *breath_open(const char *name)
     __atomic_store_n(&p->gen, 1, __ATOMIC_RELAXED);
     p->magic = LN_BREATH_MAGIC;
     p->version = LN_BREATH_VERSION;
+    p->token = ((uint64_t)getpid() << 32) ^ mono_ns();
     p->pid = (uint32_t)getpid();
     p->seq = 0;
     p->app_ms = 0;

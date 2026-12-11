@@ -10,14 +10,19 @@ import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+from multiprocessing import shared_memory
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "engine" / "lnbridge" / "main.cpp"
+PAGE = struct.Struct("<IIQQQQII")  # engine/include/ln_breath.h, version 2
+MAGIC, VERSION = 0x52424E4C, 2
 
 
 def compiler():
@@ -132,6 +137,94 @@ class HttpTest(BridgeTestCase):
             s.close()
         time.sleep(0.3)
         self.assertTrue(self.exchange(b"GET /snapshot.json HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 200 "))
+
+
+class Writer:
+    """A stand-in for ventd's breath writer: one shared-memory page, one pid."""
+
+    def __init__(self, name, pid, token, size=PAGE.size):
+        self.shm = shared_memory.SharedMemory(name=name, create=True, size=size)
+        self.pid, self.token, self.seq, self.gen = pid, token, 0, 2
+        self.stopped = threading.Event()
+        if size >= PAGE.size:
+            self.write()
+            self.thread = threading.Thread(target=self.run, daemon=True)
+            self.thread.start()
+
+    def write(self):
+        PAGE.pack_into(self.shm.buf, 0, MAGIC, VERSION, self.token, self.gen, self.seq, self.seq * 100,
+                       500000, self.pid)
+
+    def run(self):
+        while not self.stopped.wait(0.05):
+            self.gen += 1
+            PAGE.pack_into(self.shm.buf, 0, MAGIC, VERSION, self.token, self.gen, self.seq, self.seq * 100,
+                           500000, self.pid)
+            self.seq += 1
+            self.gen += 1
+            self.write()
+
+    def close(self):
+        self.stopped.set()
+        if hasattr(self, "thread"):
+            self.thread.join()
+        self.shm.close()
+        self.shm.unlink()
+
+
+class BreathTest(BridgeTestCase):
+    def sleeper(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def frames(self, seconds):
+        s = self.connect()
+        s.sendall(b"GET /events HTTP/1.1\r\n\r\n")
+        s.settimeout(0.2)
+        data, end = b"", time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                chunk = s.recv(65536)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            data += chunk
+        s.close()
+        out = []
+        for block in data.split(b"\r\n\r\n", 1)[-1].decode().split("\n\n"):
+            lines = block.strip().splitlines()
+            if len(lines) == 2:
+                out.append((lines[0][7:], json.loads(lines[1][6:])))
+        return out
+
+    def test_a_recreated_breath_page_is_picked_up(self):
+        first = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n")
+        writer = Writer(self.prefix[1:] + "-rt", first.pid, 1)
+        self.start()
+        seen = [d for e, d in self.frames(1.0) if e == "breath" and d["twin"] == "rt"]
+        self.assertTrue(seen, "no breath from the first writer")
+        # The writer restarts: a new process, a new object under the same name.
+        writer.close()
+        second = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n{second.pid}\n")
+        first.kill()
+        writer = Writer(self.prefix[1:] + "-rt", second.pid, 2)
+        self.addCleanup(writer.close)
+        later = [d for e, d in self.frames(1.5) if e == "breath" and d["twin"] == "rt"]
+        self.assertTrue(later, "the bridge kept the old object and never read the new writer")
+
+    def test_a_page_smaller_than_the_layout_is_not_read(self):
+        proc = self.sleeper()
+        (self.bench / "aged.starts").write_text(f"{proc.pid}\n")
+        small = Writer(self.prefix[1:] + "-aged", proc.pid, 1, size=8)
+        self.addCleanup(small.close)
+        self.start()
+        frames = self.frames(0.8)
+        self.assertFalse([d for e, d in frames if e == "breath"])
+        self.assertIsNone(self.proc.poll(), "lnbridge died on a short page")
 
 
 if __name__ == "__main__":
