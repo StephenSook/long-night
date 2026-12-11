@@ -53,6 +53,9 @@ CLOCK_FIELDS = {"ratio", "time_ratio", "clock_ratio", "speedup", "speed_up", "x_
                 "wake_rate", "wakes_per_second", "days_per_minute", "days_per_real_minute",
                 "virtual_days_per_minute", "virtual_days_per_real_minute", "virtual_per_real"}
 PROSE_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
+# warpd's scan and poll counts with a value: polls come at a real-time
+# interval, so either count gives a run's real duration. "[removed]" passes.
+REAL_TIME_COUNT = re.compile(r"\b(polls|scans)\s*[=:]\s*\"?\d")
 FIELD_DIRS = {"config", "web"}
 FIELD = re.compile(r"""("(?:[^"\\]|\\.)*"|'[^'\n]*'|\b[a-zA-Z_]\w*)\s*[:=]""")
 ESCAPED_FIELD = re.compile(r'\\"([a-zA-Z_]\w*)\\"\s*:')
@@ -141,6 +144,8 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
                 for match in BUILD_FLAG.finditer(text):
                     report("-std=gnu++20", match.start())
             if top in EVIDENCE_DIRS | SOURCE_DIRS | FIELD_DIRS:
+                for match in REAL_TIME_COUNT.finditer(text):
+                    report(f"real-time count {match[1]} with a value", match.start())
                 for key, offset in private_fields(text, path.suffix.lower() in PROSE_SUFFIXES):
                     report(f"private timing field {key}", offset)
     return findings, sources

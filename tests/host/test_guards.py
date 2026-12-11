@@ -178,6 +178,15 @@ class GuardsTest(unittest.TestCase):
                 ("f", "Explain how attribution is checked")]
         self.assertEqual(offending(bad + good), ["a", "b", "c", "d", "g"])
 
+    def test_real_time_counts_are_refused_with_a_value_and_pass_once_removed(self):
+        po, sc = "pol" + "ls", "sca" + "ns"
+        self.write("evidence/planted/run.txt", f"warpd: done events=3 releases=1440 {sc}=1445 {po}=5\n")
+        self.write("docs/note.md", f"{sc}: 12\n")
+        self.write("evidence/serial/boot.log", f"warpd: done {sc}=[removed] {po}=[removed]\n")
+        found = scan(self.root)
+        self.assertEqual(sorted(f.split(":")[0] for f in found), ["docs/note.md", "evidence/planted/run.txt",
+                                                                   "evidence/planted/run.txt"], found)
+
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
         self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")

@@ -1,6 +1,6 @@
 # Long Night: serial console of the ln guest (QNX 8.0 x86_64 in QEMU) from power-on to one smoke run's verdict,
 # 2026-12-11. Captured by QEMU's chardev logfile; carriage returns, terminal escape codes and other control bytes removed.
-# Removed: 3 QNX startup timing lines, 2 lines about the VNC server's default password, and warpd's poll count (it tracks real run time). SHA-256 of the raw capture: 9ef0308aae62dd64eb550b77bfcabc91cc579602b345d8652e59e6cbc9592bfc
+# Removed: 3 QNX startup timing lines, 2 lines about the VNC server's default password, and warpd's scan and poll counts (they track real run time). SHA-256 of the raw capture: 9ef0308aae62dd64eb550b77bfcabc91cc579602b345d8652e59e6cbc9592bfc
 
 non UEFI or UEFI+CSM boot
 ACPI table not found (0x4746434d)
@@ -225,7 +225,7 @@ Bcba4ff895b
 run1-hashes /tmp/ln/batch-f92fae71fb55-39d3cba1579a ok
 warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)
 warpd: ready path=/dev/warp pid=888862 prio=30 runmask=0x8 log=/tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl
-warpd: done outcome=FAIL_DETECTED events=8194 releases=245760 scans=246551 polls=[removed] elapsed_ns=14745600000000000
+warpd: done outcome=FAIL_DETECTED events=8194 releases=245760 scans=[removed] polls=[removed] elapsed_ns=14745600000000000
 run1-status /tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl ventd=3 warpd=0
 Ecba4ff895b rc=0
 [qnxuser@qnxqemu ~]$ echo B5a8f08cf82; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64978/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo E5a8f08cf82 rc=$?
