@@ -29,6 +29,14 @@ class WardSeededSourceTest(unittest.TestCase):
         quiet = json.loads((ROOT / "scenarios" / "ward-quiet.json").read_text())
         self.assertEqual(self.define("TABLE_SLOTS"), quiet["capacity"])
 
+    def test_the_horizon_and_the_breath_token_fail_closed(self):
+        # --days is capped where the horizon in ns still fits 64 bits, and a
+        # breath writer without entropy exits rather than reuse a token.
+        self.assertRegex(self.c, r"horizon_days > 36525")
+        self.assertRegex(self.c, r'open\("/dev/urandom", O_RDONLY\);\n\s*if \(rnd < 0 \|\| read\(rnd, &token, sizeof token\) '
+                                 r'!= \(ssize_t\)sizeof token\) _exit\(1\);')
+        self.assertNotIn("getpid() << 32", self.c)
+
     def test_splitmix64_uses_the_model_constants(self):
         for constant in ("9E3779B97F4A7C15", "BF58476D1CE4E5B9", "94D049BB133111EB"):
             self.assertIn(f"0x{constant}", self.c.upper().replace("0X", "0x"))

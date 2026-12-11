@@ -126,12 +126,11 @@ static struct ln_breath_page *breath_open(const char *name)
     p->version = LN_BREATH_VERSION;
     /* The token must differ between lifetimes even when the pid is reused and
      * the (virtual) clock starts again at zero, so it comes from /dev/urandom;
-     * the pid and the clock are only a fallback. */
+     * without it ventd exits 1 rather than reuse a token. */
     uint64_t token = 0;
     int rnd = open("/dev/urandom", O_RDONLY);
-    if (rnd < 0 || read(rnd, &token, sizeof token) != (ssize_t)sizeof token)
-        token = ((uint64_t)getpid() << 32) ^ mono_ns();
-    if (rnd >= 0) close(rnd);
+    if (rnd < 0 || read(rnd, &token, sizeof token) != (ssize_t)sizeof token) _exit(1); /* fail closed */
+    close(rnd);
     p->token = token;
     p->pid = (uint32_t)getpid();
     p->seq = 0;
@@ -191,7 +190,9 @@ int main(int argc, char **argv)
             usage();
         }
     }
-    if (!have_defect || period_ms == 0 || horizon_days == 0 || (seeded && defect != TABLE)) usage();
+    /* At most 100 years (36,525 days), so the horizon in ns cannot wrap 64 bits. */
+    if (!have_defect || period_ms == 0 || horizon_days == 0 || horizon_days > 36525 || (seeded && defect != TABLE))
+        usage();
     const uint64_t period = period_ms * 1000000ULL;
 
     unsigned used = 0;           /* alarm table slots in use */
