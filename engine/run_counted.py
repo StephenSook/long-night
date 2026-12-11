@@ -15,7 +15,7 @@ re-hashed, their hashes written to SUMS in that folder, and every run starts
 from there. run1.sh re-hashes the binaries against SUMS right before each
 launch and prints "run1-hashes <folder> ok"; a run without that line is VOID.
 
-Each run gets a receipt in <out>/runs.json (format longnight-receipt/2): the
+Each run gets a receipt in <out>/runs.json (format longnight-receipt/3): the
 SHA-256 of the whole pulled log, the run id, case, code SHA, guest uname,
 the hashes of the binaries pushed and the warpd and ventd exit statuses. After the runs,
 tools/verify_evidence.py --counted --runs <out>/runs.json checks each case.
@@ -28,6 +28,7 @@ and --skip-build reuses them only when it does.
 Real durations go to .private/timing/ only (QNX licence 4.6(i)).
 
 Usage: python3 -I engine/run_counted.py [--case table|wrap|none ...] [--runs N] [--out DIR] [--skip-build] [--smoke]
+       python3 -I engine/run_counted.py --forecast [--skip-build]   (the pre-registered on-target forecast)
 
 --smoke writes to .private/smoke/ instead of evidence/ and allows uncommitted code;
 smoke runs are never counted.
@@ -50,11 +51,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from host.refmodel import scenario  # noqa: E402
+from host.forecast import forecast, samples_before  # noqa: E402
+from host.refmodel import DAY_NS, scenario  # noqa: E402
 from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, launch_problem,  # noqa: E402
                                    WARPD_MEMBER, canonical_event, counted_ventd_argv, read_run)
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
+FORECAST_PLAN = ROOT / "scenarios" / "runs" / "forecast.json"
 GUEST_DIR = "/tmp/ln"
 BINARIES = {
     "warpd": "build-qnx/engine/warpd",
@@ -190,14 +193,33 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
             "runner_verdict": verdict, "runner_note": "; ".join(why)}
 
 
+def forecast_of_log(log: Path, seed: int, cutoff_day: float, resamples: int) -> dict:
+    """host/forecast.py on a run's own log: the table samples up to cutoff_day only.
+
+    Says whether the run's own failure day lies inside the 95% interval. The
+    bootstrap is seeded with the scenario seed, as in the host calibration.
+    """
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    samples, capacity = samples_before(records, cutoff_day)
+    result = forecast(samples, capacity, resamples=resamples, seed=seed)
+    failure = records[-1].get("failure_vns") if records and records[-1].get("type") == "result" else None
+    day = None if failure is None else round(failure / DAY_NS, 6)
+    low, high = round(result.low, 6), round(result.high, 6)
+    return {"cutoff_day": cutoff_day, "resamples": resamples, "bootstrap_seed": seed,
+            "point_day": round(result.day, 6), "low": low, "high": high, "failure_day": day,
+            "hit": day is not None and low <= day <= high, "label": "uncalibrated"}
+
+
 def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
-            out_root: Path, smoke: bool, code_sha: str, batch: str) -> dict:
+            out_root: Path, smoke: bool, code_sha: str, batch: str, seed: int | None = None,
+            label: str | None = None) -> dict:
     started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    run_id = f"{label or case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
-        "scenario": spec["scenario"], "seed": sc.get("default_seed", 0), "code_sha": code_sha,
+        "scenario": spec["scenario"], "seed": sc.get("default_seed", 0) if seed is None else seed,
+        "code_sha": code_sha,
         "guest_uname": uname, "qemu_cmd": qemu_cmd,
         "prereg_sha": git("log", "-1", "--format=%H", "--", "docs/PREREG.md"),
         "started_utc": started.isoformat().replace("+00:00", "Z"),
@@ -219,7 +241,7 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
     if res.returncode == 124:
         note = "guest command timed out; warpd stopped with SIGTERM"
         guest("run", "--timeout", "30", "--", "sudo -n slay -f warpd; sleep 2")
-    out_dir = out_root / case
+    out_dir = out_root / (label or case)
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
     pulled = guest("pull", remote_log, str(log))
@@ -263,7 +285,12 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", default="evidence/counted-3", help="output folder under the repo (default %(default)s)")
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--forecast", action="store_true",
+                    help="run the on-target forecast seeds of scenarios/runs/forecast.json "
+                         "into evidence/forecast-on-target/ instead of the counted cases")
     args = ap.parse_args(argv)
+    if args.forecast and args.out == ap.get_default("out"):
+        args.out = "evidence/forecast-on-target"
     rundef = json.loads(RUNDEF.read_text(encoding="utf-8"))
     cases = args.case or list(rundef["cases"])
     runs = args.runs or rundef["runs_per_case"]
@@ -331,6 +358,9 @@ def main(argv: list[str]) -> int:
     if period_ms != COUNTED_PERIOD_MS and not args.smoke:
         print(f"run_counted: profile period {period_ms} ms is not the preregistered {COUNTED_PERIOD_MS} ms")
         return 2
+    if args.forecast:
+        return forecast_runs(rundef, uname, qemu_cmd, out_root, args.smoke, code_sha, batch, binaries,
+                             manifest, manifest_path)
     for case in cases:
         spec = rundef["cases"][case]
         try:
@@ -360,6 +390,47 @@ def main(argv: list[str]) -> int:
         print(f"verify_evidence --counted --runs ({case}): rc={check.returncode}\n{check.stdout.strip()}")
         rc |= check.returncode
     return 1 if rc else 0
+
+
+def forecast_runs(rundef: dict, uname: str, qemu_cmd: str, out_root: Path, smoke: bool, code_sha: str,
+                  batch: str, binaries: dict, manifest: dict, manifest_path: Path) -> int:
+    """The pre-registered on-target forecast (docs/PREREG.md, scenarios/runs/forecast.json).
+
+    One run per seed, launched exactly like a counted run but with ventd's
+    ward-seeded mode (--seed). Each log must verify (its events equal the host
+    model's for that seed); then host/forecast.py runs on the log's own table
+    samples up to the cutoff day. Pass: every run clean and verified, and
+    every failure day inside its interval.
+    """
+    plan = json.loads(FORECAST_PLAN.read_text(encoding="utf-8"))
+    period_ms = rundef["profile"]["period_ms"]
+    base = counted_ventd_argv(plan["case"], rundef)
+    hits = 0
+    for i, seed in enumerate(plan["seeds"], 1):
+        ventd_argv = [*base, "--seed", str(seed)]
+        rec = one_run(plan["case"], {"scenario": plan["scenario"]}, ventd_argv, i, uname, qemu_cmd, out_root,
+                      smoke, code_sha, batch, seed=seed, label="ward")
+        if git("rev-parse", "HEAD") != code_sha:
+            print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
+            return 2
+        clean = rec["runner_verdict"] == "COUNTED" and rec["verify_rc"] == 0
+        rec.update(code_sha=code_sha, binary_sha256=binaries, profile=rundef["profile"]["name"],
+                   period_ms=period_ms, run_kind="forecast", seed=seed,
+                   forecast=forecast_of_log(ROOT / rec["log"], seed, plan["cutoff_day"], plan["resamples"])
+                   if clean else None)
+        hit = clean and rec["forecast"]["hit"]
+        hits += hit
+        manifest["runs"].append(rec)
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+        f = rec["forecast"] or {}
+        print(f"{rec['run_id']}: seed {seed} {rec['outcome']} day={rec['failure_day']} "
+              f"interval=[{f.get('low')}, {f.get('high')}] {'HIT' if hit else 'MISS'} "
+              f"verdict={rec['runner_verdict']} verify: {rec['verify']}", flush=True)
+    n = len(plan["seeds"])
+    print(f"forecast: {hits} of {n} failure days inside their interval: {'PASS' if hits == n else 'FAIL'} "
+          "(interval uncalibrated)")
+    return 0 if hits == n else 1
 
 
 if __name__ == "__main__":
