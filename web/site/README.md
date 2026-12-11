@@ -1,6 +1,7 @@
 # Long Night website
 
-Run the site from this directory with Node 22.13 or a newer LTS and Python 3.
+Run the site from this directory with Node 22.13 or later in the 22.x series,
+or Node 24 or later, and Python 3.
 
 ```sh
 npm ci
@@ -27,8 +28,9 @@ Run `npm ci` and `npm run dev` here. Open `/panel` on the local site.
 - Guest. Start `lnbridge` on guest port 8080 when it is available. Forward
   that port to `127.0.0.1:8091` in QEMU. Use Setup to change the bridge address.
 
-If the guest is unavailable, select **Replay the recorded run**. The
-panel loads a verified model log and labels it REFERENCE MODEL.
+If the guest is unavailable, select **Replay the reference model**. The
+panel takes the fault from a verified model log, draws illustrative
+breaths and labels it REFERENCE MODEL.
 See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
 
 ## Evidence files
@@ -37,19 +39,19 @@ See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
 whether Home can replay them. To switch to guest evidence, add the guest
 JSONL files and update the manifest. Use `qnx-guest` for guest logs whose
 `guest_uname` starts with `QNX`. Use `reference-model` for model logs.
-Set `replay` to true for the planted runs you want on Home, with one entry
-per defect. Keep repeats and fixed cases on Evidence by setting it to false.
+Set `replay` to true for eligible planted failures, with one entry per
+defect. Home omits fixed cases even when `replay` is true.
 
-From the repository root, rebuild the original reference fixtures with
-`python3 -m web.site.scripts.model_evidence`. This writes the model manifest,
-the two model logs and `src/prereg.json` for the TypeScript browser verifier.
+From the repository root, `python3 -m web.site.scripts.model_evidence`
+writes the model fixtures and the browser rules: the model manifest, the
+two model logs and `src/prereg.json`.
 The script imports the evidence rules from `tools/verify_evidence.py`.
 Regenerating the fixtures restores the model manifest. For a scratch run,
 pass `--output` with a separate directory.
 
-Verify either log on its own with the command on its card. A browser PASS
-covers a single log. The Python verifier also supports a counted set from
-the QNX guest. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
+The browser recomputes the normalized event hash and checks the displayed
+day rule. Use the Python verifier for the full check: the command on each
+card checks one log, and the counted-run command checks guest receipts. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
 
 ## Replay controls
 
@@ -80,7 +82,7 @@ reduced motion it fades.
   codelab band on Home, the codelab stop on the Judge guide and the footer
   links. The blocks sit between `<!--codelab:start-->` and
   `<!--codelab:end-->` in the HTML.
-- [The QNX map](../../docs/QNX-MAP.md) supplies the Home cards and their
+- [The QNX map](../../docs/QNX-MAP.md) supplies the cards on Evidence and their
   `PLANNED`, `WIRED` or `CUT` status. After editing the map, run
   `python3 -m web.site.scripts.qnx_map` from the repository root to update
   `src/qnx-map.json`. The host tests check that the files agree.
@@ -89,10 +91,11 @@ reduced motion it fades.
 
 ## Search engines
 
-Until submission day the site stays out of search. With `"indexable": false`
-in `site.config.json`, every page carries
+Until submission day the config asks search engines to stay away. With
+`"indexable": false` in `site.config.json`, every page carries
 `<meta name="robots" content="noindex, nofollow">` and the build writes a
-`robots.txt` that disallows all crawlers. To open the site, set
+`robots.txt` disallow rule. These are directives; crawlers that ignore them
+are not stopped. To open the site, set
 `"indexable": true`, update the test that pins it to false in
 `tests/site-content.test.ts`, rebuild and redeploy. The tags go and
 `robots.txt` allows all.
