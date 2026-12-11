@@ -1,0 +1,23 @@
+# warpd and warp-run. Build inside the qnx-dev container (python3 -I engine/build.py
+# does the copy in, the build and the copy out):
+#   source ~/qnx800/qnxsdp-env.sh && make -C engine
+# Binaries go to build-qnx/engine/ (gitignored, never committed).
+
+OUT      := ../build-qnx/engine
+CC       := qcc -Vgcc_ntox86_64
+CXX      := q++ -Vgcc_ntox86_64_cxx
+CFLAGS   := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
+CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
+
+all: $(OUT)/warpd $(OUT)/warp-run
+
+$(OUT):
+	mkdir -p $(OUT)
+
+$(OUT)/warpd: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto.h | $(OUT)
+	$(CXX) $(CXXFLAGS) -pie -o $@ warpd/main.cpp
+
+$(OUT)/warp-run: warp-run/warp-run.c include/warp_proto.h | $(OUT)
+	$(CC) $(CFLAGS) -pie -o $@ warp-run/warp-run.c
+
+.PHONY: all

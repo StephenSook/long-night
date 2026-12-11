@@ -1,0 +1,745 @@
+// warpd: the /dev/warp resource manager, the virtual clock authority for one
+// group of member processes.
+//
+// - Members load libwarp.so with LD_PRELOAD. Each process says hello once and
+//   gets a read-only mapping of the clock page (shm_create_handle, O_RDONLY).
+// - A timed wait becomes a devctl(DCMD_WARP_PARK) that warpd does not answer
+//   at once: the sender stays REPLY-blocked and warpd keeps its rcvid in a
+//   min-heap of virtual deadlines (earliest first, ties broken by logical
+//   member slot, thread slot and timer id, never by the real clock).
+// - warpd releases exactly one entry at a time, and only while the whole group
+//   is quiescent: every thread of every member is either REPLY-blocked on a
+//   park that warpd holds, or blocked with no kernel timeout armed. It asks the
+//   kernel (devctl DCMD_PROC_TIDSTATUS on /proc/<pid>/ctl) instead of trusting
+//   the members. A thread blocked with a real kernel timeout is an escape: the
+//   group is not quiescent and warpd logs an `uncovered` event.
+// - Virtual timers deliver an event the member registered with
+//   MsgRegisterEvent on its /dev/warp connection (MsgDeliverEvent).
+// - Lines written to /dev/warp by a member become events in an append-only
+//   longnight-evidence/1 log, stamped with the virtual instant of the write.
+// - `cat /dev/warp` prints the current virtual time.
+//
+// Development and test tool, prototype, not for real-world use.
+
+#include <algorithm>
+#include <cerrno>
+#include <cinttypes>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <map>
+#include <queue>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+// Handlers receive the plain iofunc OCB.
+#define RESMGR_OCB_T struct _iofunc_ocb
+
+#include <devctl.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/dispatch.h>
+#include <sys/iofunc.h>
+#include <sys/mman.h>
+#include <sys/neutrino.h>
+#include <sys/procfs.h>
+#include <sys/states.h>
+#include <unistd.h>
+
+#include "../include/warp_proto.h"
+#include "evlog.hpp"
+
+namespace {
+
+constexpr std::uint64_t kSecond = 1'000'000'000ULL;
+constexpr std::uint64_t kDay = 86'400ULL * kSecond;
+
+struct Options {
+    const char *path = WARP_PATH;
+    const char *log_path = nullptr;
+    const char *header_path = nullptr;
+    bool exit_when_empty = false;
+    bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
+    std::uint64_t mono_base_ns = kSecond;
+    std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
+    int priority = 30;
+    unsigned runmask = 0; // 0 leaves the runmask alone
+    unsigned poll_us = 500;
+};
+
+struct Member {
+    pid_t pid = 0;
+    std::uint32_t slot = 0;
+    int ctl_fd = -1;
+    iofunc_ocb_t *hello_ocb = nullptr;
+};
+
+enum DueKind : std::uint32_t { kTimer = 0, kPark = 1 };
+
+struct Due {
+    std::uint64_t deadline;
+    std::uint32_t member;
+    std::uint32_t kind;
+    std::uint32_t tid;
+    std::int32_t timer_id;
+    std::uint64_t token;
+};
+
+struct DueLater {
+    bool operator()(const Due &a, const Due &b) const
+    {
+        return std::tie(a.deadline, a.member, a.kind, a.tid, a.timer_id, a.token) >
+               std::tie(b.deadline, b.member, b.kind, b.tid, b.timer_id, b.token);
+    }
+};
+
+struct Park {
+    rcvid_t rcvid;
+    pid_t pid;
+    std::int32_t tid;
+    std::uint64_t deadline;
+};
+
+struct VTimer {
+    pid_t pid = 0;
+    std::uint32_t member = 0;
+    rcvid_t rcvid = 0; // from the message that created it; used for MsgDeliverEvent
+    struct sigevent event{};
+    std::uint64_t expiry = 0; // absolute elapsed; 0 = disarmed
+    std::uint64_t interval = 0;
+    std::uint32_t overrun = 0;
+    std::uint64_t token = 0; // generation of the live heap entry
+};
+
+Options opt;
+evlog::Log elog;
+warp_page *page = nullptr;
+int page_fd = -1;
+pid_t self_pid = 0;
+
+std::map<pid_t, Member> members;                 // ordered: deterministic iteration
+std::unordered_map<iofunc_ocb_t *, pid_t> hello_ocbs;
+std::unordered_map<iofunc_ocb_t *, std::string> partial_lines;
+std::priority_queue<Due, std::vector<Due>, DueLater> heap;
+std::unordered_map<std::uint64_t, Park> parks;   // token -> park
+std::set<std::pair<pid_t, std::int32_t>> parked; // (pid, tid) now held by warpd
+std::map<std::pair<pid_t, std::int32_t>, VTimer> timers;
+std::set<std::tuple<std::uint32_t, std::uint32_t, unsigned>> uncovered_seen;
+std::uint64_t next_token = 1;
+std::uint32_t next_slot = 0;
+bool had_members = false;
+bool poll_armed = false;
+timer_t poll_timer;
+volatile std::sig_atomic_t stop_requested = 0;
+bool finished = false;
+std::uint64_t releases = 0, polls = 0, scans = 0;
+
+resmgr_connect_funcs_t connect_funcs;
+resmgr_io_funcs_t io_funcs;
+iofunc_attr_t warp_attr;
+
+std::uint64_t elapsed() { return page->elapsed_ns; }
+
+void set_elapsed(std::uint64_t ns)
+{
+    page->seq = page->seq + 1;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    page->elapsed_ns = ns;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    page->seq = page->seq + 1;
+}
+
+void log_event(std::uint32_t member, std::uint32_t tid, std::string_view kind, const std::string &detail)
+{
+    elog.event(elapsed(), member, tid, kind, detail);
+}
+
+const char *state_name(unsigned s)
+{
+    static const char *n[] = {"DEAD", "RUNNING", "READY", "STOPPED", "SEND", "RECEIVE", "REPLY", "MQ_SEND",
+                              "MQ_RECEIVE", "WAITPAGE", "SIGSUSPEND", "SIGWAITINFO", "NANOSLEEP", "MUTEX",
+                              "CONDVAR", "JOIN", "INTR", "SEM", "WAITCTX", "RWLOCK_READ", "RWLOCK_WRITE",
+                              "BARRIER", "PIPE"};
+    return s < sizeof n / sizeof n[0] ? n[s] : "UNKNOWN";
+}
+
+void finish_and_exit(int code)
+{
+    if (!finished) {
+        finished = true;
+        const char *outcome = "NONE";
+        if (elog.is_open()) {
+            elog.finish(&outcome);
+            elog.close_file();
+        }
+        page->alive = 0;
+        std::fprintf(stderr, "warpd: done outcome=%s events=%" PRIu64 " releases=%" PRIu64 " scans=%" PRIu64
+                             " polls=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
+                     outcome, elog.events(), releases, scans, polls, elapsed());
+    }
+    std::exit(code);
+}
+
+// --- quiescence -----------------------------------------------------------
+
+// One thread: true if it cannot run until warpd or another member acts.
+bool thread_quiet(const Member &m, const procfs_status &st)
+{
+    unsigned s = st.state;
+    if (s == STATE_DEAD) return true;
+    if (s == STATE_REPLY)
+        return st.blocked.connect.pid == self_pid && parked.count({m.pid, st.tid}) != 0;
+    bool timed = (st.timeout & _NTO_TIMEOUT_ACTIVE) != 0;
+    switch (s) {
+    case STATE_NANOSLEEP:
+        timed = true;
+        [[fallthrough]];
+    case STATE_RECEIVE:
+    case STATE_MQ_SEND:
+    case STATE_MQ_RECEIVE:
+    case STATE_SIGSUSPEND:
+    case STATE_SIGWAITINFO:
+    case STATE_MUTEX:
+    case STATE_CONDVAR:
+    case STATE_JOIN:
+    case STATE_INTR:
+    case STATE_SEM:
+    case STATE_RWLOCK_READ:
+    case STATE_RWLOCK_WRITE:
+    case STATE_BARRIER:
+        if (!timed) return true;
+        // A real kernel timeout inside the group: the wait escaped libwarp.
+        if (uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) {
+            std::string detail;
+            detail += "{\"state\":";
+            evlog::escape_into(detail, state_name(s));
+            detail += "}";
+            log_event(m.slot, static_cast<std::uint32_t>(st.tid - 1), "uncovered", detail);
+        }
+        return false;
+    default:
+        return false; // RUNNING, READY, SEND, REPLY elsewhere, STOPPED, WAITPAGE, WAITCTX
+    }
+}
+
+bool group_quiet()
+{
+    scans++;
+    for (auto &[pid, m] : members) {
+        procfs_status st;
+        std::memset(&st, 0, sizeof st);
+        st.tid = 1;
+        for (;;) {
+            int r = devctl(m.ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
+            if (r == ESRCH) break;
+            if (r != EOK) return false; // process going away: wait for its close
+            if (!thread_quiet(m, st)) return false;
+            st.tid++;
+        }
+    }
+    return true;
+}
+
+void arm_poll()
+{
+    if (poll_armed) return;
+    struct itimerspec its;
+    std::memset(&its, 0, sizeof its);
+    its.it_value.tv_nsec = static_cast<long>(opt.poll_us) * 1000;
+    if (timer_settime(poll_timer, 0, &its, nullptr) == 0) poll_armed = true;
+}
+
+// --- releases -------------------------------------------------------------
+
+void reply_park(rcvid_t rcvid, std::uint64_t deadline)
+{
+    struct {
+        struct _io_devctl_reply o;
+        union warp_msg d;
+    } rep;
+    std::memset(&rep, 0, sizeof rep);
+    rep.o.ret_val = 0;
+    rep.o.nbytes = sizeof rep.d;
+    rep.d.park.deadline_ns = deadline;
+    rep.d.park.now_ns = elapsed();
+    MsgReply(rcvid, EOK, &rep, sizeof rep); // a client that died meanwhile gives ESRCH; nothing to do
+}
+
+void push_timer(std::pair<pid_t, std::int32_t> key, VTimer &t)
+{
+    t.token = next_token++;
+    heap.push(Due{t.expiry, t.member, kTimer, 0, key.second, t.token});
+}
+
+bool stale(const Due &d)
+{
+    if (d.kind == kPark) return parks.count(d.token) == 0;
+    for (auto &[key, t] : timers)
+        if (key.second == d.timer_id && t.token == d.token && t.expiry == d.deadline) return false;
+    return true;
+}
+
+// Releases at most one entry. Returns true if it released one.
+bool release_one()
+{
+    while (!heap.empty() && stale(heap.top())) heap.pop();
+    if (heap.empty()) return false;
+    if (opt.quiesce_check && !group_quiet()) {
+        arm_poll();
+        return false;
+    }
+    Due d = heap.top();
+    heap.pop();
+    if (d.deadline > elapsed()) set_elapsed(d.deadline);
+    releases++;
+    if (d.kind == kPark) {
+        auto it = parks.find(d.token);
+        Park p = it->second;
+        parks.erase(it);
+        parked.erase({p.pid, p.tid});
+        reply_park(p.rcvid, p.deadline);
+        return true;
+    }
+    for (auto &[key, t] : timers) {
+        if (key.second != d.timer_id || t.token != d.token) continue;
+        if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1)
+            std::fprintf(stderr, "warpd: MsgDeliverEvent for timer %d failed: %s\n", key.second, std::strerror(errno));
+        if (t.interval) {
+            t.expiry += t.interval;
+            push_timer(key, t);
+        } else {
+            t.expiry = 0;
+            t.token = 0;
+        }
+        break;
+    }
+    return true;
+}
+
+void try_release()
+{
+    // Serialized: after each release the group must be quiescent again before
+    // the next, so a released thread always runs to its next block first.
+    while (release_one()) {
+    }
+}
+
+// --- members --------------------------------------------------------------
+
+void drop_member(pid_t pid)
+{
+    auto it = members.find(pid);
+    if (it == members.end()) return;
+    for (auto p = parks.begin(); p != parks.end();) {
+        if (p->second.pid == pid) {
+            parked.erase({p->second.pid, p->second.tid});
+            p = parks.erase(p);
+        } else {
+            ++p;
+        }
+    }
+    for (auto t = timers.begin(); t != timers.end();) t = t->first.first == pid ? timers.erase(t) : std::next(t);
+    if (it->second.ctl_fd >= 0) close(it->second.ctl_fd);
+    hello_ocbs.erase(it->second.hello_ocb);
+    members.erase(it);
+}
+
+Member *member_of(pid_t pid)
+{
+    auto it = members.find(pid);
+    return it == members.end() ? nullptr : &it->second;
+}
+
+// --- event lines ----------------------------------------------------------
+
+void take_line(Member &m, std::int32_t tid, std::string line)
+{
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.size() > 4000) line.resize(4000);
+    std::string kind, detail;
+    std::size_t sp = line.find(' ');
+    std::string head = line.substr(0, sp);
+    if (evlog::valid_kind(head)) {
+        std::string rest = sp == std::string::npos ? std::string("{}") : line.substr(sp + 1);
+        if (evlog::canon_flat_object(rest, detail)) kind = head;
+    }
+    if (kind.empty()) {
+        kind = "out";
+        detail = "{\"text\":";
+        evlog::escape_into(detail, line);
+        detail += "}";
+    }
+    log_event(m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
+}
+
+// --- resource manager handlers --------------------------------------------
+
+int on_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
+{
+    int status = iofunc_read_verify(ctp, msg, ocb, nullptr);
+    if (status != EOK) return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
+    std::uint64_t e = elapsed();
+    std::uint64_t real = opt.real_base_ns + e;
+    std::time_t secs = static_cast<std::time_t>(real / kSecond);
+    struct tm tmv;
+    gmtime_r(&secs, &tmv);
+    char date[40];
+    std::strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%S", &tmv);
+    char text[256];
+    int n = std::snprintf(text, sizeof text,
+                          "virtual day %" PRIu64 ".%06" PRIu64 "  elapsed_ns %" PRIu64 "  realtime %s.%09" PRIu64
+                          "Z  members %zu  parked %zu\n",
+                          e / kDay, (e % kDay) / (kDay / 1'000'000), e, date, real % kSecond, members.size(),
+                          parks.size());
+    std::size_t off = static_cast<std::size_t>(ocb->offset);
+    std::size_t len = static_cast<std::size_t>(n);
+    std::size_t give = off >= len ? 0 : std::min<std::size_t>(len - off, _IO_READ_GET_NBYTES(msg));
+    ocb->offset += give;
+    MsgReply(ctp->rcvid, static_cast<long>(give), text + std::min(off, len), give);
+    return _RESMGR_NOREPLY;
+}
+
+int on_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
+{
+    int status = iofunc_write_verify(ctp, msg, ocb, nullptr);
+    if (status != EOK) return status;
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
+    Member *m = member_of(ctp->info.pid);
+    if (!m) return EPERM; // only members of the aged group may log
+    std::size_t n = static_cast<std::size_t>(_IO_WRITE_GET_NBYTES(msg));
+    std::string data(n, '\0');
+    if (n && resmgr_msgread(ctp, data.data(), n, sizeof msg->i) != static_cast<ssize_t>(n)) return EIO;
+    std::string &buf = partial_lines[ocb];
+    buf += data;
+    std::size_t nl;
+    while ((nl = buf.find('\n')) != std::string::npos) {
+        take_line(*m, ctp->info.tid, buf.substr(0, nl));
+        buf.erase(0, nl + 1);
+    }
+    _IO_SET_WRITE_NBYTES(ctp, n);
+    return EOK;
+}
+
+int devctl_reply(resmgr_context_t *ctp, io_devctl_t *msg, const union warp_msg &out)
+{
+    std::memset(&msg->o, 0, sizeof msg->o);
+    msg->o.ret_val = 0;
+    msg->o.nbytes = sizeof out;
+    std::memcpy(_DEVCTL_DATA(msg->o), &out, sizeof out);
+    return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + sizeof out);
+}
+
+int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union warp_msg in)
+{
+    pid_t pid = ctp->info.pid;
+    if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
+    drop_member(pid); // a re-hello after fork or exec replaces the old entry
+    char path[64];
+    std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
+    int ctl = open(path, O_RDONLY | O_CLOEXEC);
+    if (ctl < 0) return errno;
+    shm_handle_t h;
+    if (shm_create_handle(page_fd, pid, O_RDONLY, &h, 0) == -1) {
+        int e = errno;
+        close(ctl);
+        return e;
+    }
+    std::uint32_t slot = next_slot;
+    if (in.hello.slot_hint >= 0) {
+        slot = static_cast<std::uint32_t>(in.hello.slot_hint);
+        for (auto &[p, m] : members)
+            if (m.slot == slot) {
+                close(ctl);
+                return EEXIST;
+            }
+    }
+    next_slot = std::max(next_slot, slot + 1);
+    Member m;
+    m.pid = pid;
+    m.slot = slot;
+    m.ctl_fd = ctl;
+    m.hello_ocb = ocb;
+    members[pid] = m;
+    hello_ocbs[ocb] = pid;
+    had_members = true;
+    union warp_msg out;
+    std::memset(&out, 0, sizeof out);
+    out.hello.version = WARP_PROTO_VERSION;
+    out.hello.member = slot;
+    out.hello.slot_hint = in.hello.slot_hint;
+    out.hello.page = h;
+    return devctl_reply(ctp, msg, out);
+}
+
+int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
+{
+    Member *m = member_of(ctp->info.pid);
+    if (!m) return EPERM;
+    std::uint64_t deadline = in.park.deadline_ns;
+    if (deadline <= elapsed()) {
+        union warp_msg out;
+        std::memset(&out, 0, sizeof out);
+        out.park.deadline_ns = deadline;
+        out.park.now_ns = elapsed();
+        return devctl_reply(ctp, msg, out);
+    }
+    std::uint64_t token = next_token++;
+    parks[token] = Park{ctp->rcvid, ctp->info.pid, ctp->info.tid, deadline};
+    parked.insert({ctp->info.pid, ctp->info.tid});
+    heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token});
+    return _RESMGR_NOREPLY;
+}
+
+int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg in)
+{
+    Member *m = member_of(ctp->info.pid);
+    if (!m) return EPERM;
+    union warp_msg out;
+    std::memset(&out, 0, sizeof out);
+    if (dcmd == DCMD_WARP_TIMER_NEW) {
+        // libwarp picks the id (so a default SIGALRM can carry it as its value).
+        std::int32_t id = in.timer.id;
+        if (id < WARP_TIMER_ID_BASE || timers.count({m->pid, id})) return EEXIST;
+        VTimer t;
+        t.pid = m->pid;
+        t.member = m->slot;
+        t.rcvid = ctp->rcvid;
+        t.event = in.timer.event;
+        timers[{m->pid, id}] = t;
+        out.timer.id = id;
+        return devctl_reply(ctp, msg, out);
+    }
+    auto it = timers.find({m->pid, in.timer.id});
+    if (it == timers.end()) return EINVAL;
+    VTimer &t = it->second;
+    std::uint64_t now = elapsed();
+    std::uint64_t left = t.expiry > now ? t.expiry - now : 0;
+    out.timer.id = in.timer.id;
+    if (dcmd == DCMD_WARP_TIMER_GET) {
+        out.timer.value_ns = t.expiry ? left : 0;
+        out.timer.interval_ns = t.interval;
+        out.timer.overrun = t.overrun;
+        return devctl_reply(ctp, msg, out);
+    }
+    if (dcmd == DCMD_WARP_TIMER_DEL) {
+        timers.erase(it); // its heap entry goes stale
+        return devctl_reply(ctp, msg, out);
+    }
+    // SET
+    out.timer.old_value_ns = t.expiry ? left : 0;
+    out.timer.old_interval_ns = t.interval;
+    t.interval = in.timer.interval_ns;
+    t.rcvid = ctp->rcvid;
+    if (in.timer.value_ns == 0) {
+        t.expiry = 0;
+        t.token = 0;
+    } else {
+        t.expiry = std::max(in.timer.value_ns, now);
+        push_timer(it->first, t);
+    }
+    return devctl_reply(ctp, msg, out);
+}
+
+int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
+{
+    int status = iofunc_devctl_default(ctp, msg, ocb);
+    if (status != _RESMGR_DEFAULT) return status;
+    int dcmd = msg->i.dcmd;
+    if (dcmd != DCMD_WARP_HELLO && dcmd != DCMD_WARP_PARK && dcmd != DCMD_WARP_TIMER_NEW &&
+        dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL)
+        return ENOTTY;
+    if (msg->i.nbytes < sizeof(union warp_msg)) return EINVAL;
+    union warp_msg in;
+    std::memcpy(&in, _DEVCTL_DATA(msg->i), sizeof in); // the receive buffer is reused after we return
+    switch (dcmd) {
+    case DCMD_WARP_HELLO: return on_hello(ctp, msg, ocb, in);
+    case DCMD_WARP_PARK: return on_park(ctp, msg, in);
+    default: return on_timer(ctp, msg, dcmd, in);
+    }
+}
+
+int on_unblock(resmgr_context_t *ctp, io_pulse_t *msg, RESMGR_OCB_T *ocb)
+{
+    for (auto it = parks.begin(); it != parks.end(); ++it) {
+        if (it->second.rcvid != ctp->rcvid) continue;
+        parked.erase({it->second.pid, it->second.tid});
+        parks.erase(it); // its heap entry goes stale
+        MsgError(ctp->rcvid, EINTR);
+        return _RESMGR_NOREPLY;
+    }
+    return iofunc_unblock_default(ctp, msg, ocb);
+}
+
+int on_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb)
+{
+    auto pl = partial_lines.find(ocb);
+    if (pl != partial_lines.end()) {
+        Member *m = member_of(ctp->info.pid);
+        if (m && !pl->second.empty()) take_line(*m, ctp->info.tid, pl->second);
+        partial_lines.erase(pl);
+    }
+    auto h = hello_ocbs.find(ocb);
+    if (h != hello_ocbs.end()) drop_member(h->second);
+    return iofunc_close_ocb_default(ctp, reserved, ocb);
+}
+
+int on_poll(message_context_t *, int, unsigned, void *)
+{
+    poll_armed = false;
+    polls++;
+    return 0; // try_release runs after every handled message
+}
+
+void on_signal(int) { stop_requested = 1; }
+
+// --- setup ----------------------------------------------------------------
+
+[[noreturn]] void usage()
+{
+    std::fprintf(stderr,
+                 "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
+                 "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n");
+    std::exit(2);
+}
+
+void parse(int argc, char **argv)
+{
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto next = [&]() -> const char * {
+            if (i + 1 >= argc) usage();
+            return argv[++i];
+        };
+        if (a == "--path") opt.path = next();
+        else if (a == "--log") opt.log_path = next();
+        else if (a == "--header") opt.header_path = next();
+        else if (a == "--exit-when-empty") opt.exit_when_empty = true;
+        else if (a == "--no-quiescence-check") opt.quiesce_check = false;
+        else if (a == "--prio") opt.priority = std::atoi(next());
+        else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
+        else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
+        else if (a == "--poll-us") opt.poll_us = static_cast<unsigned>(std::strtoul(next(), nullptr, 10));
+        else usage();
+    }
+    if ((opt.log_path == nullptr) != (opt.header_path == nullptr)) usage();
+}
+
+std::string read_header(const char *path)
+{
+    std::ifstream in(path);
+    std::string line;
+    if (!in || !std::getline(in, line) || line.size() < 2 || line.front() != '{' || line.back() != '}') {
+        std::fprintf(stderr, "warpd: header file %s must hold one JSON object line\n", path);
+        std::exit(1);
+    }
+    return line;
+}
+
+void die(const char *what)
+{
+    std::fprintf(stderr, "warpd: %s: %s\n", what, std::strerror(errno));
+    std::exit(1);
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    parse(argc, argv);
+    self_pid = getpid();
+
+    if (opt.log_path) {
+        std::string header = read_header(opt.header_path);
+        if (!elog.open(opt.log_path, header)) die("cannot create the event log (it must not exist yet)");
+    }
+
+    page_fd = shm_open(SHM_ANON, O_RDWR | O_CREAT, 0600);
+    if (page_fd < 0 || ftruncate(page_fd, 4096) != 0) die("shm_open");
+    page = static_cast<warp_page *>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, page_fd, 0));
+    if (page == MAP_FAILED) die("mmap");
+    page->magic = WARP_PAGE_MAGIC;
+    page->version = WARP_PROTO_VERSION;
+    page->mono_base_ns = opt.mono_base_ns;
+    page->real_base_ns = opt.real_base_ns;
+    page->seq = 0;
+    page->elapsed_ns = 0;
+    page->alive = 1;
+
+    if (opt.runmask && ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(static_cast<std::uintptr_t>(opt.runmask))) == -1)
+        die("ThreadCtl(_NTO_TCTL_RUNMASK)");
+    struct sched_param sp;
+    std::memset(&sp, 0, sizeof sp);
+    sp.sched_priority = opt.priority;
+    if (int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); e != 0) {
+        errno = e;
+        die("pthread_setschedparam");
+    }
+
+    // Fixed priority: the handler keeps warpd's own priority whatever the
+    // sender's (probe P6). Unblock and disconnect: warpd hears about clients
+    // that are signalled or die while parked.
+    int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT);
+    if (chid == -1) die("ChannelCreate");
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
+    if (!dpp) die("dispatch_create_channel");
+
+    iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &connect_funcs, _RESMGR_IO_NFUNCS, &io_funcs);
+    io_funcs.read = on_read;
+    io_funcs.write = on_write;
+    io_funcs.devctl = on_devctl;
+    io_funcs.unblock = on_unblock;
+    io_funcs.close_ocb = on_close_ocb;
+    iofunc_attr_init(&warp_attr, S_IFNAM | 0666, nullptr, nullptr);
+
+    resmgr_attr_t ra;
+    std::memset(&ra, 0, sizeof ra);
+    ra.nparts_max = 1;
+    ra.msg_max_size = 4096;
+    if (resmgr_attach(dpp, &ra, opt.path, _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &warp_attr) == -1)
+        die("resmgr_attach");
+
+    int code = pulse_attach(dpp, MSG_FLAG_ALLOC_PULSE, 0, on_poll, nullptr);
+    int self_coid = message_connect(dpp, MSG_FLAG_SIDE_CHANNEL);
+    if (code == -1 || self_coid == -1) die("pulse_attach");
+    struct sigevent ev;
+    SIGEV_PULSE_INIT(&ev, self_coid, opt.priority, code, 0);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &poll_timer) == -1) die("timer_create");
+
+    struct sigaction sa;
+    std::memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_signal;
+    sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGINT, &sa, nullptr);
+
+    std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
+                 static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
+
+    dispatch_context_t *ctp = dispatch_context_alloc(dpp);
+    for (;;) {
+        dispatch_context_t *got = dispatch_block(ctp);
+        if (stop_requested) break;
+        if (!got) {
+            if (errno == EINTR) continue;
+            die("dispatch_block");
+        }
+        ctp = got;
+        dispatch_handler(ctp);
+        if (stop_requested) break;
+        try_release();
+        if (opt.exit_when_empty && had_members && members.empty()) finish_and_exit(0);
+    }
+    // Stopped by a signal while the run was live: the run is VOID.
+    if (had_members && !members.empty())
+        elog.event(elapsed(), 0, 0, "void", std::string("{\"reason\":\"warpd stopped\"}"));
+    finish_and_exit(0);
+}
