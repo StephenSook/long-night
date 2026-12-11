@@ -157,7 +157,7 @@ unsigned armed_us = 0;
 timer_t poll_timer;
 volatile std::sig_atomic_t stop_requested = 0;
 bool finished = false;
-std::uint64_t releases = 0, polls = 0, scans = 0;
+std::uint64_t releases = 0;
 
 resmgr_connect_funcs_t connect_funcs;
 resmgr_io_funcs_t io_funcs;
@@ -194,9 +194,10 @@ void finish_and_exit(int code)
             elog.close_file();
         }
         page->alive = 0;
-        std::fprintf(stderr, "warpd: done outcome=%s events=%" PRIu64 " releases=%" PRIu64 " scans=%" PRIu64
-                             " polls=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
-                     outcome, elog.events(), releases, scans, polls, elapsed());
+        // No scan or poll counts: polls come at a real-time interval, so either
+        // count is a real duration. releases and elapsed_ns are virtual.
+        std::fprintf(stderr, "warpd: done outcome=%s events=%" PRIu64 " releases=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
+                     outcome, elog.events(), releases, elapsed());
     }
     std::exit(code);
 }
@@ -360,7 +361,6 @@ int tid_status(int ctl_fd, procfs_status &st)
 // not quiet, so the thread count does not depend on which thread was busy.
 bool group_quiet()
 {
-    scans++;
     bool quiet = true;
     for (auto &[pid, m] : members) {
         procfs_status st;
@@ -932,7 +932,6 @@ int on_poll(message_context_t *, int, unsigned, void *)
 {
     poll_armed = false;
     idle_poll_fired = true;
-    polls++;
     return 0; // try_release runs after every handled message
 }
 
