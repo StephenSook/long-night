@@ -46,3 +46,11 @@ Appended before any of these runs, and before any forecast was computed for thes
 - A run counts only if its log verifies: its events must equal `host/refmodel.py`'s ward-seeded events for that seed (`tools/verify_evidence.py`).
 - The forecast is `host/forecast.py` on that run's own log, using only the table samples up to virtual day 20, with 10,000 resamples and the scenario seed as the bootstrap seed (the calibration settings).
 - Pass: the run's own failure day lies inside its 95% interval for 5 of 5 seeds. A VOID run or a log that does not verify is a miss. The interval stays labelled uncalibrated (section above).
+
+## 2026-12-11: fresh host forecast calibration (stated before it runs)
+
+- Freeze the existing forecast and host event model. Run `python3 -I docs/forecast-calibration-2026-12-11.py` once after committing this section and its runner. Neither seed range appears in the repo's prior development, calibration, or guest run records.
+- Use two host workloads, 200 seeds each, with inclusive seed ranges. Use the existing `ward-seeded` workload on 4186273000 to 4186273199. Use the same model with the transient alarm lifetime changed from 12 to 24 hours on 4186274000 to 4186274199. The second workload checks longer-lived occupancy noise. Keep the other scenario settings fixed. The 24-hour workload is a host-only variant.
+- Fit occupancy samples through virtual day 20. Use 48-hour moving blocks, 10,000 draws and the scenario seed as the bootstrap seed. Score a hit if the unrounded interval contains the model's first capacity crossing, including either endpoint. Record any seed with a missing crossing or invalid forecast as a miss with its error.
+- Pass only if every seed yields a valid forecast and each workload separately lands in the inclusive 93% to 97% observed coverage band. Report both Wilson 95% intervals as uncertainty about the measured hit rates. Keep the existing uncalibrated labels if either workload fails. This protocol tests only these host workloads.
+- Publish every seed's result in `evidence/forecast-fresh-2026-12-11/results.json`, even if the calibration fails. Report both workloads in `docs/FORECAST.md`. Keep the settings after seeing the results and do not use these seeds to tune the forecast or to make a second calibration claim.
