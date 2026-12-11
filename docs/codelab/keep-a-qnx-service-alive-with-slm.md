@@ -4,8 +4,9 @@ summary: Use QNX System Launch and Monitor to start two services in order. Kill 
 categories: Operating System, Reliability
 tags: intermediate
 platforms: QEMU
+published: 2026-12-11
 featured: false
-status: draft
+status: published
 authors: Stephen Sookra
 feedback_link: https://github.com/qnx/codelabs/issues
 
@@ -24,9 +25,6 @@ System Launch and Monitor (SLM) starts the programs in the order you set. You wi
 - A disposable QNX 8.0 x86_64 QEMU quickstart guest with root access.
 - The guest's `slogger2`, `slog2info`, `slay`, `sleep`, and `rm`.
 
-<!-- source: docs/ASSUMPTIONS.md:3 -->
-<!-- source: docs/ASSUMPTIONS.md:99 -->
-<!-- source: docs/ASSUMPTIONS.md:101 -->
 
 Negative
 : Use a test guest and a separate SLM instance. Leave the guest's boot configuration and system SLM alone.
@@ -36,7 +34,6 @@ Duration: 6:00
 
 Save this as `heartbeatd.c`. After the first log message, the program records its process ID (PID) in a file. Then it creates a marker so SLM can see that the program is ready.
 
-<!-- file: heartbeatd.c -->
 ```c
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,7 +88,6 @@ int main(void)
 
 Save this as `reporterd.c`. It records its PID in the same file and waits. Each program adds one line per start. You will use those lines to check start order and count restarts.
 
-<!-- file: reporterd.c -->
 ```c
 #include <stdio.h>
 #include <stdlib.h>
@@ -122,12 +118,7 @@ Duration: 4:00
 
 Save this as `slm.xml`.
 
-<!-- source: probes/run_p8.sh:13 -->
-<!-- source: probes/run_p8.sh:14 -->
-<!-- source: probes/run_p8.sh:15 -->
-<!-- Recorded guest check V1: see docs/codelab/DRYRUN.md. -->
 
-<!-- file: slm.xml -->
 ```xml
 <SLM:system>
     <SLM:component name="reporterd">
@@ -154,15 +145,15 @@ Duration: 4:00
 
 Save the `test-restart.sh` block from **Test the repair rule** next to your C and XML files. On the host, load your SDP environment. Run these commands from the directory that holds the files.
 
-<!-- dry-run: build -->
+[View the four source files from Long Night](https://github.com/StephenSook/long-night/tree/88eb10d3985c23056f8907292fe30215905d5f75/docs/codelab/src).
+
 ```bash
 qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o heartbeatd heartbeatd.c -lslog2
 qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o reporterd reporterd.c
 ```
 
-Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging directory on the guest. Open a root shell on the guest. Set `staging` to the absolute path of your staging directory, then run this block.
+Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging directory on the guest. Open a root shell on the guest, then type `sh` to start a child shell for the lab. Set `staging` to the absolute path of your staging directory, then run this block.
 
-<!-- dry-run: install -->
 ```sh
 umask u=rwx,go=
 mkdir /tmp/qnx-slm-lab &&
@@ -173,22 +164,14 @@ mkdir /tmp/qnx-slm-lab &&
 
 The `umask` keeps the new lab files private by removing permissions for the group and other users.
 
-If any command fails, stop and fix it. Keep the same root shell for the rest of the lab.
+If any command fails, stop and fix it. Keep the same child shell for the rest of the lab. Some checks below end with `exit 2` when they fail. That closes only the child shell, and your root shell stays open: run the cleanup step at the end of the lab, then start again from this step.
 
 ## Start the private SLM instance
 Duration: 5:00
 
 Use a private control path so your queries reach only the lab's SLM instance. Use `none` as the fallback for components without a repair rule. The explicit heartbeat rule overrides that fallback. [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html)
 
-<!-- source: docs/ASSUMPTIONS.md:99 -->
-<!-- source: docs/ASSUMPTIONS.md:100 -->
-<!-- source: probes/run_p8.sh:42 -->
-<!-- source: probes/run_p8.sh:46 -->
-<!-- Recorded guest check V2: see docs/codelab/DRYRUN.md. -->
-<!-- Recorded guest check V3: see docs/codelab/DRYRUN.md. -->
-<!-- Recorded guest check V4: see docs/codelab/DRYRUN.md. -->
 
-<!-- dry-run: launch -->
 ```sh
 node=/dev/slm_codelab
 N=15
@@ -279,7 +262,6 @@ show_ticks() {
 start_lab "$PWD/slm.xml" || { cat slm.log; exit 2; }
 ```
 
-<!-- dry-run: startup -->
 ```sh
 /proc/boot/slmctl -n "$node" listall || exit 2
 awk 'NR == 1 && $1 == "heartbeatd" { first = 1 }
@@ -305,9 +287,7 @@ Duration: 4:00
 
 Check that the private SLM instance owns the heartbeat PID before you send the signal. `slay` uses an unusual exit status, so check the process state directly. [QNX slay reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html)
 
-<!-- Recorded guest check V5: see docs/codelab/DRYRUN.md. -->
 
-<!-- dry-run: manual -->
 ```sh
 old_pid=$(last_pid heartbeatd)
 reporter_pid=$(last_pid reporterd)
@@ -346,9 +326,7 @@ Duration: 7:00
 
 Save this as `test-restart.sh`. The test checks for recovery up to 20 times. It passes if the old heartbeat is gone, a new PID is active, and the restart count has increased. It also checks that the original reporter stays active. The restart count is the number of heartbeat starts after the first one.
 
-<!-- Recorded guest check V6: see docs/codelab/DRYRUN.md. -->
 
-<!-- file: test-restart.sh -->
 ```sh
 #!/bin/sh
 set -eu
@@ -425,7 +403,6 @@ exit 1
 
 Run the test with the repair rule in place. Start a fresh lab instance for each run so the earlier kill cannot affect the next one.
 
-<!-- dry-run: first-green -->
 ```sh
 stop_lab && start_lab "$PWD/slm.xml" || exit 2
 sh test-restart.sh
@@ -437,7 +414,6 @@ PASS: heartbeatd PID 1482782 -> 1679392, restarts 0 -> 1, reporterd PID 1482783
 
 Make a copy of the config with only the heartbeat repair rule removed. Run the same test with that copy. The heartbeat must stay down, the reporter must stay active, and the test must exit with status 1.
 
-<!-- dry-run: red -->
 ```sh
 stop_lab &&
     sed '/<SLM:repair /d' slm.xml > no-repair.xml &&
@@ -454,9 +430,14 @@ FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID 182
 Negative control exit status 1
 ```
 
+| What you see | What to check |
+| --- | --- |
+| The heartbeat restarts during the red test | Check that the private instance loaded `no-repair.xml` after `stop_lab`. Check that the copy has no `<SLM:repair>` line. |
+| The test prints `ERROR:` or the status is 2 | Check `slm.log` and `starts.log`. Confirm both services started and that the private SLM node answers before you run the test again. |
+| The reporter PID changes | Check that the config still uses a stateless dependency and that the test targets the heartbeat PID. |
+
 Start with the original config again. Run the same test and check that it passes.
 
-<!-- dry-run: restored-green -->
 ```sh
 stop_lab && start_lab "$PWD/slm.xml" || exit 2
 sh test-restart.sh
@@ -471,7 +452,6 @@ Duration: 2:00
 
 Stop the private SLM instance. Check that the guest still has its original system SLM and that the lab services are gone.
 
-<!-- dry-run: cleanup -->
 ```sh
 stop_lab || exit 2
 printf 'System SLM PID %s still running; lab services stopped\n' "$system_pid"

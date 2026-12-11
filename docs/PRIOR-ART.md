@@ -1,0 +1,13 @@
+# Prior art for virtual-time tests
+
+- **libfaketime** intercepts time calls in an existing application. It can change the time the application sees or make its clock run at a different rate. This is prior art for Long Night's use of library interposition. [libfaketime README](https://github.com/wolfcw/libfaketime/blob/master/README)
+- **Go `testing/synctest`** gives a test and its goroutines a fake clock. The clock can advance once all goroutines in the group are durably blocked. This is prior art for moving time only when the work is quiet. [Go testing time](https://go.dev/blog/testing-time)
+- **Temporal's test server** can skip over workflow sleeps and retry timers. Temporal can also replay a workflow's event history to check that the workflow code remains compatible with it. [Temporal testing guide](https://docs.temporal.io/develop/python/best-practices/testing-suite#how-to-skip-time)
+- **FoundationDB** runs its own code in a deterministic cluster simulator with seeded failures. It can repeat a failing run from its seed. [FoundationDB simulation and testing](https://apple.github.io/foundationdb/testing) · [FoundationDB client testing](https://apple.github.io/foundationdb/client-testing.html#parallelism-and-determinism)
+- **Soak testing** holds a workload for an extended period to find slow failures such as resource leaks and storage depletion. A real-time soak still covers hardware, load, and the timing paths that virtual waits leave out. [Grafana k6 soak testing guide](https://grafana.com/docs/k6/latest/testing-guides/test-types/soak-testing/)
+
+## What Long Night adds on QNX
+
+Long Night uses the QNX kernel's thread-state report to check whether the test program has reached a wait the clock server accepts. For a supported sleep, `libwarp` sends a request to `/dev/warp`. The clock server holds the QNX reply. It advances to the next queued deadline when the wait check passes, then releases that sleep with `MsgReply`. The counted runner admits one process with one thread. [Wait check](../engine/warpd/main.cpp#L266) · [Deadline release](../engine/warpd/main.cpp#L431) · [Deferred reply](../engine/warpd/main.cpp#L814)
+
+The counted runs replay Long Night's own `ventd` scenarios with planted faults. Repeated runs of each case produced the same normalized event hash. The verifier checks the event order and hash against the archived run and its receipt. The scope is the recorded workload and the [covered clock and wait calls](coverage.json). Run a real-time soak for hardware and release sign-off. [Counted-run receipts](../evidence/counted-3/runs.json) · [Evidence verifier](../tools/verify_evidence.py)
