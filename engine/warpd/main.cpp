@@ -66,6 +66,7 @@
 #include <sys/states.h>
 #include <unistd.h>
 
+#include "../include/ln_slog.h"
 #include "../include/warp_proto.h"
 #include "evlog.hpp"
 
@@ -169,6 +170,14 @@ iofunc_attr_t warp_attr;
 
 std::uint64_t elapsed() { return page->elapsed_ns; }
 
+// A virtual instant as a day with six decimals, for slog2 and stderr lines.
+std::string vday(std::uint64_t e)
+{
+    char b[48];
+    std::snprintf(b, sizeof b, "%" PRIu64 ".%06" PRIu64, e / kDay, (e % kDay) / (kDay / 1'000'000));
+    return b;
+}
+
 void set_elapsed(std::uint64_t ns)
 {
     page->seq = page->seq + 1;
@@ -202,6 +211,8 @@ void finish_and_exit(int code)
         // count is a real duration. releases and elapsed_ns are virtual.
         std::fprintf(stderr, "warpd: done outcome=%s events=%" PRIu64 " releases=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
                      outcome, elog.events(), releases, elapsed());
+        ln_slog("run ended: outcome %s, %" PRIu64 " events, at virtual day %s", outcome, elog.events(),
+                vday(elapsed()).c_str());
     }
     std::exit(code);
 }
@@ -260,6 +271,8 @@ void uncovered_wait(const Member &m, const procfs_status &st)
     std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
     detail += who;
     elog.warpd_event(elapsed(), "uncovered", detail);
+    ln_slog("uncovered: member slot %" PRIu32 " thread %d waited in %s with a real kernel timeout; the run is VOID",
+            m.slot, st.tid - 1, state_name(s));
     if (!elog.voided())
         elog.void_run(elapsed(), "{\"reason\":\"a member thread waited with a real kernel timeout "
                                  "(uncovered)\"}");
@@ -691,6 +704,9 @@ void take_line(Member &m, std::int32_t tid, std::string line)
         }
     }
     elog.member_event(elapsed(), m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
+    if (kind == "fail" || kind == "horizon")
+        ln_slog("member slot %" PRIu32 " logged %s %s at virtual day %s", m.slot, kind.c_str(), detail.c_str(),
+                vday(elapsed()).c_str());
 }
 
 // --- resource manager handlers --------------------------------------------
@@ -772,7 +788,11 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
 {
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
-    if (opt.admit_pid > 0 && (pid != opt.admit_pid || !admitted_alive())) return EPERM;
+    if (opt.admit_pid > 0 && (pid != opt.admit_pid || !admitted_alive())) {
+        ln_slog("refused a hello from pid %d: only pid %d may join this run", static_cast<int>(pid),
+                static_cast<int>(opt.admit_pid));
+        return EPERM;
+    }
     drop_member(pid); // a re-hello after fork or exec replaces the old entry
     char path[64];
     std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
@@ -806,6 +826,7 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     members[pid] = m;
     hello_ocbs[ocb] = pid;
     had_members = true;
+    ln_slog("member slot %" PRIu32 " joined: pid %d", slot, static_cast<int>(pid));
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     out.hello.version = WARP_PROTO_VERSION;
@@ -914,9 +935,10 @@ int on_swap(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     }
     if (std::rename(tmp.c_str(), opt.next_build_path) != 0) return errno;
     std::uint64_t e = elapsed();
-    std::fprintf(stderr, "warpd: swap: the aged copy's next start runs the %s build (requested at virtual day %" PRIu64
-                         ".%06" PRIu64 ")\n",
-                 build.c_str(), e / kDay, (e % kDay) / (kDay / 1'000'000));
+    std::fprintf(stderr, "warpd: swap: the aged copy's next start runs the %s build (requested at virtual day %s)\n",
+                 build.c_str(), vday(e).c_str());
+    ln_slog("swap: the aged copy's next start runs the %s build (requested at virtual day %s)", build.c_str(),
+            vday(e).c_str());
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     std::memcpy(out.swap.build, build.c_str(), build.size());
@@ -968,7 +990,10 @@ int on_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb)
         partial_lines.erase(pl);
     }
     auto h = hello_ocbs.find(ocb);
-    if (h != hello_ocbs.end()) drop_member(h->second);
+    if (h != hello_ocbs.end()) {
+        ln_slog("member pid %d left at virtual day %s", static_cast<int>(h->second), vday(elapsed()).c_str());
+        drop_member(h->second);
+    }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
@@ -1053,6 +1078,7 @@ int main(int argc, char **argv)
 {
     parse(argc, argv);
     self_pid = getpid();
+    ln_slog_open("warpd"); // our own events in slog2; a failure here logs nothing and changes nothing else
 
     if (opt.admit_pid > 0) {
         // Pin the admitted process before anything else; a pid that names no
@@ -1099,8 +1125,10 @@ int main(int argc, char **argv)
         evlog::escape_into(detail, "reader self-test failed: " + problem);
         detail += "}";
         if (opt.log_path) elog.void_run(0, detail);
+        ln_slog("reader self-test failed: %s; the run is VOID", problem.c_str());
     } else {
         std::fprintf(stderr, "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n");
+        ln_slog("reader self-test passed (park on warpd, condvar, condvar with a timeout)");
     }
 
     // Fixed priority: the handler keeps warpd's own priority whatever the
@@ -1141,6 +1169,11 @@ int main(int argc, char **argv)
 
     std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
                  static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
+    if (opt.admit_pid > 0)
+        ln_slog("ready: %s attached by pid %d at priority %d; only pid %d may join", opt.path,
+                static_cast<int>(self_pid), opt.priority, static_cast<int>(opt.admit_pid));
+    else
+        ln_slog("ready: %s attached by pid %d at priority %d", opt.path, static_cast<int>(self_pid), opt.priority);
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {

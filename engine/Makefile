@@ -17,8 +17,8 @@ $(OUT):
 $(OUT)/warpctl: warpctl/warpctl.c include/warp_proto.h | $(OUT)
 	$(CC) $(CFLAGS) -pie -o $@ warpctl/warpctl.c
 
-$(OUT)/warpd: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto.h | $(OUT)
-	$(CXX) $(CXXFLAGS) -pie -o $@ warpd/main.cpp
+$(OUT)/warpd: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto.h include/ln_slog.h | $(OUT)
+	$(CXX) $(CXXFLAGS) -pie -o $@ warpd/main.cpp -lslog2
 
 $(OUT)/warp-run: warp-run/warp-run.c include/warp_proto.h | $(OUT)
 	$(CC) $(CFLAGS) -pie -o $@ warp-run/warp-run.c
