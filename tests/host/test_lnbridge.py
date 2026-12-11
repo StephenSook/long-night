@@ -95,9 +95,14 @@ class BridgeTestCase(unittest.TestCase):
         self.addCleanup(lambda: (proc.kill(), proc.wait()))
         return proc
 
-    def frames(self, seconds):
+    def open_stream(self):
         s = self.connect()
         s.sendall(b"GET /events HTTP/1.1\r\n\r\n")
+        return s
+
+    @staticmethod
+    def read_for(s, seconds):
+        """Every SSE frame that arrives on s within seconds, as (event, data)."""
         s.settimeout(0.2)
         data, end = b"", time.monotonic() + seconds
         while time.monotonic() < end:
@@ -108,12 +113,17 @@ class BridgeTestCase(unittest.TestCase):
             if not chunk:
                 break
             data += chunk
-        s.close()
         out = []
         for block in data.split(b"\r\n\r\n", 1)[-1].decode().split("\n\n"):
             lines = block.strip().splitlines()
             if len(lines) == 2:
                 out.append((lines[0][7:], json.loads(lines[1][6:])))
+        return out
+
+    def frames(self, seconds):
+        s = self.open_stream()
+        out = self.read_for(s, seconds)
+        s.close()
         return out
 
     def exchange(self, request: bytes) -> bytes:
@@ -225,6 +235,45 @@ class BreathTest(BridgeTestCase):
         frames = self.frames(0.8)
         self.assertFalse([d for e, d in frames if e == "breath"])
         self.assertIsNone(self.proc.poll(), "lnbridge died on a short page")
+
+
+class OrderTest(BridgeTestCase):
+    def test_the_fault_goes_out_before_the_aged_copy_stops(self):
+        # The aged copy exits before its warpd log shows the fail line. The bridge
+        # must hold STOPPED until the log settles, so the fault always comes first.
+        proc = self.sleeper()
+        log = self.bench / "bench-aged-1-X.jsonl"
+        log.write_text('{"type":"header"}\n')
+        (self.bench / "aged.logs").write_text(f"{log}\n")
+        (self.bench / "aged.starts").write_text(f"{proc.pid}\n")
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.5)
+        proc.kill()
+        proc.wait()
+        time.sleep(0.5)  # the bridge has looked several times with no fail line yet
+        with log.open("a") as f:
+            f.write('{"detail":{"reason":"table"},"kind":"fail","member":0,"seq":1,"tid":0,"type":"event",'
+                    '"vns":14745600000000000}\n{"events":2,"failure_vns":14745600000000000,"type":"result"}\n')
+        events = self.read_for(s, 1.5)
+        order = [e if e != "twin" else d["state"] for e, d in events if e in ("fault", "twin") and
+                 (e == "fault" or d["twin"] == "aged")]
+        self.assertIn("fault", order)
+        self.assertIn("STOPPED", order)
+        self.assertLess(order.index("fault"), order.index("STOPPED"), order)
+
+    def test_stopped_is_not_held_for_ever(self):
+        # With no log at all the aged copy's exit is reported anyway.
+        proc = self.sleeper()
+        (self.bench / "aged.starts").write_text(f"{proc.pid}\n")
+        log = self.bench / "bench-aged-1-X.jsonl"
+        log.write_text('{"type":"header"}\n')
+        (self.bench / "aged.logs").write_text(f"{log}\n")
+        self.start()
+        proc.kill()
+        proc.wait()
+        stopped = [d for e, d in self.frames(4.0) if e == "twin" and d["twin"] == "aged" and d["state"] == "STOPPED"]
+        self.assertTrue(stopped)
 
 
 class ExeTest(BridgeTestCase):

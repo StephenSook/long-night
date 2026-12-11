@@ -267,8 +267,8 @@ def check(frames, snapshot, hashes, starts, headers, logs) -> list[tuple[str, bo
         ("the aged copy reported a table fault on virtual day 170.666667",
          any(f["defect"] == "table" and abs(f["virtual_day"] - 4096 / 24) < 1e-6 and f["receipt_sha256"] is None
              for f in faults)),
-        ("the fault came before the aged copy's return",
-         0 <= i_fault < i_back),
+        ("the fault came before the aged copy's STOPPED",
+         0 <= i_fault < i_stop),
         ("the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
          0 <= i_stop < i_back and frames[i_back][1]["pid"] != first_pid),
         ("no aged breath between its stop and its return", not aged_breath_after),

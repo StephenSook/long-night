@@ -76,6 +76,7 @@ constexpr std::uint64_t kSampleNs = 100'000'000;    // how often lnbridge looks
 constexpr std::uint64_t kHeartbeatNs = 400'000'000; // protocol: every 400 ms
 constexpr std::uint64_t kDateNs = 5'000'000'000;    // protocol: every 5 s
 constexpr std::uint64_t kBeatStaleNs = 1'000'000'000;
+constexpr std::uint64_t kHoldNs = 2'000'000'000; // longest wait for a log to settle before STOPPED
 
 [[noreturn]] void die(const char *what)
 {
@@ -217,6 +218,7 @@ struct Twin {
     bool known = false; // a start has been seen
     const ln_breath_page *page = nullptr;
     std::uint64_t token = 0; // the writer lifetime last read
+    std::uint64_t hold_since = 0; // when an aged exit was first seen before its log settled
     std::uint64_t last_seq = UINT64_MAX;
     std::string frame; // the last twin payload sent
 };
@@ -293,6 +295,16 @@ struct Fault {
 struct LogFollower {
     std::map<std::string, std::uint64_t> offset;
     std::map<std::string, std::string> partial;
+    std::map<std::string, bool> settled; // the log shows its fail line or its result footer
+    std::string latest;                  // the newest log listed in aged.logs
+
+    // True when the newest aged run's log has its fail line or result footer,
+    // or no run is listed: an exit seen now cannot come before its own fault.
+    bool latest_settled() const
+    {
+        auto it = settled.find(latest);
+        return latest.empty() || (it != settled.end() && it->second);
+    }
 
     // Returns true if a new fail event was read into f.
     bool poll(Fault &f)
@@ -305,7 +317,10 @@ struct LogFollower {
             if (nl == std::string::npos) break;
             std::string path = list.substr(pos, nl - pos);
             pos = nl + 1;
-            if (!path.empty()) fresh |= follow(path, f);
+            if (!path.empty()) {
+                latest = path;
+                fresh |= follow(path, f);
+            }
         }
         return fresh;
     }
@@ -330,7 +345,10 @@ struct LogFollower {
         bool fresh = false;
         std::size_t start = 0, nl;
         while ((nl = buf.find('\n', start)) != std::string::npos) {
-            fresh |= parse_fail(buf.substr(start, nl - start), f);
+            std::string line = buf.substr(start, nl - start);
+            bool failed = parse_fail(line, f);
+            fresh |= failed;
+            if (failed || line.find("\"type\":\"result\"") != std::string::npos) settled[path] = true;
             start = nl + 1;
         }
         buf.erase(0, start);
@@ -419,7 +437,7 @@ struct Bench {
         return s;
     }
 
-    void sample_twin(Twin &t)
+    void sample_twin(Twin &t, std::uint64_t now)
     {
         std::string text = read_file(t.starts);
         std::vector<int> pids;
@@ -435,6 +453,15 @@ struct Bench {
         int pid = pids.back();
         unsigned restarts = static_cast<unsigned>(pids.size() - 1);
         bool alive = pid_alive(pid);
+        // The aged copy can exit a moment before its warpd log shows the fail
+        // line. Hold its STOPPED (up to kHoldNs) until the newest log settles, so
+        // the fault always goes out first.
+        if (std::strcmp(t.name, "aged") == 0 && t.known && pid == t.pid && t.alive && !alive &&
+            !logs.latest_settled()) {
+            if (t.hold_since == 0) t.hold_since = now;
+            if (now - t.hold_since < kHoldNs) return;
+        }
+        t.hold_since = 0;
         if (t.known && pid != t.pid) {
             if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
             t.last_seq = UINT64_MAX;
@@ -482,7 +509,7 @@ struct Bench {
             have_fault = true;
             broadcast("fault", fault_payload());
         }
-        for (Twin &t : twins) sample_twin(t);
+        for (Twin &t : twins) sample_twin(t, now);
         // The watchdog is UP while its beat file keeps changing and its pid lives.
         std::string beat = read_file(opt.bench + "/lnwatch.beat");
         if (beat != beat_seen) {
