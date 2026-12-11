@@ -1,6 +1,8 @@
 .panel-main { display: grid; gap: clamp(12px, 1.6vw, 22px); padding-bottom: 24px; }
-.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .panel-heading h1 { font-size: clamp(2.75rem, 1.75rem + 4vw, 5rem); }
+.panel-lede { max-width: 56ch; margin-top: 8px; font-size: clamp(1rem, .94rem + .35vw, 1.2rem); font-weight: 500; color: var(--moon); }
+.setup-note { font-size: .88rem; }
 #panel-setup { position: relative; }
 #panel-setup summary { list-style: none; }
 #panel-setup summary::-webkit-details-marker { display: none; }
@@ -28,6 +30,39 @@
 #stream-state[data-state="STREAM LOST"], #stream-state[data-state="STREAM ERROR"] { background: var(--alarm-deep); color: var(--paper); }
 #stream-note { font-weight: 650; }
 #replay-file { flex-basis: 100%; overflow-wrap: anywhere; color: var(--moon); font-size: .88rem; }
+
+/* The recorded bench, step by step. Each step is a button that jumps to it. */
+/* Room is held for the steps, so the twins do not jump when the frames arrive. */
+.panel-story { display: grid; align-content: start; gap: 12px; min-height: clamp(150px, 14vw, 190px); }
+.bench-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.bench-picker .button { --shadow-color: var(--twilight); }
+.bench-picker [aria-pressed="true"] { background: var(--lamp); }
+.panel-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 10px; }
+.panel-step {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  gap: 2px 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 64px;
+  padding: 9px 12px;
+  border: var(--stroke) dashed rgba(245, 236, 215, .55);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--paper);
+  text-align: left;
+  line-height: 1.25;
+}
+.panel-step strong { font-size: .98rem; }
+.step-number { grid-row: span 2; display: grid; place-items: center; width: 1.7em; height: 1.7em; border: 2px solid currentColor; border-radius: 50%; font: 600 .86rem/1 var(--mono); }
+.step-detail { grid-column: 2; font-size: .82rem; color: var(--moon); }
+.panel-step:hover { background: rgba(245, 236, 215, .12); }
+.done .panel-step { border-style: solid; border-color: rgba(245, 236, 215, .55); }
+.panel-step[aria-current="step"] { border-style: solid; border-color: var(--ink); background: var(--paper); color: var(--ink); box-shadow: 4px 4px 0 var(--twilight); }
+.panel-step[aria-current="step"] .step-detail { color: var(--ink); }
+.panel-step[aria-current="step"][data-tone="alarm"] { background: var(--alarm); }
+.panel-step[aria-current="step"][data-tone="ok"] { background: var(--ok); }
 
 .panel-twins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2vw, 26px); }
 .panel-twin {
@@ -95,6 +130,8 @@
   color: var(--paper);
   box-shadow: 5px 5px 0 var(--twilight);
 }
+.panel-fault-wait { display: grid; place-items: center; min-height: clamp(120px, 12vw, 172px); padding: 12px; border: var(--stroke) dashed rgba(245, 236, 215, .45); border-radius: var(--radius); color: var(--moon); }
+.panel-fault { min-height: clamp(120px, 12vw, 172px); }
 .panel-fault h2 { margin-top: 9px; font-size: clamp(1.55rem, 1.12rem + 1.6vw, 2.45rem); }
 .panel-fault-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; min-width: 0; }
 .panel-fault-facts div:last-child { flex-basis: 100%; min-width: 0; }
@@ -102,14 +139,40 @@
 .panel-fault-facts dd { overflow-wrap: anywhere; }
 #fault-day { font-size: clamp(1.55rem, 1.05rem + 1.7vw, 2.6rem); font-weight: 600; line-height: 1.1; }
 #fault-hash { font-size: clamp(.76rem, .67rem + .4vw, 1rem); }
+.panel-twin[data-state="STOPPED"] .panel-trace { background-color: #2a0c0a; }
+
+.panel-ledger { display: grid; gap: 12px; padding: clamp(12px, 1.6vw, 22px); border: var(--stroke) solid var(--paper); border-radius: var(--radius); }
+.panel-ledger h2 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.4rem); }
+.ledger-facts { display: grid; gap: 8px; }
+.ledger-facts div { display: grid; grid-template-columns: minmax(11em, 1fr) 3fr; gap: 2px 18px; padding-bottom: 8px; border-bottom: 1px dashed rgba(245, 236, 215, .4); }
+.ledger-facts dt { font-weight: 700; }
+.ledger-facts dd { overflow-wrap: anywhere; font-size: clamp(.86rem, .8rem + .3vw, 1rem); }
+.ledger-records summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.ledger-file { margin: 0 0 12px; }
+.ledger-file figcaption { margin-bottom: 4px; font-size: .8rem; color: var(--moon); overflow-wrap: anywhere; }
+.ledger-file pre { margin: 0; padding: 10px 12px; overflow-x: auto; border: 2px solid var(--steel); border-radius: 8px; color: var(--lamp); font: 400 .84rem/1.45 var(--mono); }
+.ledger-note { color: var(--moon); font-size: .92rem; }
+.ledger-note a { color: var(--lamp); font-weight: 700; }
+
 .panel-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .panel-footer h2 { font: 700 .95rem/1.2 var(--body); }
 #guest-date { white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(.9rem, .85rem + .55vw, 1.25rem); }
+#panel-watchdog { border-color: var(--paper); }
+#panel-watchdog[data-state="UP"] { border-color: var(--ink); background: var(--ok); color: var(--ink); }
 #panel-watchdog[data-state="DOWN"] { background: var(--alarm-deep); color: var(--paper); }
 .panel-prototype { color: var(--moon); font-size: .88rem; }
 
 @media (max-width: 620px) {
-  .panel-twins, .panel-fault { grid-template-columns: 1fr; }
+  .panel-twins, .panel-fault, .ledger-facts div { grid-template-columns: 1fr; }
+  .panel-heading { flex-wrap: wrap; }
+  /* Two steps to a row on a phone, and room held for three rows of them. */
+  .panel-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .panel-step { grid-template-columns: 1fr; padding: 8px 10px; }
+  .panel-step .step-number { grid-row: auto; }
+  .panel-step .step-detail { grid-column: 1; }
+  .panel-story { min-height: 500px; }
+  /* Setup sits at the left here, so its form opens to the right. */
+  #bridge-form { inset: calc(100% + 10px) auto auto 0; }
   .panel .header-row { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {

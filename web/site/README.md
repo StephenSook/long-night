@@ -10,7 +10,14 @@ npm run lint
 npm run test
 npm run build
 npm run preview
+npm run e2e:install
+npm run e2e
 ```
+
+`npm run e2e` runs the browser checks against the built site: axe on every
+page, Chromium and WebKit, 1440 and 390 px wide, and reduced motion. Run
+`npm run build` first. `npm run e2e:install` downloads the two test
+browsers once. The checks save screenshots in `e2e-shots/`.
 
 Vite builds separate HTML entries for Home, Evidence, Judge guide and Twin
 panel. The preview resolves `/`, `/evidence`, `/judge` and `/panel`. For Vercel, set the
@@ -20,42 +27,72 @@ WebCrypto.
 
 ## Twin panel
 
-Run `npm ci` and `npm run dev` here. Open `/panel` on the local site.
+The panel opens on a replay of a recorded bench on the QNX guest. The
+frames are real: the PIDs, the restart counts, the planted fault and the
+watchdog states are what `lnbridge` sent. The breath lines are a picture,
+because the benches saved no breath samples, and the panel says so. The
+replay holds no guest date frame, so no public page pairs a real date with
+a virtual day. The page sets the pace of the replay.
 
+- A public page calls no local address by itself. Use **Setup** to connect
+  to a live bridge, or add `?live=1`.
+- A page served from this machine (`localhost`, `127.0.0.1` or `[::1]`)
+  tries the live bridge at `http://127.0.0.1:8091` first. If nothing
+  answers, the recorded bench plays. Add `?source=replay` to skip the try.
 - Mock. From the repo root, run `python3 -I host/mock_lnbridge.py`.
   Use `--kill-stream-at 3` to test STREAM LOST or `--garbage-at 3` to
   test STREAM ERROR. Restart the mock to replay from the start.
-- Guest. Start `lnbridge` on guest port 8080 when it is available. Forward
-  that port to `127.0.0.1:8091` in QEMU. Use Setup to change the bridge address.
+- Guest. Start `lnbridge` on guest port 8080. Forward that port to
+  `127.0.0.1:8091` in QEMU.
 
-If the guest is unavailable, select **Replay the reference model**. The
-panel takes the fault from a verified model log, draws illustrative
-breaths and labels it REFERENCE MODEL.
 The guest date appears only in LIVE mode on a page served from this
-machine (`localhost`, `127.0.0.1` or `[::1]`). Replay mode and the
-deployed site render no guest date element at all, so no public page
-pairs a real date with a virtual day.
-See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
+machine. See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
+
+To add a bench, add one entry to `benches.json` (its id, a title, its
+folder under `evidence/`, the small text records to show, and the receipts
+file if it has one). Then run, from the repository root,
+`python3 -m web.site.scripts.bench_evidence`. The first entry is the one
+the panel opens on. The script keeps state frames only (hello, twin, fault,
+watchdog) and refuses a guest date frame. A fault frame that carries a
+receipt hash or a forecast interval shows both on the card. A restarted
+copy with a different binary prefix gets its own line in the record.
 
 ## Evidence files
 
-`public/evidence/manifest.json` lists the public logs, their source and
-whether Home can replay them. To switch to guest evidence, add the guest
-JSONL files and update the manifest. Use `qnx-guest` for guest logs whose
-`guest_uname` starts with `QNX`. Use `reference-model` for model logs.
-Set `replay` to true for eligible planted failures, with one entry per
-defect. Home omits fixed cases even when `replay` is true.
+The counted QNX guest logs are the default on every page. The host model is
+the labelled second choice.
 
-From the repository root, `python3 -m web.site.scripts.model_evidence`
-writes the model fixtures and the browser rules: the model manifest, the
-two model logs and `src/prereg.json`.
-The script imports the evidence rules from `tools/verify_evidence.py`.
-Regenerating the fixtures restores the model manifest. For a scratch run,
-pass `--output` with a separate directory.
+- `public/evidence/counted-3/` is a lossless pack of the 15 logs in
+  `evidence/counted-3/`. The five logs of a case differ only in their first
+  line, so the pack holds each case's other lines once (`table.body.jsonl`,
+  `wrap.body.jsonl`, `none.body.jsonl`) and each run's own first line
+  (`index.json`). The browser joins the two, checks the SHA-256 of the
+  result against `log_sha256` from the runner's receipt, and recomputes the
+  normalized event hash. From the repository root,
+  `python3 -m web.site.scripts.guest_evidence` writes the pack and
+  `--check` fails if it is stale. The host tests run that check.
+- `public/evidence/manifest.json` lists the host model logs.
+  `python3 -m web.site.scripts.model_evidence` writes them and
+  `src/prereg.json`. The script imports the evidence rules from
+  `tools/verify_evidence.py`. For a scratch run, pass `--output` with a
+  separate directory.
+- `public/evidence/bench/index.json` holds the recorded bench frames for
+  the panel and for the twin lines on Home.
 
-The browser recomputes the normalized event hash and checks the displayed
-day rule. Use the Python verifier for the full check: the command on each
-card checks one log, and the counted-run command checks guest receipts. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
+Home replays the first run of each planted case. The receipt names the
+run and says what the browser checked. A line that names the host model
+appears only after the model log is loaded and holds the same event hash.
+The alarm-table hash is the same on all five guest runs and on the model.
+The signed-counter logs are not: the guest program checks its counter each
+time it wakes, one virtual minute apart, and logs the wrap on day
+248.551389, and the model stops on the exact tick, day 248.551348. The
+site claims no shared hash for that case.
+
+The log's `started_utc` is shown on the receipt as a record of when the
+run was made. No page shows a duration or works one out.
+
+Use the Python verifier for the full check: the command on the evidence
+page checks all 15 logs and their receipts. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
 
 ## Replay controls
 
@@ -66,6 +103,12 @@ screen stays in view while you use them. Use the arrow keys on the slider
 to step one virtual week. Home and End go to the start and end. With
 reduced motion, the clock opens on the final reading and the same
 controls step back through the run without animation.
+
+Under the clock are two breath lines. The real-time line always moves. The
+aged line moves with the playhead and goes flat on the failure day, then
+the "SLM restarted it" stamp lands. These states come from the recorded
+bench, and they show only for a run that fails with that bench's defect on
+that bench's virtual day. The line shapes are a picture.
 
 Picking a defect re-aims the clock, the stack and the receipt at that run.
 The stack replays the picked run when it comes into view. The stack falls
@@ -81,7 +124,8 @@ reduced motion it fades.
 
 ## Content files
 
-- `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
+- `site.config.json`: `repoUrl`, `siteUrl` and `codelabUrl`. `siteUrl` is
+  the public address, used for the link preview tags. While `codelabUrl` is
   empty, no page mentions the codelab. Set it to an https link to add the
   codelab band on Home, the codelab stop on the Judge guide and the footer
   links. The blocks sit between `<!--codelab:start-->` and
@@ -89,7 +133,17 @@ reduced motion it fades.
 - [The QNX map](../../docs/QNX-MAP.md) supplies the cards on Evidence and their
   `PLANNED`, `WIRED` or `CUT` status. After editing the map, run
   `python3 -m web.site.scripts.qnx_map` from the repository root to update
-  `src/qnx-map.json`. The host tests check that the files agree.
+  `src/qnx-map.json`. The host tests check that the files agree. To flip a
+  row from Planned to Wired, change its status cell in the map and run the
+  script. Text in backticks is drawn as code. A card shows the first
+  sentence and folds the rest under More.
+- `src/how-diagram.ts` draws the How it works diagram into Home at build
+  time, in a wide and a tall layout. Each label lists where the code holds
+  it, and `tests/how-diagram.test.ts` greps every one.
+- `public/art/og.png` is the 1200x630 link preview image, built from two
+  real frames of the site. To rewrite it, build, then run
+  `OG_WRITE=1 npm run e2e -- og.e2e.ts --project=chromium-1440`, then build
+  again.
 - `src/site-content.ts` fills both into the HTML at build time. The QNX
   map is drawn on the evidence page under `#qnx`.
 
@@ -107,7 +161,8 @@ are not stopped. To open the site, set
 ## Design notes
 
 - Layout: `src/styles/base.css` (tokens, type, shared parts),
-  `src/styles/home.css` and `src/styles/pages.css` (Evidence, Judge guide).
+  `src/styles/home.css`, `src/styles/pages.css` (Evidence, Judge guide) and
+  `src/styles/panel.css`.
 - Home scripts: `src/home.ts` starts the page. `src/home/player.ts` holds
   the selected run and the playhead. Each scene in `src/home/` draws from it.
   `src/replay-model.ts` holds the pure rules and has tests.
@@ -119,10 +174,8 @@ are not stopped. To open the site, set
 
 ## Art and licences
 
-The window, the machine, the defect icons and the mark were drawn for this
-site in SVG and CSS. Two files are labelled placeholders for final images
-and are not linked from any page: `public/art/PLACEHOLDER-social-card.svg`
-and `public/art/PLACEHOLDER-hero-ward-at-night.svg`.
+The window, the machine, the defect icons, the diagram and the mark were
+drawn for this site in SVG and CSS.
 
 The build ships license notices for Lenis, GSAP and the self-hosted OFL
 fonts (Bricolage Grotesque, Inter, IBM Plex Mono) under `dist/licenses`.

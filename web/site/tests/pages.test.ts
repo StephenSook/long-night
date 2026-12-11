@@ -94,16 +94,59 @@ it('labels an uncalibrated forecast as uncalibrated', () => {
   expect(read('panel.html')).toContain('<dt>Forecast interval (uncalibrated)</dt>')
 })
 
-it('says the Home player is a host-model replay and the judge guide watches the model clock', () => {
-  expect(read('index.html')).toContain('Watch a host-model replay of the test program. The separate QNX guest logs record the observed failure day.')
+it('says the Home player replays a QNX guest log by default and labels the host model when it is shown', () => {
+  const clock = read('src/home/clock.ts')
+  expect(clock).toContain("'qnx-guest': 'This replays a log recorded on the QNX 8.0 guest. The page sets the pace. The log sets the failure day.'")
+  expect(clock).toContain("'reference-model': 'This replays the host reference model, not a QNX run. The page sets the pace.'")
   expect(read('index.html')).toContain('The demonstration uses planted faults in a ventilator-style test program.')
-  expect(read('judge.html')).toContain('Press Play to see the model clock reach the planted failure day.')
+  expect(read('index.html')).not.toMatch(/host-model replay/)
+  expect(read('judge.html')).toContain('Press Play to see a QNX guest log reach the planted failure day.')
 })
 
-it('says which waits count, when a run is VOID, and that a short wait can slip between scans', () => {
+it('opens Home on a poster line, names who it is for, and keeps the long sentence as the lede', () => {
   const home = read('index.html')
-  expect(home).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
-  expect(home).toContain('In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.')
+  expect(home).toContain('<p class="pill pill-ink">For engineers who keep ventilators running</p>')
+  expect(home).toMatch(/<h1 id="headline">See the day it <mark>breaks\.<\/mark><\/h1>/)
+  expect(home).toContain('Watch a ventilator-style test program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going.')
+  expect(home.match(/real long soak still runs for sign-off/g)).toHaveLength(1)
+})
+
+it('says which waits count, when a run is VOID, and that a short wait can slip between scans, on the evidence page', () => {
+  const evidence = read('evidence.html')
+  expect(evidence).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
+  expect(evidence).toContain('In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.')
+  expect(evidence).toContain('The twin bench under SLM is a development run. It is not one of the counted runs.')
+  // Home keeps the plain story. The engine words live one click away.
+  expect(read('index.html')).not.toMatch(/warpd observes|marks the run VOID/)
+  expect(read('index.html')).toContain('<a href="/evidence#limits">')
+})
+
+it('links the twin panel from every nav, and starts the judge tour on the guest logs and the twins', () => {
+  for (const file of pages) expect(read(file)).toMatch(/<nav class="site-nav"[^>]*>[\s\S]*?<a href="\/panel"[^>]*>Twin panel<\/a>[\s\S]*?<\/nav>/)
+  const stops = [...read('judge.html').matchAll(/<h2><a href="([^"]+)">/g)].map((match) => match[1])
+  expect(stops.slice(0, 2)).toEqual(['/evidence#guest', '/panel'])
+  expect(stops).toHaveLength(5)
+})
+
+it('marks the failure milestone with a cross, never a tick', () => {
+  expect(read('src/home/clock.ts')).toContain("failed ? '× Failed here' : '✓ Reached'")
+})
+
+it('ships no placeholder art', () => {
+  const art = readdirSync(new URL('../public/art', import.meta.url))
+  expect(art.filter((file) => /placeholder/i.test(file))).toEqual([])
+})
+
+it('shows the twin restart on Home only for a run that matches the recorded bench', () => {
+  const twins = read('src/home/twins.ts')
+  expect(twins).toContain('run.case === fault.defect && formatDay(run.failure, 6) === virtualDay(fault)')
+  expect(twins).toContain("const guest = current?.entry.source === 'qnx-guest'")
+  expect(twins).toContain('showsRestart(story)')
+  expect(twins).toContain('Line shapes are illustrative.')
+})
+
+it('uses plain punctuation: no em dash, en dash or curly quote on any page or in any script', () => {
+  for (const file of publicText) expect(read(file), file).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d]/)
 })
 
 it('says what the browser check covers and points to the Python verifier', () => {

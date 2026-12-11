@@ -8,15 +8,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "docs/QNX-MAP.md"
 OUTPUT = ROOT / "web/site/src/qnx-map.json"
-HEADER = "| QNX feature | File and function | What the engineer sees | Status | Commit and log |"
+# The second column's heading may be reworded; the other four are fixed.
+HEADER = re.compile(r"\| QNX feature \| [^|]+ \| What the engineer sees \| Status \| Commit and log \|")
 STATUSES = {"PLANNED", "WIRED", "CUT"}
 
 
 def render(markdown: str) -> bytes:
     lines = markdown.splitlines()
-    if HEADER not in lines:
+    headers = [index for index, line in enumerate(lines) if HEADER.fullmatch(line)]
+    if len(headers) != 1:
         raise ValueError("QNX map table header is missing")
-    separator = lines.index(HEADER) + 1
+    separator = headers[0] + 1
     if separator == len(lines) or not re.fullmatch(r"\|(?:\s*:?-{3,}:?\s*\|){5}", lines[separator]):
         raise ValueError("QNX map table separator is missing")
 
@@ -30,8 +32,11 @@ def render(markdown: str) -> bytes:
         name, _, sentence, status, _ = cells
         if not name or not sentence or status not in STATUSES:
             raise ValueError(f"Incomplete QNX map row or unknown status: {line}")
-        name = name.replace(r"\|", "|").replace("`", "")
-        sentence = sentence.replace(r"\|", "|").replace("`", "")
+        # Backticks stay: the site draws them as code, so a command such as `on -R` reads as one.
+        name = name.replace(r"\|", "|")
+        sentence = sentence.replace(r"\|", "|")
+        if name.count("`") % 2 or sentence.count("`") % 2:
+            raise ValueError(f"Unpaired backtick in QNX map row: {line}")
         pieces.append({"name": name, "sentence": sentence, "status": status})
     if not pieces:
         raise ValueError("QNX map table is empty")

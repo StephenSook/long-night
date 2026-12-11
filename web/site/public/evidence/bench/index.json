@@ -1,0 +1,314 @@
+{
+ "format": "longnight-site-bench/1",
+ "about": "State frames of recorded twin benches on the QNX guest, copied as recorded. Written by web/site/scripts/bench_evidence.py from web/site/benches.json; do not edit by hand.",
+ "benches": [
+  {
+   "id": "bench-20261211T065311Z",
+   "title": "Twin bench with the watchdog test",
+   "source": "evidence/bench/bench-20261211T065311Z/frames.jsonl",
+   "frames_sha256": "c7e51308ade2ec3bc458f95b57bd9b559450cf27cb605ea08a4fab831e1db551",
+   "frames": [
+    {
+     "event": "hello",
+     "data": {
+      "boot_id": "guest-95ad0c5582c91c2b",
+      "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\n",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 22147102,
+      "restarts": 0,
+      "state": "ALIVE",
+      "twin": "rt",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 22253601,
+      "restarts": 0,
+      "state": "ALIVE",
+      "twin": "aged",
+      "v": 1
+     }
+    },
+    {
+     "event": "watchdog",
+     "data": {
+      "state": "UP",
+      "v": 1
+     }
+    },
+    {
+     "event": "fault",
+     "data": {
+      "defect": "table",
+      "receipt_sha256": null,
+      "twin": "aged",
+      "v": 1,
+      "virtual_day": 170.666667
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 22253601,
+      "restarts": 0,
+      "state": "STOPPED",
+      "twin": "aged",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 22392864,
+      "restarts": 1,
+      "state": "ALIVE",
+      "twin": "aged",
+      "v": 1
+     }
+    },
+    {
+     "event": "watchdog",
+     "data": {
+      "state": "DOWN",
+      "v": 1
+     }
+    },
+    {
+     "event": "watchdog",
+     "data": {
+      "state": "UP",
+      "v": 1
+     }
+    }
+   ],
+   "records": [
+    {
+     "name": "slm.log",
+     "source": "evidence/bench/bench-20261211T065311Z/slm.log",
+     "text": "slm: Component 'warpd-aged' (pid 22147101) terminated unexpectedly\n"
+    },
+    {
+     "name": "aged.starts",
+     "source": "evidence/bench/bench-20261211T065311Z/aged.starts",
+     "text": "22253601\n22392864\n"
+    },
+    {
+     "name": "rt.starts",
+     "source": "evidence/bench/bench-20261211T065311Z/rt.starts",
+     "text": "22147102\n"
+    }
+   ],
+   "checks": {
+    "source": "evidence/bench/runs.json",
+    "rc": 0,
+    "list": [
+     {
+      "name": "the stream starts with exactly one hello",
+      "pass": true
+     },
+     {
+      "name": "every frame is v1 JSON of at most 16 KiB",
+      "pass": true
+     },
+     {
+      "name": "hello names the QNX guest",
+      "pass": true
+     },
+     {
+      "name": "the aged copy reported a table fault on virtual day 170.666667",
+      "pass": true
+     },
+     {
+      "name": "the fault came before the aged copy's STOPPED",
+      "pass": true
+     },
+     {
+      "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+      "pass": true
+     },
+     {
+      "name": "no aged breath between its stop and its return",
+      "pass": true
+     },
+     {
+      "name": "the real-time copy stayed ALIVE with restarts = 0",
+      "pass": true
+     },
+     {
+      "name": "both copies report the pushed ventd's exe_sha256",
+      "pass": true
+     },
+     {
+      "name": "both copies sent breath frames",
+      "pass": true
+     },
+     {
+      "name": "the watchdog was UP",
+      "pass": true
+     },
+     {
+      "name": "the date frames carry the guest's date",
+      "pass": true
+     },
+     {
+      "name": "the start records: aged started twice, real-time once",
+      "pass": true
+     },
+     {
+      "name": "two aged warpd runs with different run ids",
+      "pass": true
+     },
+     {
+      "name": "the first aged run logged the table fail",
+      "pass": true
+     },
+     {
+      "name": "the snapshot lists rt then aged and holds the fault",
+      "pass": true
+     },
+     {
+      "name": "no bench process was left running after SLM stopped",
+      "pass": true
+     },
+     {
+      "name": "the aged copy launched (no exit record before it joined)",
+      "pass": true
+     },
+     {
+      "name": "the bridge passed its heartbeat continuity check",
+      "pass": true
+     },
+     {
+      "name": "with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+      "pass": true
+     },
+     {
+      "name": "lnwatch counted the beats it missed while stopped",
+      "pass": true
+     },
+     {
+      "name": "pidin shows every bench program at its planned priority and runmask",
+      "pass": true
+     },
+     {
+      "name": "the first aged run's log passes tools/verify_evidence.py",
+      "pass": true
+     },
+     {
+      "name": "every aged ventd ended with the planted failure (exit 3) or was stopped by the bench",
+      "pass": true
+     },
+     {
+      "name": "teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",
+      "pass": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "ln-t1-20261211T073206Z",
+   "title": "Film take LN-T1",
+   "source": "evidence/film/ln-t1-20261211T073206Z/frames.jsonl",
+   "frames_sha256": "efca9476979b370f2448884b9f46753287b1e2d341133a7a5305582a5d6cc614",
+   "frames": [
+    {
+     "event": "hello",
+     "data": {
+      "boot_id": "guest-06bb87a16336c189",
+      "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64\n",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 6094878,
+      "restarts": 0,
+      "state": "ALIVE",
+      "twin": "rt",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 6201377,
+      "restarts": 0,
+      "state": "ALIVE",
+      "twin": "aged",
+      "v": 1
+     }
+    },
+    {
+     "event": "watchdog",
+     "data": {
+      "state": "UP",
+      "v": 1
+     }
+    },
+    {
+     "event": "fault",
+     "data": {
+      "defect": "table",
+      "receipt_sha256": null,
+      "twin": "aged",
+      "v": 1,
+      "virtual_day": 170.666667
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 6201377,
+      "restarts": 0,
+      "state": "STOPPED",
+      "twin": "aged",
+      "v": 1
+     }
+    },
+    {
+     "event": "twin",
+     "data": {
+      "exe_sha256": "874e24e4a154",
+      "pid": 6344736,
+      "restarts": 1,
+      "state": "ALIVE",
+      "twin": "aged",
+      "v": 1
+     }
+    }
+   ],
+   "records": [
+    {
+     "name": "slm.log",
+     "source": "evidence/film/ln-t1-20261211T073206Z/slm.log",
+     "text": "slm: Component 'warpd-aged' (pid 6094877) terminated unexpectedly\n"
+    },
+    {
+     "name": "pidin-before.txt",
+     "source": "evidence/film/ln-t1-20261211T073206Z/pidin-before.txt",
+     "text": "     pid tid name               prio\n 6094878   1 ventd               45f\n 6201377   1 ventd               10r\n"
+    },
+    {
+     "name": "pidin-after.txt",
+     "source": "evidence/film/ln-t1-20261211T073206Z/pidin-after.txt",
+     "text": "     pid tid name               prio\n 6094878   1 ventd               45f\n 6344736   1 ventd               10r\n"
+    }
+   ]
+  }
+ ]
+}
