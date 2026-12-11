@@ -9,7 +9,7 @@
 OUT    := ../build-qnx/probes
 CC     := qcc -Vgcc_ntox86_64
 CXX    := q++ -Vgcc_ntox86_64_cxx
-CFLAGS := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIE
+CFLAGS := -std=gnu11 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIE
 CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIE
 
 BINS := $(OUT)/p3_calls $(OUT)/libp3count.so $(OUT)/p4_subject $(OUT)/p4_inspect \
@@ -25,7 +25,7 @@ $(OUT)/p3_calls: p3_calls.cpp | $(OUT)
 	$(CXX) $(CXXFLAGS) -pie -o $@ $<
 
 $(OUT)/libp3count.so: p3_count.c | $(OUT)
-	$(CC) -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIC -shared -o $@ $<
+	$(CC) -std=gnu11 -D_QNX_SOURCE -O2 -Wall -Wextra -fPIC -shared -o $@ $<
 
 $(OUT)/p4_subject: p4_subject.c | $(OUT)
 	$(CC) $(CFLAGS) -pie -o $@ $<
