@@ -1,0 +1,6 @@
+wrapper: usleep
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports usleep: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-usleep.so exports usleep: no (sha256 fcdf4f54922aaa342902895ca455723a369a1c131f41c94cde23a25fcb6abbe1)
+wraptest imports usleep: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

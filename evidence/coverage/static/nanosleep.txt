@@ -1,0 +1,6 @@
+wrapper: nanosleep
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports nanosleep: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-nanosleep.so exports nanosleep: no (sha256 8ad64182dcb156192f8cc6a20a25bc87b5ce01252f57feb4274637711eb7aa2e)
+wraptest imports nanosleep: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes
