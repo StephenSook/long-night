@@ -733,6 +733,166 @@
    "rc": 0,
    "run_id": "planted-admit-intruder-20261211T021850Z",
    "test": "admit"
+  },
+  {
+   "binary_sha256": {
+    "warpd": "c2668812d2b9ef0513acc57557945960593df23e3be8d9ea6ec1de3903848e53"
+   },
+   "checks": [
+    {
+     "name": "'12abc': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "'-5': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "'0': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "'99999999999': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "'': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "' 7': warpd exits 2 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "the pid of a process that has exited: warpd exits 1 without attaching /dev/warp",
+     "pass": false
+    },
+    {
+     "name": "a live pid (positive control): warpd attaches /dev/warp",
+     "pass": true
+    }
+   ],
+   "code_sha": "ebf1e32b9985330852b33a99c913545b32e5dfce",
+   "label": "red-unchecked-pid",
+   "log": "evidence/planted/admitarg-20261211T022230Z.txt",
+   "rc": 1,
+   "run_id": "admitarg-20261211T022230Z",
+   "test": "admitarg"
+  },
+  {
+   "binary_sha256": {
+    "warpd": "977232276fa5a63accd099cf4ad2de26eae87ffb6f2a26c3687b5f6acae710f7"
+   },
+   "checks": [
+    {
+     "name": "'12abc': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "'-5': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "'0': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "'99999999999': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "'': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "' 7': warpd exits 2 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "the pid of a process that has exited: warpd exits 1 without attaching /dev/warp",
+     "pass": true
+    },
+    {
+     "name": "a live pid (positive control): warpd attaches /dev/warp",
+     "pass": true
+    }
+   ],
+   "code_sha": "ebf1e32b9985330852b33a99c913545b32e5dfce",
+   "label": "green-pinned-pid",
+   "log": "evidence/planted/admitarg-20261211T022248Z.txt",
+   "rc": 0,
+   "run_id": "admitarg-20261211T022248Z",
+   "test": "admitarg"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_wait": "ec1168d7e29c9acd20ba722cc769d0e90064f657fdf3098310ea75bf499941c2",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "977232276fa5a63accd099cf4ad2de26eae87ffb6f2a26c3687b5f6acae710f7"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the intruder ran",
+     "pass": true
+    },
+    {
+     "name": "the admitted member logged both steps",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "ebf1e32b9985330852b33a99c913545b32e5dfce",
+   "label": "green-pinned-pid",
+   "log": "evidence/planted/planted-admit-intruder-20261211T022302Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-intruder-20261211T022302Z",
+   "test": "admit"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "planted_spawn": "5795ce19f0c5cfcdf821eb4da4dff03b0262c15eb4e28af8df5745a4793ffb23",
+    "warp-run": "b8c5393c5380a2311bb6bbb136711d13e3fe84542c8f924f0fde48e07275fddb",
+    "warpd": "977232276fa5a63accd099cf4ad2de26eae87ffb6f2a26c3687b5f6acae710f7"
+   },
+   "checks": [
+    {
+     "name": "member exited 0",
+     "pass": true
+    },
+    {
+     "name": "the descendant's hello was refused (it exited 86, WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "no event from any slot but member 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "ebf1e32b9985330852b33a99c913545b32e5dfce",
+   "label": "green-pinned-pid",
+   "log": "evidence/planted/planted-admit-descendant-20261211T022324Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admit-descendant-20261211T022324Z",
+   "test": "spawn"
   }
  ]
 }
