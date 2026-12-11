@@ -429,18 +429,76 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not precede"):
             verify_prereg(self.root)
 
-    def test_covered_requires_three_existing_files(self):
-        coverage = self.root / "coverage.json"
-        row = {"status": "COVERED", "green_log": "target.txt", "red_mutant_log": "mutant.txt",
-               "static_hit": "static.txt"}
-        coverage.write_text(json.dumps({"wrappers": [row, {"status": "UNCOVERED"}]}))
-        for file in ("target.txt", "mutant.txt", "static.txt"):
-            (self.root / file).write_text("fixture")
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(verify_coverage(coverage, self.root))
+    def copy_coverage_row(self, wrapper="clock_gettime"):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        row = next(r for r in register["wrappers"] if r["wrapper"] == wrapper)
         for field in ("green_log", "red_mutant_log", "static_hit"):
-            with self.subTest(field=field), contextlib.redirect_stdout(io.StringIO()):
+            target = self.root / row[field]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / row[field]).read_bytes())
+        coverage = self.root / "coverage.json"
+        coverage.write_text(json.dumps({"code_sha": register["code_sha"], "wrappers": [row, {"status": "UNCOVERED"}]}))
+        return coverage, row
+
+    def check_coverage(self, path, root=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ok = verify_coverage(path, root or self.root)
+        return ok, out.getvalue()
+
+    def test_covered_requires_three_existing_files(self):
+        coverage, row = self.copy_coverage_row()
+        self.assertTrue(self.check_coverage(coverage)[0])
+        for field in ("green_log", "red_mutant_log", "static_hit"):
+            with self.subTest(field=field):
                 missing = self.root / row[field]
+                saved = missing.read_bytes()
                 missing.unlink()
-                self.assertFalse(verify_coverage(coverage, self.root))
-                missing.write_text("restored")
+                self.assertFalse(self.check_coverage(coverage)[0])
+                missing.write_bytes(saved)
+
+    def test_the_committed_coverage_register_passes(self):
+        ok, out = self.check_coverage(ROOT / "docs/coverage.json", ROOT)
+        self.assertTrue(ok, out)
+        self.assertIn("13 COVERED: PASS", out)
+
+    def test_a_row_relabelled_covered_whose_mutant_passed_fails(self):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        for row in register["wrappers"]:
+            if row["wrapper"] == "usleep":
+                row["status"] = "COVERED"
+        path = self.root / "coverage.json"
+        path.write_text(json.dumps(register))
+        ok, out = self.check_coverage(path, ROOT)
+        self.assertFalse(ok, out)
+        self.assertIn("(usleep): red: guest output says PASS usleep, exit 0", out)
+
+    def test_each_coverage_file_is_checked_for_what_it_must_say(self):
+        coverage, row = self.copy_coverage_row()
+        green, red, static = (self.root / row[f] for f in ("green_log", "red_mutant_log", "static_hit"))
+        lib_hash = "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f"
+        tampers = {
+            "green guest exit 124": (green, "guest exit: 0", "guest exit: 124"),
+            "green second status": (green, "PASS clock_gettime\n", "PASS clock_gettime\nPASS clock_gettime\n"),
+            "green no wraptest exit": (green, "wraptest exit 0\n", ""),
+            "green other wrapper": (green, "wrapper: clock_gettime", "wrapper: time"),
+            "green run as red": (green, "run: green (expects PASS)", "run: red (expects FAIL)"),
+            "red mutant passed": (red, "wraptest exit 1", "wraptest exit 0"),
+            "red ran the full library": (red, "libwarp/mutants/libwarp-no-clock_gettime.so sha256",
+                                         "libwarp/libwarp.so sha256"),
+            "red verdict": (red, "verdict: as expected", "verdict: NOT as expected"),
+            "static no hit": (static, "static hit: yes", "static hit: no"),
+            "static mutant exports": (static, "libwarp-no-clock_gettime.so exports clock_gettime: no",
+                                      "libwarp-no-clock_gettime.so exports clock_gettime: yes"),
+            "static other library": (static, lib_hash, "e" * 64),
+            "red other code_sha": (red, "code_sha: d018db6", "code_sha: e018db6"),
+        }
+        for name, (path, old, new) in tampers.items():
+            with self.subTest(name):
+                saved = path.read_text()
+                self.assertEqual(saved.count(old), 1, name)
+                path.write_text(saved.replace(old, new))
+                ok, out = self.check_coverage(coverage)
+                self.assertFalse(ok, out)
+                path.write_text(saved)
+        self.assertTrue(self.check_coverage(coverage)[0])

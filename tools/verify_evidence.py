@@ -426,9 +426,118 @@ def verify_prereg(root: Path) -> bool:
     return True
 
 
+COVERAGE_ARMS = {"green": ("PASS", 0), "red": ("FAIL", 1)}
+
+
+def _fields(text: str) -> dict[str, list[str]]:
+    fields: dict[str, list[str]] = defaultdict(list)
+    for line in text.split("--- guest output ---", 1)[0].splitlines():
+        key, sep, value = line.partition(": ")
+        if sep:
+            fields[key].append(value)
+    return fields
+
+
+def _one(fields: dict[str, list[str]], key: str) -> str | None:
+    values = fields.get(key, [])
+    return values[0] if len(values) == 1 else None
+
+
+def coverage_arm(text: str, wrapper: str, kind: str) -> tuple[str | None, dict[str, str]]:
+    """Check one wrapper-test transcript (evidence/coverage/<wrapper>-<kind>.txt).
+
+    Returns (problem or None, identity). The transcript must name the wrapper
+    and arm once, show guest exit 0, hold exactly one wrapper status line and
+    one wraptest exit line in the guest output, and those must be the arm's
+    expected result (green: PASS and exit 0; red: FAIL and exit 1). The same
+    function decides the arm in tests/guest/coverage.py and in this checker.
+    """
+    want_status, want_exit = COVERAGE_ARMS[kind]
+    fields = _fields(text)
+    if _one(fields, "wrapper") != wrapper:
+        return f"wrapper line is not exactly one 'wrapper: {wrapper}'", {}
+    if _one(fields, "run") != f"{kind} (expects {want_status})":
+        return f"run line is not exactly one '{kind} (expects {want_status})'", {}
+    if _one(fields, "guest exit") != "0":
+        return f"guest exit {fields.get('guest exit')}, want exactly one 0", {}
+    head, sep, rest = text.partition("\n--- guest output ---\n")
+    output, sep2, tail = rest.partition("\n--- end ---\n")
+    if not (sep and sep2) or "--- guest output ---" in tail or "--- end ---" in output:
+        return "no single guest output section", {}
+    statuses = [m.groups() for m in re.finditer(r"^(PASS|FAIL) (\S+?)(?::.*)?$", output, re.M)]
+    exits = re.findall(r"^wraptest exit (\d+)$", output, re.M)
+    if len(statuses) != 1 or len(exits) != 1:
+        return f"{len(statuses)} wrapper status lines and {len(exits)} wraptest exit lines, want one of each", {}
+    if statuses[0] != (want_status, wrapper) or int(exits[0]) != want_exit:
+        return (f"guest output says {statuses[0][0]} {statuses[0][1]}, exit {exits[0]}; "
+                f"the {kind} arm needs {want_status} {wrapper}, exit {want_exit}"), {}
+    if tail.strip() != "verdict: as expected":
+        return "the transcript does not end 'verdict: as expected'", {}
+    library = re.fullmatch(r"(\S+) sha256 ([0-9a-f]{64})", _one(fields, "library") or "")
+    warpd_lines = re.findall(r"^warpd sha256 ([0-9a-f]{64})$", head, re.M)
+    test_lines = re.findall(r"^wraptest sha256 ([0-9a-f]{64})$", head, re.M)
+    warpd = re.fullmatch(r"([0-9a-f]{64})", warpd_lines[0]) if len(warpd_lines) == 1 else None
+    test = re.fullmatch(r"([0-9a-f]{64})", test_lines[0]) if len(test_lines) == 1 else None
+    code_sha = _one(fields, "code_sha") or ""
+    if not (library and warpd and test and re.fullmatch(r"[0-9a-f]{40}", code_sha)):
+        return "missing code_sha, library, warpd or wraptest identity", {}
+    want_lib = "libwarp/libwarp.so" if kind == "green" else f"libwarp/mutants/libwarp-no-{wrapper}.so"
+    if library.group(1) != want_lib:
+        return f"library {library.group(1)}, the {kind} arm runs {want_lib}", {}
+    return None, {"code_sha": code_sha, "library": library.group(2), "warpd": warpd.group(1),
+                  "wraptest": test.group(1)}
+
+
+def coverage_static(text: str, wrapper: str) -> tuple[str | None, dict[str, str]]:
+    """Check evidence/coverage/static/<wrapper>.txt: a hit, and the hashes it read."""
+    fields = _fields(text)
+    pattern = r"(yes|no) \(sha256 ([0-9a-f]{64})\)"
+    lib = re.fullmatch(pattern, _one(fields, f"libwarp.so exports {wrapper}") or "")
+    mutant = re.fullmatch(pattern, _one(fields, f"libwarp-no-{wrapper}.so exports {wrapper}") or "")
+    test = re.fullmatch(pattern, _one(fields, f"wraptest imports {wrapper}") or "")
+    code_sha = _one(fields, "code_sha") or ""
+    if _one(fields, "wrapper") != wrapper or not (lib and mutant and test and re.fullmatch(r"[0-9a-f]{40}", code_sha)):
+        return "static file does not name this wrapper with three hashed results and a code_sha", {}
+    if (lib.group(1), mutant.group(1), test.group(1)) != ("yes", "no", "yes") or _one(fields, "static hit") != "yes":
+        return (f"static result: library exports {lib.group(1)}, mutant exports {mutant.group(1)}, "
+                f"wraptest imports {test.group(1)}, hit {_one(fields, 'static hit')}"), {}
+    return None, {"code_sha": code_sha, "library": lib.group(2), "mutant": mutant.group(2),
+                  "wraptest": test.group(2)}
+
+
+def coverage_row_problem(row: dict, root: Path, code_sha: object) -> str | None:
+    """Why a COVERED row is not backed by its three files, or None."""
+    wrapper = row.get("wrapper")
+    if not _text(wrapper):
+        return "no wrapper name"
+    texts = {}
+    for field in ("green_log", "red_mutant_log", "static_hit"):
+        value = row.get(field)
+        target = (root / value).resolve() if _text(value) else None
+        if target is None or not target.is_relative_to(root.resolve()) or not target.is_file():
+            return f"missing {field} file"
+        texts[field] = target.read_text(encoding="utf-8")
+    problem, green = coverage_arm(texts["green_log"], wrapper, "green")
+    if problem:
+        return f"green: {problem}"
+    problem, red = coverage_arm(texts["red_mutant_log"], wrapper, "red")
+    if problem:
+        return f"red: {problem}"
+    problem, static = coverage_static(texts["static_hit"], wrapper)
+    if problem:
+        return f"static: {problem}"
+    if not (green["code_sha"] == red["code_sha"] == static["code_sha"] == code_sha):
+        return "code_sha differs between the three files and docs/coverage.json"
+    if not (green["wraptest"] == red["wraptest"] == static["wraptest"] and green["warpd"] == red["warpd"]):
+        return "the green and red runs and the static check name different wraptest or warpd binaries"
+    if green["library"] != static["library"] or red["library"] != static["mutant"]:
+        return "the libraries the runs used are not the ones the static check read"
+    return None
+
+
 def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
-    rows = data.get("wrappers") if isinstance(data, dict) else data
+    rows = data.get("wrappers") if isinstance(data, dict) else None
     _require(isinstance(rows, list) and bool(rows), "coverage requires a nonempty wrappers list")
     ok = True
     for index, row in enumerate(rows, 1):
@@ -436,14 +545,12 @@ def verify_coverage(path: Path, root: Path) -> bool:
                  f"invalid status in coverage row {index}")
         if row["status"] == "UNCOVERED":
             continue
-        for field in ("green_log", "red_mutant_log", "static_hit"):
-            value = row.get(field)
-            target = (root / value).resolve() if _text(value) else None
-            if target is None or not target.is_relative_to(root.resolve()) or not target.is_file():
-                print(f"coverage row {index}: missing {field} file: FAIL")
-                ok = False
-    if ok:
-        print(f"coverage: checked {len(rows)} wrapper row(s): PASS")
+        problem = coverage_row_problem(row, root, data.get("code_sha"))
+        if problem:
+            print(f"coverage row {index} ({row.get('wrapper')}): {problem}: FAIL")
+            ok = False
+    covered = sum(row["status"] == "COVERED" for row in rows)
+    print(f"coverage: checked {len(rows)} wrapper row(s), {covered} COVERED: {'PASS' if ok else 'FAIL'}")
     return ok
 
 

@@ -110,11 +110,26 @@ ward-seeded forecast trials separately from the repeated ward-quiet runs.
 last commit that changed `docs/PREREG.md` must strictly precede every commit
 that added evidence. The check needs at least one committed addition.
 
-The coverage register is a JSON array or an object with a `wrappers` array.
+The coverage register is an object with a `code_sha` and a `wrappers` array.
 Give each row a `status` of `COVERED` or `UNCOVERED`. A covered row needs
 `green_log`, `red_mutant_log` and `static_hit`, each a path to an existing file
-inside the repository. Paths resolve from the repository root. The tool
-checks that these files exist. Reviewers read them to confirm their verdicts.
+inside the repository. Paths resolve from the repository root. The tool reads
+all three and fails the row unless:
+
+- each file names the row's wrapper;
+- the green transcript shows guest exit 0, exactly one `PASS <wrapper>` line
+  and one `wraptest exit 0` line, run with `libwarp/libwarp.so`;
+- the red transcript shows guest exit 0, exactly one `FAIL <wrapper>` line and
+  one `wraptest exit 1` line, run with that wrapper's mutant library;
+- the static file says the library exports the wrapper, the mutant does not,
+  and wraptest imports it;
+- all three name the register's `code_sha`, the same wraptest, and (for the
+  two runs) the same warpd, and the library hashes the runs used are the ones
+  the static check read.
+
+`tests/guest/coverage.py` judges each arm with the same function
+(`coverage_arm`), so the harness cannot write `as expected` for a transcript
+this check would refuse.
 
 ## Runner receipts, and what the verifier proves
 
