@@ -87,7 +87,7 @@ std::uint64_t mono_ns()
 
 // The pulse timer: our own channel, a side-channel connection to it, and a
 // periodic timer whose expiry is a pulse on that connection.
-int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer)
+int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer, std::uint64_t *armed_ns)
 {
     int chid = ChannelCreate(_NTO_CHF_PRIVATE);
     if (chid == -1) die("ChannelCreate");
@@ -101,6 +101,7 @@ int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer)
     its.it_value.tv_sec = period_ms / 1000;
     its.it_value.tv_nsec = static_cast<long>(period_ms % 1000) * 1000000L;
     its.it_interval = its.it_value;
+    *armed_ns = mono_ns(); // the first pulse is due one period after this
     if (timer_settime(*timer, 0, &its, nullptr) == -1) die("timer_settime");
     return chid;
 }
@@ -142,14 +143,14 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, nullptr);
 
     timer_t timer;
-    int chid = arm_pulse_timer(o.period_ms, o.priority, &timer);
+    std::uint64_t t0 = 0;
+    int chid = arm_pulse_timer(o.period_ms, o.priority, &timer, &t0);
     std::fprintf(stderr, "lnwatch: ready pid=%d prio=%d runmask=0x%x beat=%s\n", static_cast<int>(getpid()),
                  o.priority, o.runmask, o.beat);
     // A miss is a beat that came more than one period after it was due, read
     // on the monotonic clock: QNX queues timer pulses, so after a pause the late
     // pulses all arrive and timer_getoverrun() alone would count none of them.
     const std::uint64_t period_ns = static_cast<std::uint64_t>(o.period_ms) * 1'000'000ULL;
-    const std::uint64_t t0 = mono_ns();
     std::uint64_t seq = 0, misses = 0;
     while (!stop_requested) {
         struct _pulse pulse;
