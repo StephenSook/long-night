@@ -535,7 +535,7 @@ def run_bench(args) -> int:
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
     checks.append(("the aged copy launched (no exit record before it joined)", not launch_failed))
-    checks.append(("the stream was never silent for 5 s (heartbeats every 400 ms)", silences == 0))
+    checks.append(("the bridge passed its heartbeat continuity check", silences == 0))
     checks.append(("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
                    watch["down"] and watch["up"]))
     checks.append(("lnwatch counted the beats it missed while stopped", watch["misses_counted"]))

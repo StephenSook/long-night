@@ -21,6 +21,8 @@ Object keys must be unique. Each record has exactly the fields listed below.
 
 Use the code revision for `code_sha` and the last commit that changed the
 pre-registration for `prereg_sha`. Keep credentials out of the command.
+Failure days use the test program's virtual clock. Public logs carry
+wall-clock start metadata (`started_utc`, and run ids that carry a time).
 
 ## Events
 
@@ -41,13 +43,15 @@ ranges from zero through capacity. A `fail` detail has a nonempty string
 wall-clock times, host and guest process IDs, and private timing fields out
 of all events, including their details.
 
-Only warpd writes `void` and `uncovered`, and it writes them under member
-slot 4294967295, which no member ever gets. An `uncovered` detail names the
+warpd writes reserved `void` and `uncovered` events under member slot
+4294967295, which no member ever gets. The runner can append a reserved
+`void` event and a `VOID` footer to an unfinished log. An `uncovered` detail names the
 member and thread slots it saw. A program under test cannot write a reserved
 kind: warpd logs such a line as `out` with the raw text.
 
-warpd reads event details as UTF-8. A `\uXXXX` escape and the literal
-character it names log the same; anything else logs differently. A line that
+warpd reads event details as UTF-8 and canonicalizes valid JSON details,
+so, for example, a `\uXXXX` escape and the literal character it names log
+the same. A line that
 is not valid UTF-8 (including one cut at the 4000-byte limit inside a
 character) is logged as `out` with `{"hex": "<the line's bytes>"}`. The
 verifier rejects a string that holds an unpaired surrogate escape. The verifier rejects
@@ -64,9 +68,10 @@ other kind sits under slot 4294967295.
 | `events` | Number of event records |
 | `normalized_sha256` | Lowercase 64-character hex digest |
 
-A `void` event requires a `VOID` footer, and so does an `uncovered` event:
-an escaped wait ran on real time while virtual time stood still, so nothing
-after it can be trusted. A run can also record `VOID` in the footer alone if
+A `void` event requires a `VOID` footer, and so does an `uncovered` event.
+An `uncovered` event means the sampler observed a real kernel timeout: the
+wait may have run on real time while virtual time stood still, so the run
+cannot be trusted. A run can also record `VOID` in the footer alone if
 it could not write an event. For the fixed run, write a final
 event at or after the required horizon to record how long the run lasted.
 
@@ -91,20 +96,22 @@ python3 tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json e
 python3 tools/verify_evidence.py --counted --no-receipts evidence/counted/table/*.jsonl
 python3 tools/verify_evidence.py --prereg
 python3 tools/verify_evidence.py --coverage docs/coverage.json
+python3 tools/verify_evidence.py --forecast evidence/forecast-on-target/runs.json
 ```
 
-Every check ends with one line, `verdict: PASS` or `verdict: FAIL`, which
-always matches the exit status. Each case line counts every attempt for that
+A completed verification ends with one line, `verdict: PASS` or
+`verdict: FAIL`, which matches its exit status. A command-line usage error
+stops before any check, with exit status 2. Each case line counts every attempt for that
 case: a log that fails a check is `rejected`, and an attempt the receipts
 record but the command line leaves out is `recorded but not given`; either
 makes the case line FAIL. Before any of that, every receipt must name a log
 whose own header has the receipt's case.
 
-A single log can pass its individual rule. A multi-log set, or any command
-with `--counted`, needs five runs for each case it includes. Each run must
+A single log can pass its individual rule. Counted and multi-log checks
+require five distinct runs per included case. Each run must
 pass its window or duration check. Each case must have one shared hash.
-`VOID` counts against the case and gives a failing exit status. Verify
-ward-seeded forecast trials separately from the repeated ward-quiet runs.
+`VOID` counts against the case and gives a failing exit status. Verify the
+on-target forecast runs with `--forecast`, separately from the counted cases.
 
 `--prereg` checks Git ancestry in the current branch's full history. The
 commit that created `docs/PREREG.md` must strictly precede every commit that
@@ -136,12 +143,13 @@ this check would refuse.
 
 ## Runner receipts, and what the verifier proves
 
-`engine/run_counted.py` writes one receipt per counted run into the set's
-`runs.json` (format `longnight-receipt/3`; `evidence/counted-2/` is the pinned format 1 set). A receipt records the SHA-256 of
+`engine/run_counted.py` records each attempt, VOID ones included, as a
+receipt in the set's `runs.json` (format `longnight-receipt/3`; `evidence/counted-2/` is the pinned format 1 set). A receipt records the SHA-256 of
 the whole pulled log (header included), the run id, case, code SHA and guest
 uname, the SHA-256 of each binary pushed (each pulled back from the guest
 and re-hashed before the runs), and the warpd and ventd exit statuses.
-`--counted` needs `--runs` with that file. Each log must then match its
+Use `--runs` with that file to check receipts, or `--no-receipts` to check
+historical logs alone. Each log must then match its
 receipt byte for byte, and its header and footer must agree with it. Every
 attempt the file records for a case being checked must be given, VOID ones
 included, so a run cannot be dropped from the count by leaving its file out.
@@ -173,8 +181,8 @@ horizon reached). The runner reads both from one status line that run1.sh
 prints for that run's log, and also needs the guest command to exit 0 and
 the pulled log to verify and not be `VOID`. It records the run as `VOID`
 otherwise, with the reason; a smoke run is recorded as `SMOKE` and never
-counts. The verifier applies the exit rule to the receipt, and for format 2
-also needs `guest_rc` 0.
+counts. The verifier applies the exit rule to the receipt. Format 3 requires
+`guest_rc: 0`; format 2 is refused.
 
 ventd reports a failure at the first wake after it happens, so the logged
 day depends on the wake period. The windows assume one wake per virtual
@@ -186,7 +194,8 @@ itself does not carry it.
 What a passing check shows:
 
 - Each log is internally consistent: schema, order, the event digest, the
-  footer, the window or duration rule, one hash per case, five distinct runs.
+  footer, the window or duration rule, one hash per case, and five distinct
+  runs per case for counted and multi-log checks.
 - The log bytes are the bytes the runner pulled and recorded, and the run
   id, case, code SHA and guest named in the header are the ones the runner
   recorded for that file.
@@ -196,8 +205,9 @@ What it does not show:
 
 - There is no signing key. Whoever can edit the repository can rewrite a log
   and its receipt together, so a receipt binds the log to the runner's record,
-  not to the guest. The independent check is to re-run the case and compare
-  the event hash, which needs no trust in either file.
+  not to the guest. Re-run the same case from the named revision and compare
+  the normalized event hash. A match shows repeatability. The receipt itself
+  is unsigned.
 - The code SHA and binary hashes are what the runner read on the host. The
   verifier cannot see the guest, so it takes them as recorded.
 

@@ -4,7 +4,6 @@ summary: Use QNX System Launch and Monitor to start two services in order. Kill 
 categories: Operating System, Reliability
 tags: intermediate
 platforms: QEMU
-published: PUBLISHED-DATE
 featured: false
 status: draft
 authors: Stephen Sookra
@@ -15,7 +14,7 @@ feedback_link: https://github.com/qnx/codelabs/issues
 ## Overview
 Duration: 2:00
 
-You will build two small programs. `heartbeatd` writes a counter to the QNX system log once a second. `reporterd` starts after the first heartbeat and stays running when the heartbeat process dies.
+You will build two small programs. `heartbeatd` calls `sleep(1)`, then writes its next counter value to the QNX system log, in a loop. `reporterd` starts after the first heartbeat and stays running when the heartbeat process dies.
 
 System Launch and Monitor (SLM) starts the programs in the order you set. You will give it a repair rule, check that the rule brings back the heartbeat, and run the same test with the rule removed.
 
@@ -126,7 +125,7 @@ Save this as `slm.xml`.
 <!-- source: probes/run_p8.sh:13 -->
 <!-- source: probes/run_p8.sh:14 -->
 <!-- source: probes/run_p8.sh:15 -->
-<!-- VERIFY on guest: V1. Confirm the XML loads, wait="pathname" gates the first start, and state="stateless" leaves reporterd running through repair. -->
+<!-- Recorded guest check V1: see docs/codelab/DRYRUN.md. -->
 
 <!-- file: slm.xml -->
 ```xml
@@ -185,9 +184,9 @@ Use a private control path so your queries reach only the lab's SLM instance. Us
 <!-- source: docs/ASSUMPTIONS.md:100 -->
 <!-- source: probes/run_p8.sh:42 -->
 <!-- source: probes/run_p8.sh:46 -->
-<!-- VERIFY on guest: V2. Confirm -r none is accepted, the heartbeat override wins, and removing only the override uses the none fallback. -->
-<!-- VERIFY on guest: V3. Confirm the private control path works and TERM to the saved background PID stops the lab instance and its children while the system SLM PID stays the same. -->
-<!-- VERIFY on guest: V4. Confirm slmctl active -p PID and listall work on the private node. Confirm the filtered slog2 output shows app ticks without log timestamps. -->
+<!-- Recorded guest check V2: see docs/codelab/DRYRUN.md. -->
+<!-- Recorded guest check V3: see docs/codelab/DRYRUN.md. -->
+<!-- Recorded guest check V4: see docs/codelab/DRYRUN.md. -->
 
 <!-- dry-run: launch -->
 ```sh
@@ -306,7 +305,7 @@ Duration: 4:00
 
 Check that the private SLM instance owns the heartbeat PID before you send the signal. `slay` uses an unusual exit status, so check the process state directly. [QNX slay reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html)
 
-<!-- VERIFY on guest: V5. Confirm slay -9 -m pid stops just the selected lab process and the next heartbeat PID writes a new tick. -->
+<!-- Recorded guest check V5: see docs/codelab/DRYRUN.md. -->
 
 <!-- dry-run: manual -->
 ```sh
@@ -347,7 +346,7 @@ Duration: 7:00
 
 Save this as `test-restart.sh`. The test checks for recovery up to 20 times. It passes if the old heartbeat is gone, a new PID is active, and the restart count has increased. It also checks that the original reporter stays active. The restart count is the number of heartbeat starts after the first one.
 
-<!-- VERIFY on guest: V6. Confirm the bounded shell test gives the green, red, green sequence and reports the check count when the heartbeat stays down. Treat a setup error or an incomplete run as a failed dry run. -->
+<!-- Recorded guest check V6: see docs/codelab/DRYRUN.md. -->
 
 <!-- file: test-restart.sh -->
 ```sh
