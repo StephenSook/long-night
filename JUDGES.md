@@ -2,7 +2,7 @@
 
 ## 1. What it is (20 seconds)
 
-Engineers who keep ventilators running can watch their software live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. This demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
+Engineers who keep ventilators running can watch a ventilator-style program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. The engine runs our own single-threaded test program, `ventd`, and supports only the calls marked COVERED in `docs/coverage.json`. This demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
 
 ## 2. Watch (1 minute)
 
@@ -11,7 +11,7 @@ Engineers who keep ventilators running can watch their software live months in a
 
 ## 3. Check it without QNX (1 minute)
 
-You need Python 3 and git, nothing else. We ran every command below from a fresh clone on a Mac (Python 3.14.7) and on Linux (the `python:3.12` Docker image, Python 3.12.16, aarch64). Both printed exactly the output shown.
+You need Python 3 and git, nothing else. On 2026-12-11 we ran every command below from a fresh clone on a Mac (Python 3.14.7) and on Linux (the `python:3.12` Docker image, Python 3.12.16, aarch64). Both printed exactly the output shown.
 
 ```sh
 git clone https://github.com/StephenSook/long-night.git

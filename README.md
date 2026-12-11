@@ -2,7 +2,7 @@
 
 **Judges:** start with [JUDGES.md](JUDGES.md), three minutes with no QNX setup.
 
-Engineers who keep ventilators running can watch their software live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. The demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
+Engineers who keep ventilators running can watch a ventilator-style program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. The engine runs our own single-threaded test program, `ventd`, and supports only the calls marked COVERED in `docs/coverage.json`. The demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
 
 Built on QNX 8.0. A development and test tool, prototype, not for real-world use: it runs on QNX in QEMU on a Mac. The real long soak still runs for sign-off.
 
