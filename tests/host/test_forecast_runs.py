@@ -57,5 +57,26 @@ class ForecastOfLogTest(unittest.TestCase):
         self.assertTrue(set(plan["seeds"]).isdisjoint(range(0, 200)) and set(plan["seeds"]).isdisjoint(range(10000, 10200)))
 
 
+class CommittedForecastTest(unittest.TestCase):
+    def test_the_on_target_forecast_recomputes_and_passes_5_of_5(self):
+        # Every committed run verifies against the host model for its seed, and
+        # the forecast recomputed from its own log matches the receipt.
+        from tools.verify_evidence import passes_window, read_run
+        plan = json.loads((ROOT / "scenarios" / "runs" / "forecast.json").read_text())
+        manifest = json.loads((ROOT / "evidence" / "forecast-on-target" / "runs.json").read_text())
+        runs = [r for r in manifest["runs"] if r.get("run_kind") == "forecast"]
+        self.assertEqual([r["seed"] for r in runs], plan["seeds"])
+        for record in runs:
+            with self.subTest(seed=record["seed"]):
+                log = ROOT / record["log"]
+                run = read_run(log)
+                self.assertEqual((run.scenario, run.seed), ("ward-seeded", record["seed"]))
+                self.assertTrue(passes_window(run))
+                self.assertEqual(record["runner_verdict"], "COUNTED")
+                again = forecast_of_log(log, record["seed"], plan["cutoff_day"], plan["resamples"])
+                self.assertEqual(again, record["forecast"])
+                self.assertTrue(again["hit"])
+
+
 if __name__ == "__main__":
     unittest.main()
