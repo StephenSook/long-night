@@ -1,0 +1,236 @@
+# Long Night: serial console of the ln guest (QNX 8.0 x86_64 in QEMU) from power-on to one smoke run's verdict,
+# 2026-12-11. Captured by QEMU's chardev logfile; carriage returns, terminal escape codes and other control bytes removed.
+# Removed: 3 QNX startup timing lines, 2 lines about the VNC server's default password, and warpd's scan and poll counts (they track real run time). SHA-256 of the raw capture: 9ef0308aae62dd64eb550b77bfcabc91cc579602b345d8652e59e6cbc9592bfc
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+overriding mask for controller 2, vector_base 0
+Startup complete
+Unable to start "uname" (2)
+slog2_api: cannot connect to slogger2 server...errno=No such file or directory
+qh: context: default:all=prefix/loc/~tid,~slog=notice,slog2=info,stderr=warning,~stdout=notice-notice
+qh: context: qh:slog2=info,stderr=warning
+qh: context: slm:slog2=info,stderr=warning
+qh: slogger2 does not appear to be running.  Registration will be attempted when it is running.
+qh: Waiting for /dev/slog2
+qh: slog2 config: 'high:pages=4,min_sev=warning,low:pages=8,default:pages=1' (defaults)
+slm: [COMMAND] startup 'all'
+slm: Component 'slog2': Mark active
+slm: Set state of component 'slog2' to 'starting'
+slm: Component 'pci-server': Mark active
+slm: Component 'pci-server-patchup': Mark active
+slm: Component 'devb': Mark active
+slm: Component 'root-fs': Mark active
+slm: Component 'random': Mark active
+slm: Component 'fsevmgr': Mark active
+slm: Component 'devc': Mark active
+slm: Component 'pipe': Mark active
+slm: Component 'dumper': Mark active
+slm: Component 'devc-pty': Mark active
+slm: Component 'io-sock': Mark active
+slm: Component 'network-init': Mark active
+slm: Component 'ssh': Mark active
+slm: Component 'qconn': Mark active
+slm: Component 'console': Mark active
+slm: Component 'mqueue': Mark active
+slm: Component 'post_start': Mark active
+slm: Component 'iousb': Mark active
+slm: Component 'set-host': Mark active
+slm: Component 'ca-trust-init': Mark active
+slm: Component 'pam': Mark active
+slm: Component 'apk_start': Mark active
+slm: [START] Component 'slog2'
+slm: Component 'slog2': Spawned process with pid 20483
+slm: Set state of component 'slog2' to 'waiting'
+slm: [WAITFOR] Component 'slog2'
+slm: Component 'slog2': Retry waitfor action
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Mounting file systems
+---> Starting io-hid
+Not updating in init mode when /etc/ca-certificates/extracted already exists.
+---> Starting Screen...
+[removed: a QNX startup timing line]
+Unable to access /dev/screen/
+[removed: a QNX startup timing line]
+---> waitfor /dev/screen (full_startup.sh) FAILED!
+---> /dev/screen check failed! NOT STARTING Full Screen Window Manager!!! ...
+---> calling first_startup_checks.sh
+Fontconfig warning: using without calling FcInit()
+screen_create_context: No such file or directory
+---> /dev/screen check failed! NOT STARTING Demolauncher!!! ...
+---> Configuring PAM
+login: 
+login: 
+login: 
+login: 
+login: Unable to access /dev/screen/
+[removed: a QNX startup timing line]
+---> waitfor /dev/screen/ failed.
+/system/etc/startup/post_startup.sh[62]: cannot create /dev/screen/command: No such file or directory
+---> Error Screen not available.  Sensor framework will not be started.
+
+To exit QEMU, type <ctrl>a x
+
+Process count:27
+
+login: qnxuser
+Password:
+
+
+ ██████╗           ██╗  ██╗
+██╔═══██╗          ╚██╗██╔╝  
+██║   ██║███╗   ██╗ ╚███╔╝                      Welcome to QNX 8.0 Non-Commercial!
+██║▄▄ ██║████╗  ██║ ██╔██╗   
+╚██████╔╝██╔██╗ ██║██╔╝ ██╗  
+ ╚══▀▀═╝ ██║╚██╗██║╚═╝  ╚═╝
+         ██║ ╚████║ ▄▖           ▌       
+         ╚═╝  ╚═══╝ ▙▖▌▌█▌▛▘▌▌▌▌▌▛▌█▌▛▘█▌
+                    ▙▖▚▘▙▖▌ ▙▌▚▚▘▌▌▙▖▌ ▙▖
+                            ▄▌           
+
+This QNX 8 target is now ready for your QNX applications. There are
+some sample applications included here to help you get started with
+development. Find the source code for most of them at gitlab.com/qnx.
+
+Here's how to run some of the bundled samples:
+
+|-------------------------------|----------------------------------------------------------|
+| $ gles2-gears                 | Displays hardware-rendered content using OpenGL ES 2.x.  |
+| $ gles2-maze                  | Shows how to use texture, vertex, and fragment shaders.  |
+| $ camera_example3_viewfinder  | Displays a simulated camera signal or live camera feed.  |
+| $ st                          | The default terminal. Run it to open a new instance.     |
+|-------------------------------|----------------------------------------------------------|
+
+(You can use ALT-TAB to switch between windows.)
+
+The apk package manager is now available to further customize your target software.
+
+To use, run:
+
+# sudo apk update
+
+to sync with the configured repositories, and then run:
+
+# apk list --available
+
+to see the list of available packages on the repositories, and then run:
+
+# sudo apk add [PACKAGE]
+
+, as required, to add more software.
+
+[removed: a line naming the VNC server's default password]
+It is recommended you change the default password.  To change the password run:
+
+[removed: a line naming the VNC server's default password]
+
+Have questions? Find the community in Discord at https://discord.gg/Jj4EkkrFTT,
+on Reddit at https://reddit.com/r/QNX, or log an issue at https://gitlab.com/qnx.
+[qnxuser@qnxqemu ~]$ echo B3e889873e7; uname -a; echo E3e889873e7 rc=$?
+
+B3e889873e7
+QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+E3e889873e7 rc=0
+[qnxuser@qnxqemu ~]$ echo Bcc25149a6e; mkdir -p /tmp/ln && mkdir -m 700 /tmp/ln/batch-f92fae71fb55-39d3cba1579a; echo Ecc25149a6e rc=$?
+
+Bcc25149a6e
+Ecc25149a6e rc=0
+[qnxuser@qnxqemu ~]$ echo B9d20a5928a; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64480/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/warpd","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo E9d20a5928a rc=$?
+
+B9d20a5928a
+SHA 57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf
+E9d20a5928a rc=0
+[qnxuser@qnxqemu ~]$ echo B7644db7ccc; chmod +x /tmp/ln/batch-f92fae71fb55-39d3cba1579a/warpd; echo E7644db7ccc rc=$?
+
+B7644db7ccc
+E7644db7ccc rc=0
+[qnxuser@qnxqemu ~]$ echo Ba55f9b4837; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64508/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/warp-run","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo Ea55f9b4837 rc=$?
+
+Ba55f9b4837
+SHA 3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a
+Ea55f9b4837 rc=0
+[qnxuser@qnxqemu ~]$ echo B9dfa6e6dc8; chmod +x /tmp/ln/batch-f92fae71fb55-39d3cba1579a/warp-run; echo E9dfa6e6dc8 rc=$?
+
+B9dfa6e6dc8
+E9dfa6e6dc8 rc=0
+[qnxuser@qnxqemu ~]$ echo B0f9f70b9d4; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64599/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/libwarp.so","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo E0f9f70b9d4 rc=$?
+
+B0f9f70b9d4
+SHA d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f
+E0f9f70b9d4 rc=0
+[qnxuser@qnxqemu ~]$ echo B7eaa77dc28; chmod +x /tmp/ln/batch-f92fae71fb55-39d3cba1579a/libwarp.so; echo E7eaa77dc28 rc=$?
+
+B7eaa77dc28
+E7eaa77dc28 rc=0
+[qnxuser@qnxqemu ~]$ echo Ba40afa223b; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64618/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/ventd","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo Ea40afa223b rc=$?
+
+Ba40afa223b
+SHA 0c4ff7be0cf3e4b8cea21971a8b4031b34ad9b05767ca6b06c799544c1117df2
+Ea40afa223b rc=0
+[qnxuser@qnxqemu ~]$ echo B3d19c8f3b1; chmod +x /tmp/ln/batch-f92fae71fb55-39d3cba1579a/ventd; echo E3d19c8f3b1 rc=$?
+
+B3d19c8f3b1
+E3d19c8f3b1 rc=0
+[qnxuser@qnxqemu ~]$ echo Bb37bd446ba; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64638/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/run1.sh","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo Eb37bd446ba rc=$?
+
+Bb37bd446ba
+SHA d4a062a43f878a91997563baad966adc6530db534e0401ec1e87a5e8eea97c07
+Eb37bd446ba rc=0
+[qnxuser@qnxqemu ~]$ echo B10356d2fc6; chmod +x /tmp/ln/batch-f92fae71fb55-39d3cba1579a/run1.sh; echo E10356d2fc6 rc=$?
+
+B10356d2fc6
+E10356d2fc6 rc=0
+[qnxuser@qnxqemu ~]$ echo Bd152846c1a; uname -a; echo Ed152846c1a rc=$?
+
+Bd152846c1a
+QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+Ed152846c1a rc=0
+[qnxuser@qnxqemu ~]$ echo Bb845e710db; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/warpd","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64662/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo Eb845e710db rc=$?
+
+Bb845e710db
+SHA 57e04673247f62bf6202007880ed592c76235eb53ec18a470217da402b442aaf
+Eb845e710db rc=0
+[qnxuser@qnxqemu ~]$ echo B1b5188ab87; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/warp-run","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64679/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo E1b5188ab87 rc=$?
+
+B1b5188ab87
+SHA 3db5bfc3799ed0c6ce185ebac48cbf9f666e00908671e73a2c7246c6b681d41a
+E1b5188ab87 rc=0
+[qnxuser@qnxqemu ~]$ echo Bfe25d3c726; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/libwarp.so","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64694/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo Efe25d3c726 rc=$?
+
+Bfe25d3c726
+SHA d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f
+Efe25d3c726 rc=0
+[qnxuser@qnxqemu ~]$ echo B3655af2c29; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/ventd","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64711/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo E3655af2c29 rc=$?
+
+B3655af2c29
+SHA 0c4ff7be0cf3e4b8cea21971a8b4031b34ad9b05767ca6b06c799544c1117df2
+E3655af2c29 rc=0
+[qnxuser@qnxqemu ~]$ echo B493bd70913; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64735/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/SUMS","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo E493bd70913 rc=$?
+
+B493bd70913
+SHA de46a1c7fc2d18a84e38980b0ee3557a96cec0e67d48c6dac5d9d85ec4fc1abc
+E493bd70913 rc=0
+[qnxuser@qnxqemu ~]$ echo B3f59501b1f; python3 -c 'import urllib.request,hashlib;d=urllib.request.urlopen("http://10.0.2.2:64758/f",timeout=120).read();open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.hdr","wb").write(d);print("SHA",hashlib.sha256(d).hexdigest())'; echo E3f59501b1f rc=$?
+
+B3f59501b1f
+SHA c7f6308074ab313d74cf7e2b1072f44425a607eac78b22bb4ec0c6bbe044ddff
+E3f59501b1f rc=0
+[qnxuser@qnxqemu ~]$ echo Bcba4ff895b; /tmp/ln/batch-f92fae71fb55-39d3cba1579a/run1.sh /tmp/ln/batch-f92fae71fb55-39d3cba1579a /tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl /tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.hdr -- --defect table --period-ms 60000; echo Ecba4ff895b rc=$?
+
+Bcba4ff895b
+run1-hashes /tmp/ln/batch-f92fae71fb55-39d3cba1579a ok
+warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd: ready path=/dev/warp pid=888862 prio=30 runmask=0x8 log=/tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl
+warpd: done outcome=FAIL_DETECTED events=8194 releases=245760 scans=[removed] polls=[removed] elapsed_ns=14745600000000000
+run1-status /tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl ventd=3 warpd=0
+Ecba4ff895b rc=0
+[qnxuser@qnxqemu ~]$ echo B5a8f08cf82; python3 -c 'import urllib.request,hashlib;d=open("/tmp/ln/batch-f92fae71fb55-39d3cba1579a/table-1-20261211T035023Z.jsonl","rb").read();urllib.request.urlopen(urllib.request.Request("http://10.0.2.2:64978/f",data=d,method="PUT"),timeout=120);print("SHA",hashlib.sha256(d).hexdigest())'; echo E5a8f08cf82 rc=$?
+
+B5a8f08cf82
+SHA 4d12c3f0c489c376c6e25caf5854fdcdb30a6571f9f8cca1db166d90dc6d26f4
+E5a8f08cf82 rc=0
+[qnxuser@qnxqemu ~]$ 

@@ -1,0 +1,6 @@
+wrapper: timer_gettime
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports timer_gettime: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-timer_gettime.so exports timer_gettime: no (sha256 e20001b9a6c85c25b16bd7a8dc628965baa1393cc57efe3a9a7f8ee9157630a0)
+wraptest imports timer_gettime: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

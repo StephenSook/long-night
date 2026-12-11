@@ -1,0 +1,6 @@
+wrapper: ClockTime_r
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports ClockTime_r: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-ClockTime_r.so exports ClockTime_r: no (sha256 ed229007d3fe78d235008b326f629138c39702f3ee2fe4d95a0c158e449ec46e)
+wraptest imports ClockTime_r: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

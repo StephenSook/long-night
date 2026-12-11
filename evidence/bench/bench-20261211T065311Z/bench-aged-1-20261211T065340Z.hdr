@@ -1,0 +1,1 @@
+{"case":"table","code_sha":"6ece70dbd28554806caa65d732f71b8a3610b698","format":"longnight-evidence/1","guest_uname":"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64","prereg_sha":"15ea1b574b282c9c5c3b14547004a5ba93fdfbb9","qemu_cmd":"bench","run_id":"bench-aged-1-20261211T065340Z","scenario":"bench-twins","seed":0,"started_utc":"2026-12-11T06:53:40Z","type":"header"}

@@ -1,0 +1,6 @@
+wrapper: timer_create
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports timer_create: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-timer_create.so exports timer_create: no (sha256 95bdd816584e4c8d7f8b3be30c99f8bf8d1cf8590c0cb2926ea9846ea2d38d4b)
+wraptest imports timer_create: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

@@ -1,0 +1,22 @@
+{
+  "format": "longnight-runs/1",
+  "about": "How the counted runs of docs/PREREG.md are executed on the QNX guest. Committed before the first counted run. engine/run_counted.py reads this file.",
+  "profile": {
+    "name": "sparse",
+    "period_ms": 60000,
+    "tick_ms": 10,
+    "why": "ventd derives its 10 ms tick count from CLOCK_MONOTONIC, so the wake period only sets how often it looks, not the day a defect shows. One wake per virtual minute lands exactly on every virtual hour and day boundary. A dense profile (one wake per 10 ms tick) is about 1.5 billion wakes to day 170.67 and is not used for counted runs."
+  },
+  "runs_per_case": 5,
+  "cases": {
+    "table": {"scenario": "ward-quiet", "defect": "table", "ventd_args": []},
+    "wrap": {"scenario": "wrap", "defect": "wrap", "ventd_args": []},
+    "none": {"scenario": "fixed", "defect": "none", "ventd_args": ["--days", "3652"]}
+  },
+  "group": {
+    "warpd": {"runmask": "0x8", "priority": 30, "epoch_utc": "2027-01-01T00:00:00Z"},
+    "ventd": {"runmask": "0x8", "priority": 10, "member": 0, "events": "stdout to /dev/warp"}
+  },
+  "void_rule": "A run whose warpd log has no result footer, or that loses /dev/warp, is VOID and is kept and published as VOID.",
+  "real_time": "Real durations are recorded privately and never published (QNX licence 4.6(i))."
+}

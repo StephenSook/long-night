@@ -1,0 +1,13 @@
+wrapper: timer_create
+run: red (expects FAIL)
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+library: libwarp/mutants/libwarp-no-timer_create.so sha256 95bdd816584e4c8d7f8b3be30c99f8bf8d1cf8590c0cb2926ea9846ea2d38d4b
+warpd sha256 c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f
+wraptest sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-timer_create.so timer_create
+guest exit: 0
+--- guest output ---
+FAIL timer_create: monotonic 1000000000 ns, expected 4000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

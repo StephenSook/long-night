@@ -1,0 +1,6 @@
+wrapper: clock_gettime
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+libwarp.so exports clock_gettime: yes (sha256 d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f)
+libwarp-no-clock_gettime.so exports clock_gettime: no (sha256 b346b92959f220bddbbae52cddb9973227a954a72dd9d39776674dd93f7d2520)
+wraptest imports clock_gettime: yes (sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c)
+static hit: yes

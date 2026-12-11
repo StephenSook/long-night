@@ -1,0 +1,4 @@
+ventd-aged pid 12623904 exit 3
+warpd run 1 exit 0
+ventd-aged pid 12754976 stopped by bench
+warpd run 2 stopped by bench

@@ -1,0 +1,13 @@
+wrapper: timer_getoverrun
+run: red (expects FAIL)
+code_sha: d018db646da615ef8d48ad41686621574851b69f
+library: libwarp/mutants/libwarp-no-timer_getoverrun.so sha256 ad2aa190d48adaa2f05e4410f9b279c26dd0c8864b29c999b2a059a06a64615f
+warpd sha256 c7279249f0a42e648bd928a237c53cb0e06bd066ad4c38e565c2955aa3f5f50f
+wraptest sha256 362c43289923eafb5bef6b224231f6d0de298364ba128a796adf9d4fbf37ea0c
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-timer_getoverrun.so timer_getoverrun
+guest exit: 0
+--- guest output ---
+FAIL timer_getoverrun: overrun -1 (errno 22), expected 0
+wraptest exit 1
+--- end ---
+verdict: as expected
