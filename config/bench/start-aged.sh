@@ -60,10 +60,12 @@ trap 'echo "warpd run $n stopped by bench" >> $B/aged.exits; echo "ventd-aged pi
 wait $v
 s=$?
 # warpd ends on its own once its member leaves. A member that never joined
-# leaves it nothing to wait for, so it is stopped after a bounded wait.
+# leaves it nothing to wait for, so it is stopped after a bounded wait, and
+# that run is recorded as a forced stop: its footer is not a result.
 i=0
+forced=0
 while kill -0 $w 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
-if kill -0 $w 2>/dev/null; then kill -TERM $w; fi
+if kill -0 $w 2>/dev/null; then kill -TERM $w; forced=1; fi
 wait $w
 ws=$?
 # bench.py touches $B/teardown before it stops SLM: a run that ends after
@@ -74,7 +76,11 @@ if [ -e $B/teardown ]; then
     echo "ventd-aged pid $v stopped by bench" >> $B/aged.exits
     exit 0
 fi
-echo "warpd run $n exit $ws" >> $B/aged.exits
+if [ $forced -eq 1 ]; then
+    echo "warpd run $n forced stop" >> $B/aged.exits
+else
+    echo "warpd run $n exit $ws" >> $B/aged.exits
+fi
 case $s in
 3|86)
     echo "ventd-aged pid $v exit $s" >> $B/aged.exits

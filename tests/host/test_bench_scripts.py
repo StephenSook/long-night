@@ -114,6 +114,14 @@ class StartAgedTest(unittest.TestCase):
         self.assertIn('"scenario":"fixed"', header)
         self.assertIn("aged run 1 build fixed", (self.bench / "aged.builds").read_text())
 
+    def test_a_warpd_that_does_not_end_is_a_forced_stop_not_a_result(self):
+        self.program("warpd", f'echo "$@" >> {self.bench}/warpd.args\nexec sleep 60')
+        self.stand_in(3)
+        self.assertEqual(self.run_script().wait(timeout=30), 1)
+        exits = (self.bench / "aged.exits").read_text()
+        self.assertRegex(exits, r"(?m)^warpd run 1 forced stop$")
+        self.assertNotRegex(exits, r"(?m)^warpd run 1 exit ")
+
     def test_each_start_is_a_new_run_listed_for_the_bridge(self):
         self.stand_in(3)
         self.run_script().wait(timeout=10)
