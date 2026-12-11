@@ -27,6 +27,9 @@ records which binary each run used.
            under --admit-only the child is refused (planted_spawn.c)
   utf8     a literal e-acute, the escaped pair \\u00c3\\u00a9 and a byte that is
            not UTF-8 log as three different details (planted_utf8.c)
+  lost     warpd is read with cat /dev/warp and then stopped while the member
+           waits; the member's next sleep prints WARP LOST and exits 86, and
+           the log is VOID (planted_lost.c)
   admitarg warpd given a malformed, zero, negative, too large or dead
            --admit-only pid refuses to start (exit 2, or 1 for a pid that
            names no live process) and never attaches /dev/warp; a live pid
@@ -197,6 +200,26 @@ def t_timedreply(args) -> int:
     return finish(p, "timedreply", args.label, checks)
 
 
+def t_lost(args) -> int:
+    ready = f"/tmp/ln/lost-{uuid.uuid4().hex}.ready"
+    extra = (f"j=0; while [ ! -e {ready} ] && [ $j -lt 100 ]; do sleep 0.1; j=$((j+1)); done; "
+             f"cat /dev/warp; sudo -n slay -f warpd >/dev/null 2>&1; sleep 1; kill -USR1 $L;")
+    p = run_planted("planted_lost", "planted-warp-lost", warpd=args.warpd, prog_args=f"{ready} 2>&1", extra=extra)
+    events, footer = load(p)
+    shown = [line for line in p.stdout.splitlines() if line.startswith("virtual day ")]
+    (p.log.parent / f"{p.run_id}.devwarp.txt").write_text("".join(f"{line}\n" for line in shown))
+    checks = [
+        ("cat /dev/warp showed the virtual instant with the member joined",
+         len(shown) == 1 and "realtime 2027-01-01T" in shown[0] and "members 1" in shown[0]),
+        ("the member printed WARP LOST", "WARP LOST" in p.stdout),
+        ("member exited 86 (WARP_LOST_EXIT)", "member exit 86" in p.stdout),
+        ("warpd voided the run because it was stopped",
+         any(d.get("reason") == "warpd stopped" for d in warpd_voids(events))),
+        ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+    ]
+    return finish(p, "lost", args.label, checks)
+
+
 ADMIT_CASES = [("12abc", 2), ("-5", 2), ("0", 2), ("99999999999", 2), ("", 2), (" 7", 2),
                ("$D", 1), ("$S", None)]
 
@@ -239,7 +262,8 @@ def t_admitarg(args) -> int:
 
 
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
-         "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply}
+         "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply,
+         "lost": t_lost}
 
 
 def main(argv: list[str]) -> int:
