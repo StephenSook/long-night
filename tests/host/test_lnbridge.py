@@ -12,6 +12,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -465,6 +466,161 @@ class ExeTest(BridgeTestCase):
         self.assertTrue(twins)
         self.assertEqual({d["exe_sha256"] for d in twins}, {want})
         self.assertEqual({d["pid"] for d in twins}, {proc.pid})
+
+    def test_a_twin_may_run_any_program_in_the_list(self):
+        # The aged copy restarts into ventd-fixed; the bridge reports it like ventd.
+        proc = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{proc.pid}\n")
+        self.start("--twin-exe", "ventd,sleep")
+        alive = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt" and d["state"] == "ALIVE"]
+        self.assertTrue(alive)
+
+
+DAY_NS = 86400 * 10**9
+FAIL = ('{"detail":{"reason":"table"},"kind":"fail","member":0,"seq":9,"tid":0,"type":"event",'
+        '"vns":14745600000000000}\n')
+HASH = "ab" * 32
+
+
+def table_used(day, seq):
+    return (f'{{"detail":{{"capacity":4096,"used":{24 * day}}},"kind":"table_used","member":0,"seq":{seq},'
+            f'"tid":0,"type":"event","vns":{day * DAY_NS}}}\n')
+
+
+class CardTest(BridgeTestCase):
+    """The live failure card: the run's event hash and the forecast made before the fault."""
+
+    def helper(self, body, delay=0.0):
+        script = self.bench / "helper.py"
+        script.write_text(f"import sys, time\ntime.sleep({delay})\n"
+                          f"a = sys.argv\nopen(a[a.index('--log') + 1] + '.args', 'w').write(' '.join(a[1:]))\n"
+                          f"print({body!r})\n")
+        return script
+
+    def aged_log(self, *lines):
+        log = self.bench / "bench-aged-1-X.jsonl"
+        log.write_text('{"seed":7,"type":"header"}\n' + "".join(lines))
+        (self.bench / "aged.logs").write_text(f"{log}\n")
+        return log
+
+    def test_the_fault_is_sent_again_with_the_runs_event_hash(self):
+        log = self.aged_log(FAIL)
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.4)
+        with log.open("a") as f:
+            f.write(f'{{"events":9,"failure_vns":14745600000000000,"normalized_sha256":"{HASH}",'
+                    '"outcome":"FAIL","type":"result"}\n')
+        faults = [d for e, d in self.read_for(s, 1.0) if e == "fault"]
+        self.assertEqual([d["receipt_sha256"] for d in faults], [None, HASH], faults)
+        self.assertEqual(json.loads(self.exchange(b"GET /snapshot.json HTTP/1.1\r\n\r\n").split(b"\r\n\r\n", 1)[1])
+                         ["fault"]["receipt_sha256"], HASH)
+
+    def test_a_forecast_done_before_the_fault_goes_on_the_card(self):
+        helper = self.helper('{"low":170.5,"high":170.8}')
+        log = self.aged_log(table_used(10, 1), table_used(21, 2))
+        self.start("--forecast-helper", str(helper), "--python", sys.executable)
+        time.sleep(1.0)  # the helper ran on the log before any fail line
+        with log.open("a") as f:
+            f.write(FAIL)
+        faults = [d for e, d in self.frames(1.0) if e == "fault"]
+        self.assertEqual(faults[-1].get("forecast_interval"), [170.5, 170.8], faults)
+        args = (self.bench / "bench-aged-1-X.jsonl.args").read_text().split()
+        self.assertEqual(args[args.index("--cutoff-day") + 1], "20")
+        self.assertEqual(args[args.index("--seed") + 1], "7")
+        record = json.loads((self.bench / "forecast-bench-aged-1-X.json").read_text())
+        self.assertTrue(record["on_fault_card"])
+        self.assertFalse(record["fail_line_in_log_when_done"])
+
+    def test_a_forecast_that_finishes_after_the_fault_stays_off_the_card(self):
+        helper = self.helper('{"low":170.5,"high":170.8}', delay=1.2)
+        log = self.aged_log(table_used(21, 1))
+        self.start("--forecast-helper", str(helper), "--python", sys.executable)
+        time.sleep(0.4)  # the helper is running
+        with log.open("a") as f:
+            f.write(FAIL)
+        time.sleep(1.5)
+        faults = [d for e, d in self.frames(0.5) if e == "fault"]
+        self.assertTrue(faults)
+        self.assertNotIn("forecast_interval", faults[-1])
+        record = json.loads((self.bench / "forecast-bench-aged-1-X.json").read_text())
+        self.assertFalse(record["on_fault_card"])
+        self.assertTrue(record["fail_line_in_log_when_done"])
+
+    def test_no_forecast_before_the_cutoff_day(self):
+        helper = self.helper('{"low":1,"high":2}')
+        self.aged_log(table_used(19, 1))
+        self.start("--forecast-helper", str(helper), "--python", sys.executable)
+        time.sleep(1.0)
+        self.assertFalse((self.bench / "forecast-bench-aged-1-X.json").exists())
+
+
+class SwapTest(BridgeTestCase):
+    """POST /swap-fixed, the F key: it runs warpctl swap-fixed and reports how it ended."""
+
+    def warpctl(self, status, delay=0.0):
+        ctl = self.bench / "warpctl"
+        ctl.write_text(f"#!/bin/sh\nsleep {delay}\necho \"$@\" >> {self.bench}/warpctl.calls\n"
+                       f"echo 'warpctl: recorded'\nexit {status}\n")
+        ctl.chmod(0o755)
+        return ctl
+
+    def post(self, *headers):
+        raw = self.exchange(b"POST /swap-fixed HTTP/1.1\r\n" + b"".join(h.encode() + b"\r\n" for h in headers)
+                            + b"\r\n")
+        head, _, body = raw.partition(b"\r\n\r\n")
+        return head.split(b" ")[1].decode(), json.loads(body) if body else None
+
+    def calls(self):
+        f = self.bench / "warpctl.calls"
+        return f.read_text().splitlines() if f.exists() else []
+
+    def test_a_recorded_swap_is_200_and_runs_warpctl_swap_fixed(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        status, body = self.post("Content-Length: 0")
+        self.assertEqual(status, "200")
+        self.assertEqual((body["swap"], body["warpctl_exit"], body["message"]), ("fixed", 0, "warpctl: recorded"))
+        self.assertEqual(self.calls(), ["swap-fixed"])
+
+    def test_a_refusal_and_a_missing_warpd_are_reported(self):
+        self.start("--warpctl", str(self.warpctl(1)))
+        self.assertEqual(self.post()[0], "409")
+        self.stop()
+        self.start("--warpctl", str(self.warpctl(86)))
+        self.assertEqual(self.post()[0], "503")
+
+    def test_only_this_mac_or_our_site_may_press_f(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        for origin in ("https://evil.example", "http://127.0.0.1.evil.example", "http://localhost:80x",
+                       "https://long-night-web.vercel.app.evil.example"):
+            self.assertEqual(self.post(f"Origin: {origin}")[0], "403", origin)
+        self.assertEqual(self.calls(), [])
+        for origin in ("http://127.0.0.1:5173", "http://localhost", "https://long-night-web.vercel.app"):
+            self.assertEqual(self.post(f"Origin: {origin}")[0], "200", origin)
+        self.assertEqual(len(self.calls()), 3)
+
+    def test_a_request_with_a_body_is_refused(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        self.assertEqual(self.post("Content-Length: 4")[0], "400")
+        self.assertEqual(self.calls(), [])
+
+    def test_get_is_not_a_swap(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        self.assertTrue(self.exchange(b"GET /swap-fixed HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 404 "))
+        self.assertEqual(self.calls(), [])
+
+    def test_the_stream_keeps_flowing_while_warpctl_runs(self):
+        self.start("--warpctl", str(self.warpctl(0, delay=1.5)))
+        s = self.open_stream()
+        self.read_for(s, 0.3)
+        answer = {}
+        poster = threading.Thread(target=lambda: answer.update(status=self.post()[0]))
+        poster.start()
+        beats = [e for e, _ in self.read_for(s, 1.2) if e == "heartbeat"]
+        poster.join(timeout=5)
+        self.assertGreaterEqual(len(beats), 2, "the stream stalled while warpctl ran")
+        self.assertEqual(answer.get("status"), "200")
+
 
 if __name__ == "__main__":
     unittest.main()
