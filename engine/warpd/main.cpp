@@ -92,6 +92,7 @@ struct Options {
     bool selftest_fault = false; // test only: expect a wrong state so the reader self-test fails
     bool hold = false;          // stop every member before a scan, so the scan is one snapshot
     bool closed_group = false;  // nothing outside the group acts on it: a quiet group with nothing due is a stall
+    bool real_clock_ties = false; // planted test only: break equal deadlines by real arrival time
     std::vector<pid_t> admit_pids; // with --admit-only: the processes that may join
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
@@ -119,15 +120,30 @@ struct Due {
     std::uint32_t tid;
     std::int32_t timer_id;
     std::uint64_t token;
+    std::uint64_t arrival_real_ns; // real time it was pushed; used only by --real-clock-ties
 };
+
+bool real_clock_ties_flag = false; // opt.real_clock_ties, readable before opt is declared
 
 struct DueLater {
     bool operator()(const Due &a, const Due &b) const
     {
+        // Planted defect (--real-clock-ties, tests only): equal deadlines go to
+        // whichever request reached warpd first in real time, so the order
+        // depends on scheduling and the event hash changes from run to run.
+        if (real_clock_ties_flag)
+            return std::tie(a.deadline, a.arrival_real_ns, a.token) > std::tie(b.deadline, b.arrival_real_ns, b.token);
         return std::tie(a.deadline, a.member, a.kind, a.tid, a.timer_id, a.token) >
                std::tie(b.deadline, b.member, b.kind, b.tid, b.timer_id, b.token);
     }
 };
+
+std::uint64_t real_now_ns()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<std::uint64_t>(ts.tv_sec) * kSecond + static_cast<std::uint64_t>(ts.tv_nsec);
+}
 
 struct Park {
     rcvid_t rcvid;
@@ -208,7 +224,7 @@ bool group_formed()
     return true;
 }
 
-std::string busy_thread; // the first thread the last scan found not quiet
+std::string busy_thread; // the first thread the last scan found not quiet, for ORDER VIOLATION
 std::string scan_states; // every thread the last scan read, for the stall report
 bool poll_armed = false;
 bool idle_poll_fired = false;
@@ -534,8 +550,8 @@ void drop_member(pid_t pid);
 bool group_quiet()
 {
     bool quiet = true;
-    // The names are kept only when a report needs them (the stall report).
-    const bool keep = opt.closed_group;
+    // The names are kept only when a report needs them (ORDER VIOLATION, stall).
+    const bool keep = opt.closed_group || !opt.quiesce_check;
     busy_thread.clear();
     scan_states.clear();
     std::vector<Member *> order;
@@ -630,7 +646,30 @@ void reply_park(rcvid_t rcvid, std::uint64_t deadline)
 void push_timer(std::pair<pid_t, std::int32_t> key, VTimer &t)
 {
     t.token = next_token++;
-    heap.push(Due{t.expiry, t.member, kTimer, 0, key.second, t.token});
+    heap.push(Due{t.expiry, t.member, kTimer, 0, key.second, t.token, real_now_ns()});
+}
+
+// --no-quiescence-check (planted test only): warpd releases without waiting
+// for a quiet group, but still reads the group at each release. A release made
+// while a member thread was running moves virtual time under that thread, so
+// its later waits and log lines come out of deadline order: warpd prints
+// ORDER VIOLATION and the run is VOID.
+void order_violation(const Due &d)
+{
+    std::fprintf(stderr,
+                 "warpd: ORDER VIOLATION: released the %s due at vns %" PRIu64 " (member %" PRIu32
+                 ") while %s was not quiet\n",
+                 d.kind == kPark ? "park" : "timer", d.deadline, d.member, busy_thread.c_str());
+    if (elog.voided()) return;
+    std::string detail = "{\"busy\":";
+    evlog::escape_into(detail, busy_thread);
+    char rest[200];
+    std::snprintf(rest, sizeof rest,
+                  ",\"reason\":\"ORDER VIOLATION: virtual time advanced while a member thread was running\","
+                  "\"released_member\":%" PRIu32 ",\"released_vns\":%" PRIu64 "}",
+                  d.member, d.deadline);
+    detail += rest;
+    elog.void_run(elapsed(), detail);
 }
 
 bool stale(const Due &d)
@@ -652,9 +691,13 @@ bool release_one()
         arm_poll(opt.idle_poll_us);
         return false;
     }
-    if (opt.quiesce_check && !group_quiet()) {
-        arm_poll(opt.poll_us);
-        return false;
+    if (opt.quiesce_check) {
+        if (!group_quiet()) {
+            arm_poll(opt.poll_us);
+            return false;
+        }
+    } else if (!group_quiet()) {
+        order_violation(heap.top());
     }
     Due d = heap.top();
     heap.pop();
@@ -1068,7 +1111,7 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     std::uint64_t token = next_token++;
     parks[token] = Park{ctp->rcvid, ctp->info.pid, ctp->info.tid, deadline};
     parked.insert({ctp->info.pid, ctp->info.tid});
-    heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token});
+    heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token, real_now_ns()});
     return _RESMGR_NOREPLY;
 }
 
@@ -1204,7 +1247,7 @@ void on_signal(int) { stop_requested = 1; }
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
                  "             [--allow-threads] [--admit-only PID ...] [--hold] [--closed-group]\n"
-                 "             [--selftest-fault]\n");
+                 "             [--selftest-fault] [--real-clock-ties]\n");
     std::exit(2);
 }
 
@@ -1238,6 +1281,7 @@ void parse(int argc, char **argv)
         else if (a == "--admit-only") opt.admit_pids.push_back(parse_pid(next()));
         else if (a == "--hold") opt.hold = true;
         else if (a == "--closed-group") opt.closed_group = true;
+        else if (a == "--real-clock-ties") opt.real_clock_ties = true;
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
@@ -1252,6 +1296,7 @@ void parse(int argc, char **argv)
                 std::fprintf(stderr, "warpd: --admit-only %d is given twice\n", static_cast<int>(opt.admit_pids[i]));
                 usage();
             }
+    real_clock_ties_flag = opt.real_clock_ties;
 }
 
 std::string read_header(const char *path)
@@ -1369,9 +1414,10 @@ int main(int argc, char **argv)
     std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
                  static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
     std::fprintf(stderr,
-                 "warpd: mode hold=%d closed_group=%d quiescence_check=%d allow_threads=%d admitted=%zu\n",
-                 opt.hold ? 1 : 0, opt.closed_group ? 1 : 0, opt.quiesce_check ? 1 : 0, opt.allow_threads ? 1 : 0,
-                 admits.size());
+                 "warpd: mode hold=%d closed_group=%d quiescence_check=%d real_clock_ties=%d allow_threads=%d "
+                 "admitted=%zu\n",
+                 opt.hold ? 1 : 0, opt.closed_group ? 1 : 0, opt.quiesce_check ? 1 : 0, opt.real_clock_ties ? 1 : 0,
+                 opt.allow_threads ? 1 : 0, admits.size());
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     for (;;) {
