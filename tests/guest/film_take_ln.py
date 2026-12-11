@@ -95,7 +95,9 @@ def main(argv: list[str]) -> int:
             reader.start()
             with sync_playwright() as p:
                 browser = p.chromium.launch()
-                page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=2)
+                # Tall enough that both twins, the failure card and the watchdog fit in
+                # one frame (2560 x 2400 pixels); the film crops as it needs.
+                page = browser.new_page(viewport={"width": 1280, "height": 1200}, device_scale_factor=2)
                 page.goto(f"http://127.0.0.1:{WEB_PORT}/panel.html", wait_until="domcontentloaded")
                 # The guest date is a real clock: hidden in every frame of the film.
                 page.add_style_tag(content=".panel-footer > div:first-child { visibility: hidden !important; }")
