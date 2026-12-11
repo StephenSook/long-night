@@ -1,0 +1,14 @@
+{"case":"none","code_sha":"b80e3754a506d085d9aac225e4f2054734dc2756","format":"longnight-evidence/1","guest_uname":"QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64","prereg_sha":"15ea1b574b282c9c5c3b14547004a5ba93fdfbb9","qemu_cmd":"qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid","run_id":"planted-exit-members-20261211T183542Z","scenario":"planted-exit-members","seed":0,"started_utc":"2026-12-11T18:35:43Z","type":"header"}
+{"detail":{"member":10,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":0,"tid":0,"type":"event","vns":4620000000000}
+{"detail":{"reason":"a member thread waited with a real kernel timeout (uncovered)"},"kind":"void","member":4294967295,"seq":1,"tid":0,"type":"event","vns":4620000000000}
+{"detail":{"member":35,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":2,"tid":0,"type":"event","vns":13267000000000}
+{"detail":{"member":49,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":3,"tid":0,"type":"event","vns":18470000000000}
+{"detail":{"member":83,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":4,"tid":0,"type":"event","vns":31031000000000}
+{"detail":{"tick":8640000},"kind":"read","member":0,"seq":5,"tid":0,"type":"event","vns":86400000000000}
+{"detail":{"capacity":4096,"used":0},"kind":"table_used","member":0,"seq":6,"tid":0,"type":"event","vns":86400000000000}
+{"detail":{"member":326,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":7,"tid":0,"type":"event","vns":121880000000000}
+{"detail":{"member":379,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":8,"tid":0,"type":"event","vns":140076000000000}
+{"detail":{"tick":17280000},"kind":"read","member":0,"seq":9,"tid":0,"type":"event","vns":172800000000000}
+{"detail":{"capacity":4096,"used":0},"kind":"table_used","member":0,"seq":10,"tid":0,"type":"event","vns":172800000000000}
+{"detail":{"member":529,"state":"REPLY","tid":0},"kind":"uncovered","member":4294967295,"seq":11,"tid":0,"type":"event","vns":192664000000000}
+{"events":12,"failure_vns":null,"normalized_sha256":"2021c7f04be3203dbd59a1e5f68fd09b8996a8deb17033e80252ef2a39d2de23","outcome":"VOID","type":"result"}
