@@ -125,6 +125,18 @@ class GuardsTest(unittest.TestCase):
         scanned = int(re.search(r"(\d+) C/C\+\+ file\(s\) scanned", result.stdout).group(1))
         self.assertGreaterEqual(scanned, 30)
 
+    def test_clock_comparison_fields_are_refused_on_the_wire(self):
+        speed = "speed" + "up"
+        self.write("engine/lnbridge/fixture.cpp", 'std::string s = "{\\"v\\":1,\\"' + speed + '\\":2}";\n')
+        self.write("web/panel/fixture.js", "const frame = {" + "rat" + "io: 3};\n")
+        self.write("config/fixture.json", '{"virtual_days_per_real_' + 'minute": 4}\n')
+        self.write("docs/prose.md", "The panel shows both clocks; it states no " + "rat" + "io.\n")
+        found = scan(self.root)
+        self.assertEqual(len(found), 3, found)
+        self.assertTrue(any(f.startswith("engine/lnbridge/fixture.cpp:1: private timing field " + speed) for f in found))
+        self.assertTrue(any(f.startswith("web/panel/fixture.js:1") for f in found))
+        self.assertTrue(any(f.startswith("config/fixture.json:1") for f in found))
+
     def test_other_schedctl_requests_and_standard_cpp_are_allowed(self):
         self.write("libwarp/fixture.c", "SchedCtl(SCHED_GET, arg, size);")
         self.write("qnx/Makefile", "CXXFLAGS += -std=c++20\n")
