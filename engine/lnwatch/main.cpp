@@ -101,8 +101,10 @@ int arm_pulse_timer(unsigned period_ms, int priority, timer_t *timer, std::uint6
     its.it_value.tv_sec = period_ms / 1000;
     its.it_value.tv_nsec = static_cast<long>(period_ms % 1000) * 1000000L;
     its.it_interval = its.it_value;
-    *armed_ns = mono_ns(); // the first pulse is due one period after this
     if (timer_settime(*timer, 0, &its, nullptr) == -1) die("timer_settime");
+    // Read just after arming: a stall before timer_settime then delays the
+    // timer and this reference alike, so on-time pulses are never late.
+    *armed_ns = mono_ns();
     return chid;
 }
 
