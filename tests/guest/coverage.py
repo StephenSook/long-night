@@ -10,7 +10,8 @@ For every wrapper libwarp.so carries, three pieces of evidence:
           imports it (evidence/coverage/static/<wrapper>.txt).
 A row is COVERED only when all three hold (docs/PREREG.md); otherwise it is
 UNCOVERED. Time paths libwarp does not wrap are listed as UNCOVERED with the
-reason. Run engine/build.py first; the code must be committed.
+reason. Run engine/build.py (no arguments) first; the code must be committed,
+and build-qnx/build-record.json must name this commit and every binary used.
 
 Usage: python3 -I tests/guest/coverage.py [wrapper ...]
 """
@@ -25,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import git, guest  # noqa: E402
+from engine.run_counted import build_record_problem, git, guest  # noqa: E402
 from tools.elfsyms import read_symbols  # noqa: E402
 from tools.verify_evidence import coverage_arm  # noqa: E402
 
@@ -94,6 +95,14 @@ def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha
     return out, problem is None
 
 
+def binaries_problem(code_sha: str, built: dict[str, str]) -> str | None:
+    """Every binary coverage runs or inspects must be the full build of code_sha."""
+    record_path = ROOT / "build-qnx" / "build-record.json"
+    record = json.loads(record_path.read_text()) if record_path.exists() else None
+    hashes = {name: sha(ROOT / rel) for name, rel in built.items() if (ROOT / rel).is_file()}
+    return build_record_problem(record, code_sha, hashes, expected=built)
+
+
 def main(argv: list[str]) -> int:
     wanted = argv or WRAPPERS
     if git("status", "--porcelain", "--", "libwarp", "tests/guest", "engine"):
@@ -102,11 +111,15 @@ def main(argv: list[str]) -> int:
     code_sha = git("rev-parse", "HEAD")
     lib = ROOT / "build-qnx" / "libwarp" / "libwarp.so"
     test = ROOT / "build-qnx" / "tests" / "wraptest"
-    pushes = {"warpd": "build-qnx/engine/warpd", "warp-run": "build-qnx/engine/warp-run",
-              "libwarp.so": "build-qnx/libwarp/libwarp.so", "wraptest": "build-qnx/tests/wraptest",
-              "cover1.sh": "tests/guest/cover1.sh"}
+    built = {"warpd": "build-qnx/engine/warpd", "warp-run": "build-qnx/engine/warp-run",
+             "libwarp.so": "build-qnx/libwarp/libwarp.so", "wraptest": "build-qnx/tests/wraptest"}
     for w in wanted:
-        pushes[f"mutants/libwarp-no-{w}.so"] = f"build-qnx/libwarp/mutants/libwarp-no-{w}.so"
+        built[f"mutants/libwarp-no-{w}.so"] = f"build-qnx/libwarp/mutants/libwarp-no-{w}.so"
+    problem = binaries_problem(code_sha, built)
+    if problem:
+        print(f"coverage: {problem}")
+        return 2
+    pushes = dict(built, **{"cover1.sh": "tests/guest/cover1.sh"})
     guest("run", "--timeout", "20", "--", "mkdir -p /tmp/ln/mutants")
     for remote, local in pushes.items():
         if guest("push", str(ROOT / local), f"/tmp/ln/{remote}", "--exec").returncode != 0:

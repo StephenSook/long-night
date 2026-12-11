@@ -117,8 +117,13 @@ def has_footer(log: Path) -> bool:
     return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
 
 
-def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str, str]) -> str | None:
-    """Why the binaries in build-qnx/ cannot back a counted run at code_sha, or None."""
+def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str, str],
+                         expected: dict[str, str] | None = None) -> str | None:
+    """Why the binaries in build-qnx/ cannot back a run at code_sha, or None.
+
+    binaries maps a name to the SHA-256 of the file now on disk; expected maps
+    the same names to their build-qnx/ paths (default: the counted-run set).
+    """
     if not isinstance(record, dict):
         return "no build-qnx/build-record.json; run engine/build.py with no arguments"
     if record.get("source_sha") != code_sha:
@@ -126,8 +131,8 @@ def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str,
     if record.get("sources_dirty") is not False:
         return "the binaries were built from sources with uncommitted changes"
     artifacts = record.get("artifacts") or {}
-    for name, rel in BINARIES.items():
-        if artifacts.get(rel) != binaries.get(name):
+    for name, rel in (BINARIES if expected is None else expected).items():
+        if binaries.get(name) is None or artifacts.get(rel) != binaries.get(name):
             return f"{rel} differs from the file the build recorded"
     return None
 
