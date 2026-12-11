@@ -384,8 +384,27 @@ bool release_one()
     }
     for (auto &[key, t] : timers) {
         if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
-        if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1)
-            std::fprintf(stderr, "warpd: MsgDeliverEvent for timer %d failed: %s\n", key.second, std::strerror(errno));
+        if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
+            // The rcvid saved with the timer belongs to the thread that last
+            // armed it; if that thread has exited the event cannot be
+            // delivered, and the member never hears its timer. That expiry is
+            // lost, so the run is VOID. (Single-thread members, the only kind
+            // a counted run allows, cannot reach this: their one thread lives
+            // as long as the process and its timers.)
+            int e = errno;
+            std::fprintf(stderr, "warpd: MsgDeliverEvent for timer %d failed: %s\n", key.second, std::strerror(e));
+            if (!elog.voided()) {
+                char head[96];
+                std::snprintf(head, sizeof head, "{\"error\":");
+                std::string detail = head;
+                evlog::escape_into(detail, std::strerror(e));
+                std::snprintf(head, sizeof head,
+                              ",\"member\":%" PRIu32 ",\"reason\":\"virtual timer event could not be delivered\"}",
+                              t.member);
+                detail += head;
+                elog.void_run(elapsed(), detail);
+            }
+        }
         if (t.interval) {
             t.expiry += t.interval;
             push_timer(key, t);
