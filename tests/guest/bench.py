@@ -1,36 +1,48 @@
 #!/usr/bin/env python3
-"""Run the Long Night bench on the guest and check it from the Mac.
+"""Run the Long Night twin bench on the guest and check it from the Mac.
 
 The bench is config/slm/longnight.xml under a private SLM instance
-(/dev/slm_ln): warpd plus the aged copy of ventd, the real-time copy of the
-same ventd file, the watchdog lnwatch and the bridge lnbridge. This script
-pushes the built binaries and config/bench/ to /tmp/ln-bench, starts SLM,
-reads the bridge's event stream through QEMU's forward (127.0.0.1:8091), and
-waits until the aged copy has failed, stopped and come back once. Then it
-stops SLM, checks nothing of the bench is left, pulls the aged runs' logs and
-the start records, and checks:
+(/dev/slm_ln): the aged copy of ventd with its own warpd run (started as the
+counted runs start it: warpd --admit-only, warp-run --one-thread
+--drop-abilities), the real-time copy of the same ventd file, the watchdog
+lnwatch and the bridge lnbridge. This script pushes the built binaries, the
+start scripts and the forecast helper to /tmp/ln-bench, starts SLM, and reads
+the bridge's event stream through QEMU's forward to the Mac (the guest's http
+port from .private/guest.env, 8091 by default).
 
-  - the stream starts with one hello, every frame is v1 JSON of at most 16 KiB
-  - the aged copy reported a table fault on its virtual day, STOPPED, then
-    ALIVE with a new pid and restarts = 1
-  - the real-time copy stayed ALIVE with restarts = 0 and never stopped
-  - both copies report the same exe_sha256, and it is the pushed ventd's
-  - both copies sent breath frames; the aged breath stops after its fault
-  - the watchdog was UP; the date frames carry the guest's date
-  - with lnwatch stopped (SIGSTOP) the watchdog went DOWN, and UP again when it
-    resumed; lnwatch counted the beats it missed while stopped
-  - the guest kept two aged warpd runs with different run ids in their headers
+The twin bench (the default):
 
-Evidence goes to evidence/bench/<run_id>/ (the state frames in order and a
-list of the other kinds seen (no counts), the snapshot without its date, both aged logs and headers, the start and
-exit records, SLM's log, each bench process's priority and runmask from
-pidin, and teardown.txt) and evidence/bench/runs.json. teardown.txt and the
-runs.json record mark each aged run ENDED (warpd ended it on its own) or
-STOPPED BY BENCH: the bench stops the last one at teardown, and that run's
-NO_FAILURE footer is not a result. The programs' stderr stays in
-.private/bench/.
+  1. Once both copies are ALIVE it presses the F key: POST /swap-fixed, which
+     runs warpctl swap-fixed (with --no-fkey it does not: the red run).
+  2. The aged copy still runs the faulty build and fails on its planted day
+     (table, virtual day 170.666667). The card carries the run's event hash
+     and the forecast made at virtual day 20. SLM restarts the copy.
+  3. The restart runs ventd-fixed, which lives to its horizon (3,652 virtual
+     days) and ends with exit 0. With --no-fkey the restart runs the faulty
+     build again and fails again on the same day.
+  While the restarted copy runs, the bench also: stops lnwatch (the watchdog
+  goes DOWN, then UP), stops the real-time copy (lnwatch reads its heartbeat
+  ring as STALE, then FRESH), starts an outside process that tries to join the
+  run (warpd refuses it), and reads pidin's placement.
 
-Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial]
+The fault mode (--fault lnwatch|lnbridge|rt): the aged copy runs the fixed
+build from its first start, the named process is killed with SIGKILL, and the
+bench checks that SLM restarted it with a new pid while the other copy kept its
+pid and its restart count. With --repair-none the uploaded SLM config has
+repair none for that one component (the red run): it must stay down.
+
+Evidence: evidence/twin-bench/<run_id>/ (twin bench) or
+evidence/bench-faults/<run_id>/ (fault mode), each with a runs.json manifest.
+Committed: the state frames in order (hello, twin, fault, watchdog) and the
+other kinds seen without counts, the snapshot without its date, the aged logs
+and headers, the start, exit and build records, SLM's log, the F key's answer,
+the forecast record, warp-run's ability lines, the watchdog's heartbeat
+states, the intruder's result, our own slog2 lines without their timestamps,
+pidin's placement and teardown.txt. The programs' stderr stays in .private/.
+Nothing committed pairs a real clock with the virtual one (licence 4.6(i)).
+
+Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial] [--no-fkey]
+       python3 -I tests/guest/bench.py --fault lnwatch|lnbridge|rt [--repair-none] [--trial]
 Exit status: 0 when every check passes, 1 otherwise, 2 when the bench could
 not be set up.
 """
@@ -45,6 +57,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -52,12 +65,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import build_record_problem, git, guest  # noqa: E402
+from engine.run_counted import build_record_problem, git, guest, guest_env  # noqa: E402
 
 B = "/tmp/ln-bench"
 NODE = "/dev/slm_ln"
-URL = "http://127.0.0.1:8091"
+BOOT_NODE = "/dev/slm_lnboot"  # our boot image's own bench (tools/build_ifs_ln.py)
 DAY_NS = 86400 * 10**9
+TABLE_DAY = 4096 / 24
 BINARIES = {
     "warpd": "build-qnx/engine/warpd",
     "warp-run": "build-qnx/engine/warp-run",
@@ -67,6 +81,7 @@ BINARIES = {
     "warpctl": "build-qnx/engine/warpctl",
     "lnwatch": "build-qnx/engine/lnwatch",
     "lnbridge": "build-qnx/engine/lnbridge",
+    "planted_intruder": "build-qnx/tests/planted_intruder",
 }
 # Pushed to the guest exactly as the commit holds them: the start scripts, the
 # SLM config, and the bridge's forecast helper with the host forecast code.
@@ -80,10 +95,15 @@ SCRIPTS = {
     "forecast.py": "host/forecast.py",
     "refmodel.py": "host/refmodel.py",
 }
-EVIDENCE = ROOT / "evidence" / "bench"
-MANIFEST = EVIDENCE / "runs.json"
+EVIDENCE = ROOT / "evidence" / "twin-bench"
+FAULT_EVIDENCE = ROOT / "evidence" / "bench-faults"
 ENDED = "ENDED"
 STOPPED_BY_BENCH = "STOPPED BY BENCH"
+FAULT_COMPONENTS = {"lnwatch": "lnwatch", "lnbridge": "lnbridge", "rt": "ventd-rt"}
+
+
+def url() -> str:
+    return f"http://127.0.0.1:{guest_env().get('QNX_GUEST_HTTP_PORT', '8091')}"
 
 
 def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
@@ -115,15 +135,19 @@ PLACEMENT = {
     "warpd ": ("warpd", "30f", 0x8),
     "ventd --defect table --period-ms 60000 ": ("ventd", "10r", 0x8),
 }
+# The same, while the aged copy runs the fixed build (after the F key).
+PLACEMENT_FIXED = {**{k: v for k, v in PLACEMENT.items() if "60000" not in k},
+                   "ventd-fixed --defect table --period-ms 60000 ": ("ventd-fixed", "10r", 0x8)}
 
 
-def placement_problems(text: str) -> list[str]:
-    """Differences between pidin's report (placement.txt) and PLACEMENT.
+def placement_problems(text: str, placement: dict | None = None) -> list[str]:
+    """Differences between pidin's report (placement.txt) and the planned placement.
 
     Each block is "pid args", then pidin's row for that pid, then its runmask.
     A block counts for a program only if the row's pid is the block's pid and
     the row's executable is the program's; a program seen twice is an error.
     """
+    placement = PLACEMENT if placement is None else placement
     found: dict[str, list[tuple[str, str, int]]] = {}
     pids: dict[str, str] = {}
     problems = []
@@ -135,7 +159,7 @@ def placement_problems(text: str) -> list[str]:
         if len(head) < 2 or not head[0].isdigit():
             problems.append(f"a block without a pid: {lines[0][:40]}")
             continue
-        key = next((k for k in PLACEMENT if (head[1] + " ").startswith(k)), None)
+        key = next((k for k in placement if (head[1] + " ").startswith(k)), None)
         if key is None:
             continue
         if len(lines) != 3 or len(re.findall(r"Runmask", block)) != 1:
@@ -143,7 +167,7 @@ def placement_problems(text: str) -> list[str]:
             continue
         cells = lines[1].split()
         mask = re.search(r"Runmask\s*:\s*0x([0-9a-fA-F]+)", lines[2])
-        name = PLACEMENT[key][0]
+        name = placement[key][0]
         if head[0] in pids and pids[head[0]] != key:
             problems.append(f"{key.strip()}: pid {head[0]} is also named for {pids[head[0]].strip()}")
             continue
@@ -152,7 +176,7 @@ def placement_problems(text: str) -> list[str]:
             problems.append(f"{key.strip()}: pidin's row is not pid {head[0]} running {name}")
             continue
         found.setdefault(key, []).append((cells[2], cells[3], int(mask.group(1), 16) if mask else -1))
-    for key, (name, prio, mask) in PLACEMENT.items():
+    for key, (name, prio, mask) in placement.items():
         label = key.strip()
         rows = found.get(key, [])
         if len(rows) > 1:
@@ -220,6 +244,39 @@ def teardown_text(statuses: list[tuple[str, str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+SLOG2_LINE = re.compile(r"^[A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d\.\d+\s+(\S+)\s+\S+\s+\d+\s+(.*)$")
+
+
+def slog2_public(text: str) -> tuple[str, int]:
+    """slog2info's lines as "<buffer set> <message>", without slog2's timestamps.
+
+    Returns the text and how many lines did not have the expected shape (they
+    are dropped, never kept with a time in them).
+    """
+    kept, dropped = [], 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m = SLOG2_LINE.match(line)
+        if m:
+            kept.append(f"{m.group(1)} {m.group(2).rstrip()}")
+        else:
+            dropped += 1
+    return "\n".join(kept) + ("\n" if kept else ""), dropped
+
+
+def merge_slog2(first: str, last: str) -> str:
+    """Two slog2info reads as one: the first read's lines, then the later read's new ones.
+
+    Lines are compared whole, timestamps included, so a message logged twice
+    stays twice. A line the later read lacks (its buffer was discarded) is kept
+    from the first read.
+    """
+    seen = [line for line in first.splitlines() if line.strip()]
+    known = set(seen)
+    return "\n".join(seen + [line for line in last.splitlines() if line.strip() and line not in known]) + "\n"
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -229,7 +286,31 @@ def sh(command: str, timeout: float = 120) -> tuple[int, str]:
     return res.returncode, res.stdout
 
 
-def setup(code_sha: str, trial: bool = False) -> tuple[dict[str, str], dict[str, str]]:
+def repair_none(config: bytes, component: str) -> bytes:
+    """The SLM config with repair none for one component (the red fault run)."""
+    text = config.decode()
+    start = text.index(f'<SLM:component name="{component}">')
+    end = text.index("</SLM:component>", start)
+    block = text[start:end]
+    if block.count("<SLM:repair>restart</SLM:repair>") != 1:
+        raise SystemExit(f"bench: {component} has no repair restart to turn off")
+    return (text[:start] + block.replace("<SLM:repair>restart</SLM:repair>", "<SLM:repair>none</SLM:repair>")
+            + text[end:]).encode()
+
+
+def stop_boot_bench() -> bool:
+    """Stops our boot image's own bench if it runs, so this bench can take /dev/warp."""
+    rc, out = sh(f"[ -e {BOOT_NODE} ] && echo running; true")
+    if "running" not in out:
+        return False
+    sh(f"for p in $(sudo -n pidin arg | grep 'slm -n {BOOT_NODE}' | grep -v grep | awk '{{print $1}}'); do "
+       f"sudo -n kill -TERM $p; done; i=0; while [ -e {BOOT_NODE} ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done",
+       timeout=60)
+    sh("i=0; while [ -e /dev/warp ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done", timeout=60)
+    return True
+
+
+def setup(code_sha: str, trial: bool, aged_build: str, red_component: str | None) -> tuple[dict, dict, bool]:
     record_path = ROOT / "build-qnx" / "build-record.json"
     record = json.loads(record_path.read_text()) if record_path.exists() else None
     hashes = {name: sha256(ROOT / rel) for name, rel in BINARIES.items() if (ROOT / rel).exists()}
@@ -241,6 +322,7 @@ def setup(code_sha: str, trial: bool = False) -> tuple[dict[str, str], dict[str,
         problem = "a binary is missing from build-qnx/; run engine/build.py"
     if problem:
         raise SystemExit(f"bench: {problem}")
+    stopped_boot = stop_boot_bench()
     rc, out = sh(f"[ ! -e /dev/warp ] && [ ! -e {NODE} ] && echo free")
     if rc != 0 or "free" not in out:
         raise SystemExit("bench: /dev/warp or the bench SLM node already exists on the guest")
@@ -248,28 +330,31 @@ def setup(code_sha: str, trial: bool = False) -> tuple[dict[str, str], dict[str,
     if rc != 0:
         raise SystemExit("bench: could not clear the bench folder")
     for name, rel in BINARIES.items():
-        res = guest("push", str(ROOT / rel), f"{B}/bin/{name}", "--exec")
-        if res.returncode != 0:
+        if guest("push", str(ROOT / rel), f"{B}/bin/{name}", "--exec").returncode != 0:
             raise SystemExit(f"bench: push of {name} failed")
-    # The SLM config and start scripts are uploaded as the commit holds them
-    # (git show <sha>:<path>), so what the guest runs is what code_sha names
-    # whatever the working tree does meanwhile; their hashes are of those bytes.
+    # The SLM config, start scripts and helpers are uploaded as the commit holds
+    # them (git show <sha>:<path>), so what the guest runs is what code_sha
+    # names whatever the working tree does meanwhile; their hashes are of those bytes.
     upload = ROOT / ".private" / "bench-upload"
     upload.mkdir(parents=True, exist_ok=True)
     config = {}
     for name, rel in SCRIPTS.items():
         data = (ROOT / rel).read_bytes() if trial else subprocess.run(
             ["git", "show", f"{code_sha}:{rel}"], cwd=ROOT, capture_output=True, check=True).stdout
+        if name == "longnight.xml" and red_component:
+            data = repair_none(data, red_component)
         (upload / name).write_bytes(data)
         config[name] = hashlib.sha256(data).hexdigest()
-        res = guest("push", str(upload / name), f"{B}/bin/{name}", "--exec")
-        if res.returncode != 0:
+        if guest("push", str(upload / name), f"{B}/bin/{name}", "--exec").returncode != 0:
             raise SystemExit(f"bench: push of {name} failed")
     prereg = git("log", "-1", "--format=%H", "--", "docs/PREREG.md")
-    rc, _ = sh(f"echo {code_sha} > {B}/code_sha; echo {prereg} > {B}/prereg_sha")
+    rc, _ = sh(f"echo {code_sha} > {B}/code_sha; echo {prereg} > {B}/prereg_sha"
+               + (f"; echo fixed > {B}/aged.next" if aged_build == "fixed" else ""))
     if rc != 0:
         raise SystemExit("bench: could not write the bench's commit files")
-    return hashes, config
+    # Only this bench's slog2 lines: clear our two buffer sets first.
+    sh("sudo -n slog2info -c -b warpd,lnwatch >/dev/null 2>&1; true")
+    return hashes, config, stopped_boot
 
 
 def start() -> None:
@@ -328,11 +413,11 @@ class Stream:
         self.resp = None
         while self.resp is None and time.monotonic() < deadline:
             try:
-                self.resp = urllib.request.urlopen(f"{URL}/events", timeout=5)
+                self.resp = urllib.request.urlopen(f"{url()}/events", timeout=5)
             except OSError:
                 time.sleep(1)
         if self.resp is None:
-            raise SystemExit("bench: the bridge never answered on 8091")
+            raise SystemExit("bench: the bridge never answered")
         self.frames: list[tuple[str, dict, int]] = []
         self.aborted = False
         self.silences = 0  # read timeouts: 5 s with no byte from the bridge
@@ -386,11 +471,17 @@ class Stream:
         self.resp.close()
 
 
-def aged_back(frames) -> bool:
-    """The aged copy came back after its restart and has breathed three times since."""
-    back = next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
-                 and d["restarts"] == 1 and d["state"] == "ALIVE"), None)
-    return back is not None and sum(1 for e, d, _ in frames[back:] if e == "breath" and d["twin"] == "aged") >= 3
+def aged(frames, state: str, restarts: int) -> int:
+    """Index of the first aged twin frame with this state and restart count, or -1."""
+    return next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
+                 and d["state"] == state and d["restarts"] == restarts), -1)
+
+
+def both_alive(frames) -> bool:
+    twins = {d["twin"]: d for e, d, _ in frames if e == "twin"}
+    up = [d for e, d, _ in frames if e == "watchdog"]
+    return (all(t in twins and twins[t]["state"] == "ALIVE" for t in ("rt", "aged"))
+            and bool(up) and up[-1]["state"] == "UP")
 
 
 def aged_launch_failed() -> bool:
@@ -399,12 +490,33 @@ def aged_launch_failed() -> bool:
     return "not the planted failure" in out
 
 
+def post_swap() -> dict:
+    """The F key: POST /swap-fixed to the bridge, as the panel does."""
+    req = urllib.request.Request(f"{url()}/swap-fixed", data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return {"status": r.status, "body": json.loads(r.read())}
+    except urllib.error.HTTPError as e:
+        body = e.read()
+        return {"status": e.code, "body": json.loads(body) if body else None}
+    except OSError as e:
+        return {"status": None, "body": None, "error": str(e)}
+
+
+def beat() -> list[str]:
+    rc, text = sh(f"cat {B}/lnwatch.beat")
+    return text.split() if rc == 0 else []
+
+
+def heartbeat_state(fields: list[str], twin: str) -> str | None:
+    return next((f.split("=", 1)[1] for f in fields if f.startswith(f"{twin}=")), None)
+
+
 def watchdog_step(stream: Stream) -> dict:
     """Stops lnwatch, waits for WATCHDOG DOWN, resumes it, waits for UP, reads its misses."""
     start = len(stream.frames)
-    rc, beat = sh(f"cat {B}/lnwatch.beat")
-    fields = beat.split()
-    if rc != 0 or len(fields) < 4 or not fields[2].isdigit():
+    fields = beat()
+    if len(fields) < 4 or not fields[2].isdigit():
         return {"down": False, "up": False, "misses_counted": False}
     pid = fields[2]
     sh(f"sudo -n kill -STOP {pid}")
@@ -412,105 +524,92 @@ def watchdog_step(stream: Stream) -> dict:
     sh(f"sudo -n kill -CONT {pid}")
     mark = len(stream.frames)
     up = stream.until(lambda f: any(e == "watchdog" and d["state"] == "UP" for e, d, _ in f[mark:]), 10)
-    rc, beat = sh(f"cat {B}/lnwatch.beat")
-    after = beat.split()
-    counted = rc == 0 and len(after) >= 2 and after[1].isdigit() and int(after[1]) > int(fields[1])
+    after = beat()
+    counted = len(after) >= 2 and after[1].isdigit() and int(after[1]) > int(fields[1])
     return {"down": down, "up": down and up, "misses_counted": counted}
 
 
-def check(frames, snapshot, hashes, starts, headers, logs) -> list[tuple[str, bool]]:
-    twins = [(e, d) for e, d, _ in frames if e == "twin"]
-    aged = [d for e, d in twins if d["twin"] == "aged"]
-    rt = [d for e, d in twins if d["twin"] == "rt"]
-    faults = [d for e, d, _ in frames if e == "fault"]
-    ventd12 = hashes["ventd"][:12]
-    order = [e for e, _, _ in frames]
-    i_fault = order.index("fault") if "fault" in order else -1
-    i_stop = next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
-                   and d["state"] == "STOPPED"), -1)
-    i_back = next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
-                   and d["state"] == "ALIVE" and d["restarts"] == 1), -1)
-    aged_breath_after = [i for i, (e, d, _) in enumerate(frames) if e == "breath" and d["twin"] == "aged"
-                         and i_stop < i < i_back]
-    first_pid = aged[0]["pid"] if aged else None
-    run_ids = [h.get("run_id") for h in headers]
-    return [
-        ("the stream starts with exactly one hello", order[:1] == ["hello"] and order.count("hello") == 1),
-        ("every frame is v1 JSON of at most 16 KiB", all(d.get("v") == 1 and n <= 16384 for _, d, n in frames)),
-        ("hello names the QNX guest", frames[0][1].get("guest_uname", "").startswith("QNX ")
-         and bool(frames[0][1].get("boot_id"))),
-        ("the aged copy reported a table fault on virtual day 170.666667",
-         any(f["defect"] == "table" and abs(f["virtual_day"] - 4096 / 24) < 1e-6 and f["receipt_sha256"] is None
-             for f in faults)),
-        ("the fault came before the aged copy's STOPPED",
-         0 <= i_fault < i_stop),
-        ("the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
-         0 <= i_stop < i_back and frames[i_back][1]["pid"] != first_pid),
-        ("no aged breath between its stop and its return", not aged_breath_after),
-        ("the real-time copy stayed ALIVE with restarts = 0",
-         bool(rt) and all(d["state"] == "ALIVE" and d["restarts"] == 0 for d in rt)),
-        ("both copies report the pushed ventd's exe_sha256",
-         bool(rt) and bool(aged) and all(d["exe_sha256"] == ventd12 for d in rt + aged if d["state"] == "ALIVE")),
-        ("both copies sent breath frames",
-         any(e == "breath" and d["twin"] == "rt" and "real_ms" in d for e, d, _ in frames)
-         and any(e == "breath" and d["twin"] == "aged" and "virtual_ms" in d for e, d, _ in frames)),
-        ("the watchdog was UP", any(e == "watchdog" and d["state"] == "UP" for e, d, _ in frames)),
-        ("the date frames carry the guest's date", any(e == "date" and d["guest_date"].strip() for e, d, _ in frames)),
-        ("the start records: aged started twice, real-time once",
-         len(starts["aged"]) == 2 and len(starts["rt"]) == 1),
-        ("two aged warpd runs with different run ids", len(run_ids) == 2 and len(set(run_ids)) == 2),
-        ("the first aged run logged the table fail",
-         bool(logs) and any('"kind":"fail"' in line and '"reason":"table"' in line for line in logs[0].splitlines())),
-        ("the snapshot lists rt then aged and holds the fault",
-         [t["twin"] for t in snapshot.get("twins", [])] == ["rt", "aged"] and snapshot.get("fault") is not None),
-    ]
+def heartbeat_step(stream: Stream) -> dict:
+    """Stops the real-time copy for a moment: lnwatch must read its ring STALE, then FRESH.
+
+    Returns the states seen (never a count or a time).
+    """
+    rc, text = sh(f"tail -n 1 {B}/rt.starts")
+    pid = text.strip()
+    before = heartbeat_state(beat(), "rt")
+    if rc != 0 or not pid.isdigit():
+        return {"before": before, "stopped": None, "resumed": None}
+    sh(f"sudo -n kill -STOP {pid}")
+    stopped = None
+    for _ in range(20):
+        stream.until(lambda f: False, 0.5)
+        stopped = heartbeat_state(beat(), "rt")
+        if stopped == "STALE":
+            break
+    sh(f"sudo -n kill -CONT {pid}")
+    resumed = None
+    for _ in range(20):
+        stream.until(lambda f: False, 0.5)
+        resumed = heartbeat_state(beat(), "rt")
+        if resumed == "FRESH":
+            break
+    return {"before": before, "stopped": stopped, "resumed": resumed, "pid": int(pid)}
+
+
+def intruder_step() -> dict:
+    """An outside process loads libwarp and tries to join the open run: warpd must refuse it."""
+    rc, out = sh(f"sudo -n sh -c 'LD_PRELOAD={B}/bin/libwarp.so {B}/bin/planted_intruder; "
+                 f"echo intruder-exit=$?' 2>&1")
+    m = re.search(r"^intruder-exit=(\d+)$", out, re.M)
+    return {"exit": int(m.group(1)) if m else None,
+            "refused": "hello to /dev/warp refused: Operation not permitted" in out,
+            "output": out.strip()}
+
+
+def counted_hash(case: str) -> str | None:
+    """The one normalized event hash of the counted runs of a case (evidence/counted-3), or None."""
+    manifest = json.loads((ROOT / "evidence" / "counted-3" / "runs.json").read_text())
+    hashes = {r["normalized_sha256"] for r in manifest["runs"]
+              if r.get("case") == case and r.get("runner_verdict") == "COUNTED"}
+    return hashes.pop() if len(hashes) == 1 else None
+
+
+def footer(log_text: str) -> dict:
+    lines = [line for line in log_text.splitlines() if line.strip()]
+    last = json.loads(lines[-1]) if lines else {}
+    return last if last.get("type") == "result" else {}
+
+
+def verify(path: Path) -> bool:
+    return path.exists() and subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"),
+                                             str(path)], capture_output=True, text=True).returncode == 0
+
+
+def local_forecast(log: Path) -> dict | None:
+    out = subprocess.run(["python3", "-I", str(ROOT / "engine" / "lnbridge" / "ln_forecast.py"), "--log", str(log),
+                          "--cutoff-day", "20", "--seed", "0"], capture_output=True, text=True)
+    return json.loads(out.stdout) if out.returncode == 0 else None
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--timeout", type=float, default=900)
+    ap.add_argument("--timeout", type=float, default=1800)
     ap.add_argument("--trial", action="store_true",
                     help="use build-qnx/ as it is (engine/build.py --worktree) and write to .private/bench-trial/ only")
+    ap.add_argument("--no-fkey", action="store_true", help="the red twin bench: never press F")
+    ap.add_argument("--fault", choices=sorted(FAULT_COMPONENTS), help="kill this process and check SLM restarts it")
+    ap.add_argument("--repair-none", action="store_true", help="with --fault: the red run, repair none for it")
     args = ap.parse_args(argv)
+    if args.repair_none and not args.fault:
+        ap.error("--repair-none needs --fault")
     with bench_lock():
-        return run_bench(args)
+        return run_fault(args) if args.fault else run_bench(args)
 
 
-def run_bench(args) -> int:
-    code_sha = git("rev-parse", "HEAD")
-    started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"bench-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    hashes, config = setup(code_sha, args.trial)
-    start()
-    frames, snapshot = [], {}
-    placed = ""
-    launch_failed = False
-    silences = 0
-    watch = {"down": False, "up": False, "misses_counted": False}
-    try:
-        stream = Stream(args.timeout)
-        # A launch that fails before the aged copy joins never shows in the
-        # stream: check its exit record as well, and stop at once if it failed.
-        stream.until(aged_back, args.timeout, abort=aged_launch_failed)
-        launch_failed = stream.aborted
-        silences = stream.silences
-        # The watchdog's DOWN path: stop lnwatch, see DOWN, resume it, see UP.
-        watch = watchdog_step(stream)
-        silences = stream.silences
-        stream.close()
-        frames = stream.frames
-        with urllib.request.urlopen(f"{URL}/snapshot.json", timeout=10) as r:
-            snapshot = json.loads(r.read())
-        placed = placement(bench_processes())
-    finally:
-        left = stop()
-    out = (ROOT / ".private" / "bench-trial" if args.trial else EVIDENCE) / run_id
-    out.mkdir(parents=True, exist_ok=True)
-    private = ROOT / ".private" / "bench" / run_id
-    private.mkdir(parents=True, exist_ok=True)
+def pull_common(out: Path, private: Path) -> tuple[dict, list[str], list[dict], list[str]]:
     for name in ("lnwatch.err", "lnbridge.err", "warpd.err", "rt.out", "aged.out"):
         guest("pull", f"{B}/{name}", str(private / name))
-    for name in ("slm.log", "aged.exits"):  # SLM's own account of the restart
+    for name in ("slm.log", "aged.exits", "aged.builds"):
         guest("pull", f"{B}/{name}", str(out / name))
     starts = {}
     for twin in ("aged", "rt"):
@@ -527,56 +626,321 @@ def run_bench(args) -> int:
         hdr = out / (name[:-len(".jsonl")] + ".hdr")
         headers.append(json.loads(hdr.read_text()) if hdr.exists() else {})
         logs.append((out / name).read_text() if (out / name).exists() else "")
-    # Every frame goes to .private. Nothing committed pairs a real clock with
-    # the virtual one: the committed file keeps only the state frames (hello,
-    # twin, fault, watchdog) in order, frame-kinds.json says which other kinds
-    # arrived without counting them (heartbeats, dates and breaths come at real
-    # time intervals, so a count is a real duration), and the committed
-    # snapshot drops its guest date.
+    # warp-run's line about the abilities it dropped, one per aged start.
+    aged_out = (private / "aged.out").read_text(errors="replace") if (private / "aged.out").exists() else ""
+    (out / "abilities.txt").write_text("".join(f"{line}\n" for line in aged_out.splitlines()
+                                               if line.startswith("warp-run: abilities")))
+    return starts, paths, headers, logs
+
+
+def write_private_frames(private: Path, frames: list, snapshot: dict) -> None:
     with (private / "frames.jsonl").open("w", encoding="utf-8") as f:
         for event, data, _ in frames:
             f.write(json.dumps({"event": event, "data": data}, sort_keys=True) + "\n")
     (private / "snapshot.json").write_text(json.dumps(snapshot, indent=1, sort_keys=True) + "\n")
+
+
+def record(manifest_path: Path, entry: dict) -> None:
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"runs": []}
+    manifest["runs"].append(entry)
+    manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+
+
+def run_bench(args) -> int:
+    code_sha = git("rev-parse", "HEAD")
+    fkey = not args.no_fkey
+    started = datetime.now(timezone.utc).replace(microsecond=0)
+    run_id = f"twin-{'fkey' if fkey else 'nofkey'}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    hashes, config, stopped_boot = setup(code_sha, args.trial, "faulty", None)
+    start()
+    frames, snapshot, placed, slog2, swap, admitted_pid, slog_first = [], {}, "", "", {}, "", ""
+    launch_failed, silences, swap_at = False, 0, -1
+    watch = {"down": False, "up": False, "misses_counted": False}
+    heart, intruder, admit_line = {}, {}, ""
+    try:
+        stream = Stream(120)
+        stream.until(both_alive, 300, abort=aged_launch_failed)
+        if fkey and both_alive(stream.frames):
+            swap_at = len(stream.frames)
+            swap = post_swap()
+        # The first run fails on its day and SLM restarts the copy. slogger2
+        # discards a dead process's buffers after a while, so our slog2 lines
+        # are read now as well as at the end, and the two reads are merged.
+        stream.until(lambda f: aged(f, "ALIVE", 1) >= 0, args.timeout, abort=aged_launch_failed)
+        _, slog_first = sh("sudo -n slog2info -b warpd,lnwatch")
+        # While the restarted copy runs: the watchdog, the heartbeat rings, an
+        # intruder, and pidin's placement.
+        watch = watchdog_step(stream)
+        heart = heartbeat_step(stream)
+        intruder = intruder_step()
+        procs = bench_processes()
+        admit_line = next((p for p in procs if "/bin/warpd " in p), "")
+        rc, admitted_pid = sh(f"tail -n 1 {B}/aged.starts")
+        placed = placement(procs)
+        if fkey:  # the fixed build lives to its horizon and ends; nothing restarts it
+            stream.until(lambda f: aged(f, "STOPPED", 1) > aged(f, "ALIVE", 1) >= 0, args.timeout,
+                         abort=aged_launch_failed)
+        else:  # the faulty build fails again and SLM restarts it again
+            stream.until(lambda f: aged(f, "ALIVE", 2) >= 0, args.timeout, abort=aged_launch_failed)
+        launch_failed = stream.aborted
+        silences = stream.silences
+        stream.close()
+        frames = stream.frames
+        with urllib.request.urlopen(f"{url()}/snapshot.json", timeout=10) as r:
+            snapshot = json.loads(r.read())
+        _, slog_last = sh("sudo -n slog2info -b warpd,lnwatch")
+        slog2 = merge_slog2(slog_first, slog_last)
+    finally:
+        left = stop()
+    out = (ROOT / ".private" / "bench-trial" if args.trial else EVIDENCE) / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    private = ROOT / ".private" / "bench" / run_id
+    private.mkdir(parents=True, exist_ok=True)
+    starts, paths, headers, logs = pull_common(out, private)
+    sh(f"ls {B}/forecast-*.json > {B}/forecast.list 2>/dev/null; true")
+    guest("pull", f"{B}/forecast.list", str(private / "forecast.list"))
+    forecasts = (private / "forecast.list").read_text().split() if (private / "forecast.list").exists() else []
+    for path in forecasts:
+        guest("pull", path, str(out / Path(path).name))
+    write_private_frames(private, frames, snapshot)
     write_public_frames(out, frames, snapshot)
     (out / "placement.txt").write_text(placed)
-    checks = check(frames, snapshot, hashes, starts, headers, logs)
-    checks.append(("no bench process was left running after SLM stopped", not left))
-    checks.append(("the aged copy launched (no exit record before it joined)", not launch_failed))
-    checks.append(("the bridge passed its heartbeat continuity check", silences == 0))
-    checks.append(("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
-                   watch["down"] and watch["up"]))
-    checks.append(("lnwatch counted the beats it missed while stopped", watch["misses_counted"]))
-    off = placement_problems(placed)
-    checks.append(("pidin shows every bench program at its planned priority and runmask"
-                   + (f" ({'; '.join(off)})" if off else ""), not off))
-    # The first aged run ended on its own; the second was stopped with the bench.
-    first = out / Path(paths[0]).name if paths else None
-    verified = first is not None and first.exists() and subprocess.run(
-        ["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(first)],
-        capture_output=True, text=True).returncode == 0
-    checks.append(("the first aged run's log passes tools/verify_evidence.py", verified))
+    public_slog2, dropped = slog2_public(slog2)
+    (out / "slog2.txt").write_text(public_slog2)
+    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **swap}, indent=1, sort_keys=True) + "\n")
+    (out / "heartbeat.json").write_text(json.dumps({k: v for k, v in heart.items() if k != "pid"}, indent=1,
+                                                   sort_keys=True) + "\n")
+    (out / "intruder.json").write_text(json.dumps(intruder, indent=1, sort_keys=True) + "\n")
+    (out / "admit.txt").write_text(" ".join(admit_line.split()[1:]).replace(f"{B}/bin/", "") + "\n")
     exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
-    ventd_ends = re.findall(r"^ventd-aged pid \d+ (.*)$", exits, re.M)
-    checks.append(("every aged ventd ended with the planted failure (exit 3) or was stopped by the bench",
-                   bool(ventd_ends) and all(e in ("exit 3", "stopped by bench") for e in ventd_ends)))
+    builds = (out / "aged.builds").read_text() if (out / "aged.builds").exists() else ""
     statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
     (out / "teardown.txt").write_text(teardown_text(statuses))
-    checks.append(("teardown.txt marks the last aged run STOPPED BY BENCH and every earlier one ENDED",
-                   bool(statuses) and statuses[-1][1] == STOPPED_BY_BENCH
-                   and all(status == ENDED for _, status in statuses[:-1])))
+
+    twins = [d for e, d, _ in frames if e == "twin"]
+    rt = [d for d in twins if d["twin"] == "rt"]
+    aged_frames = [d for d in twins if d["twin"] == "aged"]
+    faults = [d for e, d, _ in frames if e == "fault"]
+    order = [e for e, _, _ in frames]
+    i_fault = order.index("fault") if "fault" in order else -1
+    i_stop, i_back = aged(frames, "STOPPED", 0), aged(frames, "ALIVE", 1)
+    first_log = out / Path(paths[0]).name if paths else None
+    first_footer = footer(logs[0]) if logs else {}
+    second_footer = footer(logs[1]) if len(logs) > 1 else {}
+    vfixed = hashes["ventd-fixed"][:12]
+    vfaulty = hashes["ventd"][:12]
+    table_hash, none_hash = counted_hash("table"), counted_hash("none")
+    forecast_record = json.loads((out / forecasts[0].rsplit("/", 1)[-1]).read_text()) if forecasts else {}
+    local = local_forecast(first_log) if first_log is not None and first_log.exists() else None
+    card = faults[-1] if faults else {}
+    aged_pid_now = admitted_pid.strip() or None
+    checks = [
+        ("the stream starts with exactly one hello", order[:1] == ["hello"] and order.count("hello") == 1),
+        ("every frame is v1 JSON of at most 16 KiB", all(d.get("v") == 1 and n <= 16384 for _, d, n in frames)),
+        ("hello names the QNX guest", bool(frames) and frames[0][1].get("guest_uname", "").startswith("QNX ")),
+        ("the first aged run ran the faulty build", builds.startswith("aged run 1 build faulty")),
+        ("the aged copy reported a table fault on virtual day 170.666667",
+         any(f["defect"] == "table" and abs(f["virtual_day"] - TABLE_DAY) < 1e-6 for f in faults)),
+        ("the fault came before the aged copy's STOPPED", 0 <= i_fault < i_stop),
+        ("the fault was sent again with the run's event hash from warpd's footer",
+         bool(first_footer) and any(f["receipt_sha256"] == first_footer.get("normalized_sha256") for f in faults)),
+        ("that event hash equals the counted table runs' hash (evidence/counted-3)",
+         table_hash is not None and first_footer.get("normalized_sha256") == table_hash),
+        ("the fault card carries the forecast made at virtual day 20, before the fault",
+         bool(forecast_record.get("on_fault_card")) and local is not None
+         and card.get("forecast_interval") == [local["low"], local["high"]]),
+        ("the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+         0 <= i_stop < i_back and frames[i_back][1]["pid"] != (aged_frames[0]["pid"] if aged_frames else None)),
+        ("the real-time copy stayed ALIVE with restarts = 0 and ran the faulty ventd",
+         bool(rt) and all(d["state"] == "ALIVE" and d["restarts"] == 0 and d["exe_sha256"] == vfaulty for d in rt)),
+        ("the start records: real-time started once", len(starts.get("rt", [])) == 1),
+        ("both copies sent breath frames",
+         any(e == "breath" and d["twin"] == "rt" for e, d, _ in frames)
+         and any(e == "breath" and d["twin"] == "aged" for e, d, _ in frames)),
+        ("the watchdog was UP; the date frames carry the guest's date",
+         any(e == "watchdog" and d["state"] == "UP" for e, d, _ in frames)
+         and any(e == "date" and d["guest_date"].strip() for e, d, _ in frames)),
+        ("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed", watch["down"] and watch["up"]),
+        ("lnwatch counted the beats it missed while stopped", watch["misses_counted"]),
+        ("lnwatch read the real-time copy's heartbeat ring: STALE while it was stopped, FRESH after",
+         (heart.get("before"), heart.get("stopped"), heart.get("resumed")) == ("FRESH", "STALE", "FRESH")),
+        ("warpd admitted only the aged copy's pid (--admit-only)",
+         aged_pid_now is not None and re.search(rf"--admit-only {aged_pid_now}\b", admit_line) is not None),
+        ("an outside process that tried to join the run was refused (WARP LOST, exit 86)",
+         intruder.get("exit") == 86 and intruder.get("refused") is True),
+        ("warp-run dropped and locked the abilities at each aged start",
+         len((out / "abilities.txt").read_text().splitlines()) == len(starts.get("aged", [])) >= 2),
+        ("pidin shows every bench program at its planned priority and runmask",
+         not placement_problems(placed, PLACEMENT_FIXED if fkey else PLACEMENT)),
+        ("slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+         all(s in public_slog2 for s in ("warpd.", "ready: /dev/warp attached", "member slot 0 joined",
+                                          'logged fail {"reason":"table"}', "run ended: outcome FAIL_DETECTED"))
+         and dropped == 0),
+        ("slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+         "lnwatch." in public_slog2 and "rt copy heartbeat FRESH -> STALE" in public_slog2),
+        ("slog2 shows warpd refusing the outside process", "refused a hello from pid" in public_slog2),
+        ("no bench process was left running after SLM stopped", not left),
+        ("the aged copy launched every time (no exit record but its planned ones)", not launch_failed),
+        ("the bridge passed its heartbeat continuity check", silences == 0),
+        ("the first aged run's log passes tools/verify_evidence.py", first_log is not None and verify(first_log)),
+    ]
+    if fkey:
+        restarted = [d for d in aged_frames if d["restarts"] == 1 and d["state"] == "ALIVE"]
+        second = out / Path(paths[1]).name if len(paths) > 1 else None
+        checks += [
+            ("F: POST /swap-fixed was answered 200 (warpctl exit 0) before the first fault",
+             swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0
+             and 0 <= swap_at <= (i_fault if i_fault >= 0 else len(frames))),
+            ("slog2 shows warpd recording the swap for the next start",
+             "swap: the aged copy's next start runs the fixed build" in public_slog2),
+            ("the restart ran the fixed build: aged run 2 build fixed, exe_sha256 is ventd-fixed's",
+             "aged run 2 build fixed" in builds and bool(restarted)
+             and all(d["exe_sha256"] == vfixed for d in restarted)),
+            ("the fixed build lived to its horizon: NO_FAILURE at day 3,652, exit 0",
+             second_footer.get("outcome") == "NO_FAILURE" and '"kind":"horizon"' in (logs[1] if len(logs) > 1 else "")
+             and re.search(r"(?m)^ventd-aged pid \d+ exit 0$", exits) is not None),
+            ("the fixed run's log passes tools/verify_evidence.py", second is not None and verify(second)),
+            ("the fixed run's event hash equals the counted fixed runs' hash (evidence/counted-3)",
+             none_hash is not None and second_footer.get("normalized_sha256") == none_hash),
+            ("slog2 shows the fixed run reaching its horizon",
+             "logged horizon" in public_slog2 and "run ended: outcome NO_FAILURE" in public_slog2),
+            ("the aged copy started twice; both runs ENDED on their own",
+             len(starts.get("aged", [])) == 2 and len(statuses) == 2 and all(st == ENDED for _, st in statuses)),
+        ]
+    else:
+        checks += [
+            ("no F key: the restart ran the faulty build again and failed on the same day",
+             "aged run 2 build faulty" in builds and len(re.findall(r"(?m)^ventd-aged pid \d+ exit 3$", exits)) >= 2
+             and second_footer.get("outcome") == "FAIL_DETECTED"
+             and second_footer.get("failure_vns") == first_footer.get("failure_vns")),
+            ("no F key: the restarted copy reported the faulty ventd's exe_sha256",
+             all(d["exe_sha256"] == vfaulty for d in aged_frames if d["state"] == "ALIVE")),
+        ]
     for name, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}")
     rc = 0 if checks and all(ok for _, ok in checks) else 1
     if args.trial:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
-    manifest = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"runs": []}
-    manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "binary_sha256": hashes,
-                             "checks": [{"name": n, "pass": ok} for n, ok in checks],
-                             "config_sha256": config,
-                             "aged_runs": [{"run_id": r, "status": st} for r, st in statuses],
-                             "rc": rc})
-    MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    record(EVIDENCE / "runs.json", {
+        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, "binary_sha256": hashes, "config_sha256": config,
+        "stopped_boot_bench": stopped_boot, "checks": [{"name": n, "pass": ok} for n, ok in checks],
+        "aged_runs": [{"run_id": r, "status": st} for r, st in statuses], "rc": rc})
+    print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")
+    return rc
+
+
+def run_fault(args) -> int:
+    code_sha = git("rev-parse", "HEAD")
+    target = args.fault
+    component = FAULT_COMPONENTS[target]
+    started = datetime.now(timezone.utc).replace(microsecond=0)
+    run_id = f"fault-{target}-{'red' if args.repair_none else 'green'}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    hashes, config, stopped_boot = setup(code_sha, args.trial, "fixed", component if args.repair_none else None)
+    start()
+    frames, before, after, post = [], {}, {}, []
+    back = False
+    try:
+        stream = Stream(120)
+        stream.until(both_alive, 300, abort=aged_launch_failed)
+        stream.until(lambda f: False, 3)  # a few breaths of both copies first
+        procs = bench_processes()
+        bridge = [p.split()[0] for p in procs if "/bin/lnbridge " in p]
+        fields = beat()
+        rc, rt_start = sh(f"tail -n 1 {B}/rt.starts; tail -n 1 {B}/aged.starts")
+        rt_pid, aged_pid = (rt_start.split() + [None, None])[:2]
+        before = {"rt": rt_pid, "aged": aged_pid, "lnwatch": fields[2] if len(fields) > 2 else None,
+                  "lnbridge": bridge[0] if bridge else None}
+        mark = len(stream.frames)
+        sh(f"sudo -n kill -KILL {before[target]}")
+        if target == "lnbridge":
+            time.sleep(1)
+            frames = list(stream.frames)
+            stream.close()
+            try:
+                stream = Stream(25)
+                mark = 0
+            except SystemExit:
+                stream = None
+        if stream is not None:
+            if target == "rt":
+                back = stream.until(lambda f: any(e == "twin" and d["twin"] == "rt" and d["state"] == "ALIVE"
+                                                  and d["restarts"] == 1 for e, d, _ in f[mark:]), 20)
+            elif target == "lnwatch":
+                stream.until(lambda f: any(e == "watchdog" and d["state"] == "DOWN" for e, d, _ in f[mark:]), 10)
+                down_at = len(stream.frames)
+                back = stream.until(lambda f: any(e == "watchdog" and d["state"] == "UP"
+                                                  for e, d, _ in f[down_at:]), 20)
+            else:
+                back = True  # the bridge answered again
+            stream.until(lambda f: False, 3)  # the other copy keeps breathing
+            post = stream.frames[mark:]
+            frames = frames + stream.frames if target == "lnbridge" else stream.frames
+            stream.close()
+        procs = bench_processes()
+        bridge = [p.split()[0] for p in procs if "/bin/lnbridge " in p]
+        fields = beat()
+        rc, starts_now = sh(f"tail -n 1 {B}/rt.starts; tail -n 1 {B}/aged.starts")
+        rt_now, aged_now = (starts_now.split() + [None, None])[:2]
+        rc, alive = sh(f"for p in {rt_now} {aged_now}; do kill -0 $p 2>/dev/null && echo alive $p; done; true")
+        after = {"rt": rt_now, "aged": aged_now, "lnwatch": fields[2] if len(fields) > 2 else None,
+                 "lnbridge": bridge[0] if bridge else None, "alive": alive.split("\n"),
+                 "aged_ring": heartbeat_state(fields, "aged")}
+    finally:
+        left = stop()
+    out = (ROOT / ".private" / "bench-trial" if args.trial else FAULT_EVIDENCE) / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    private = ROOT / ".private" / "bench" / run_id
+    private.mkdir(parents=True, exist_ok=True)
+    starts, _, _, _ = pull_common(out, private)
+    write_private_frames(private, frames, {})
+    write_public_frames(out, frames, {})
+    (out / "snapshot.json").unlink(missing_ok=True)
+    other = "aged" if target == "rt" else None
+    new_pid = after.get(target) not in (None, before.get(target))
+    alive_now = after.get("alive", [])
+    # The aged copy's breaths after the kill, seen by the bridge, or (with no
+    # bridge up) by lnwatch reading its heartbeat ring.
+    aged_breaths_after = (any(e == "breath" and d["twin"] == "aged" for e, d, _ in post) if post
+                          else after.get("aged_ring") == "FRESH")
+    aged_restarts = {d["restarts"] for e, d, _ in frames if e == "twin" and d["twin"] == "aged"}
+    rt_restarts = {d["restarts"] for e, d, _ in frames if e == "twin" and d["twin"] == "rt"}
+    unaffected = [
+        ("the aged copy kept its pid and was not restarted",
+         after.get("aged") == before.get("aged") and f"alive {before.get('aged')}" in alive_now
+         and aged_restarts <= {0} and len(starts.get("aged", [])) == 1),
+        ("the aged copy kept breathing after the kill", aged_breaths_after),
+    ]
+    if target != "rt":
+        unaffected.append(("the real-time copy kept its pid and was not restarted",
+                           after.get("rt") == before.get("rt") and f"alive {before.get('rt')}" in alive_now
+                           and rt_restarts <= {0} and len(starts.get("rt", [])) == 1))
+    if args.repair_none:
+        checks = [(f"red: with repair none, {target} stayed down after SIGKILL", not new_pid and not back)]
+    else:
+        checks = [(f"SLM restarted {target} with a new pid after SIGKILL", new_pid and back)]
+        if target == "rt":
+            checks.append(("the panel showed the real-time copy back with restarts = 1",
+                           1 in rt_restarts and len(starts.get("rt", [])) == 2))
+    checks += unaffected
+    checks.append(("no bench process was left running after SLM stopped", not left))
+    for name, ok in checks:
+        print(f"{'PASS' if ok else 'FAIL'} {name}")
+    rc = 0 if all(ok for _, ok in checks) else 1
+    # Pids are process numbers, not times; they show the restart.
+    (out / "result.json").write_text(json.dumps({
+        "run_id": run_id, "code_sha": code_sha, "target": target, "component": component,
+        "repair": "none" if args.repair_none else "restart", "pids_before": before,
+        "pids_after": {k: v for k, v in after.items() if k not in ("alive", "aged_ring")},
+        "aged_ring_after": after.get("aged_ring"), "binary_sha256": hashes,
+        "config_sha256": config, "checks": [{"name": n, "pass": ok} for n, ok in checks], "rc": rc,
+    }, indent=1, sort_keys=True) + "\n")
+    if args.trial:
+        print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
+        return rc
+    record(FAULT_EVIDENCE / "runs.json", {"run_id": run_id, "code_sha": code_sha, "target": target,
+                                          "repair": "none" if args.repair_none else "restart",
+                                          "stopped_boot_bench": stopped_boot, "rc": rc})
     print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")
     return rc
 
