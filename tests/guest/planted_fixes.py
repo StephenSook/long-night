@@ -17,6 +17,9 @@ records which binary each run used.
            --allow-threads so the thread check does not void it first). The
            first two runs expected a delivery failure and a VOID; they show
            delivery works, so warpd's void-on-failure path has no target test.
+  admit    a process outside the launcher's tree runs while the member waits
+           and prints a fail line: warpd started with --admit-from refuses it,
+           so the run stays NO_FAILURE (planted_wait.c, planted_intruder.c)
 
 Usage: python3 -I tests/guest/planted_fixes.py <test> [--warpd PATH] [--label TEXT]
 Exit status: 0 when every check passes, 1 otherwise.
@@ -26,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -104,7 +108,26 @@ def t_deadtimer(args) -> int:
     return finish(p, "deadtimer-delivery", args.label, checks)
 
 
-TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer}
+def t_admit(args) -> int:
+    ready = f"/tmp/ln/admit-{uuid.uuid4().hex}.ready"
+    extra = (f"j=0; while [ ! -e {ready} ] && [ $j -lt 100 ]; do sleep 0.1; j=$((j+1)); done; "
+             f"/tmp/ln/warp-run --lib /tmp/ln/libwarp.so --member 1 --events -- /tmp/ln/planted_intruder; "
+             f"echo \"intruder exit $?\"; kill -USR1 $L;")
+    p = run_planted("planted_wait", "planted-admit-intruder", warpd=args.warpd, admit=args.warpd is None,
+                    prog_args=ready, extra=extra, also=("planted_intruder",))
+    events, footer = load(p)
+    steps = [e["detail"].get("step") for e in events if e["kind"] == "read" and e["member"] == 0]
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("the intruder ran", "intruder exit" in p.stdout),
+        ("the admitted member logged both steps", steps == [1, 2]),
+        ("no event from any slot but member 0", all(e["member"] == 0 for e in events)),
+        ("warpd footer and verifier say NO_FAILURE", footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
+    ]
+    return finish(p, "admit", args.label, checks)
+
+
+TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit}
 
 
 def main(argv: list[str]) -> int:

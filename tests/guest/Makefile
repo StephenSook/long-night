@@ -6,7 +6,8 @@ OUT    := ../../build-qnx/tests
 CC     := qcc -Vgcc_ntox86_64
 CFLAGS := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 
-all: $(OUT)/planted_reserved $(OUT)/planted_uncovered $(OUT)/wraptest $(OUT)/planted_signal $(OUT)/planted_thread $(OUT)/planted_deadtimer
+all: $(OUT)/planted_reserved $(OUT)/planted_uncovered $(OUT)/wraptest $(OUT)/planted_signal $(OUT)/planted_thread $(OUT)/planted_deadtimer \
+     $(OUT)/planted_wait $(OUT)/planted_intruder
 
 $(OUT):
 	mkdir -p $@

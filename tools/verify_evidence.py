@@ -32,6 +32,7 @@ RUNS_PER_CASE = 5
 # under this slot, means a member or an editor tried to speak for warpd.
 WARPD_MEMBER = 0xFFFFFFFF
 WARPD_KINDS = {"void", "uncovered"}
+COUNTED_MEMBERS = frozenset({0})
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -44,6 +45,7 @@ class Run:
     failure_vns: int | None
     last_vns: int
     digest: str
+    members: frozenset = frozenset()
 
 
 def _require(condition: bool, message: str) -> None:
@@ -118,6 +120,7 @@ def read_run(path: Path) -> Run:
     count = 0
     last_seq = last_vns = -1
     saw_void = saw_uncovered = False
+    members: set[int] = set()
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
@@ -140,6 +143,8 @@ def read_run(path: Path) -> Run:
                         failure_vns = last_vns
                     saw_void |= record["kind"] == "void"
                     saw_uncovered |= record["kind"] == "uncovered"
+                    if record["member"] != WARPD_MEMBER:
+                        members.add(record["member"])
                     if count:
                         digest.update(b"\n")
                     digest.update(canonical_event(record))
@@ -160,7 +165,7 @@ def read_run(path: Path) -> Run:
     _require(not saw_void or outcome == "VOID", "void event requires a VOID result")
     _require(not saw_uncovered or outcome == "VOID", "an uncovered wait requires a VOID result")
     case = "none" if header["case"] == "fixed" else header["case"]
-    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest())
+    return Run(header["run_id"], case, outcome, reported, last_vns, digest.hexdigest(), frozenset(members))
 
 
 def passes_window(run: Run) -> bool:
@@ -184,6 +189,13 @@ def verify_logs(paths: list[Path], *, counted: bool = False) -> bool:
             run = read_run(path)
         except (OSError, ValueError, RecursionError) as error:
             print(f"{path}: FAIL ({error})")
+            ok = False
+            continue
+        if counted and not run.members <= COUNTED_MEMBERS:
+            # A counted run has one target, member 0; any other slot is a
+            # process the run did not launch speaking into the verdict.
+            print(f"{path}: FAIL (events from member slots {sorted(run.members - COUNTED_MEMBERS)}; "
+                  f"a counted run has only member 0)")
             ok = False
             continue
         ids[run.run_id] += 1

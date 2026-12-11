@@ -54,6 +54,16 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(self.cli("--counted", logs[0]).returncode, 1)
         self.assertEqual(self.cli(*logs[:4]).returncode, 1)
 
+    def test_counted_runs_accept_events_from_member_zero_only(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        self.assertEqual(self.cli("--counted", *logs).returncode, 0)
+        intruder = dict(fail, member=1)
+        logs[2] = self.write_log("run-2", [event(0, 0), intruder])
+        result = self.cli("--counted", *logs)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("events from member slots [1]", result.stdout)
+
     def test_flipped_byte_fails_hash(self):
         log = self.write_log("flip", [event(0, TABLE_NS, "fail", reason="table")])
         before = log.read_bytes()
