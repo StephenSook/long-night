@@ -87,7 +87,7 @@ different number serializers produce the same bytes.
 
 ```sh
 python3 tools/verify_evidence.py path/to/run.jsonl
-python3 tools/verify_evidence.py --counted --runs evidence/counted-2/runs.json evidence/counted-2/table/*.jsonl
+python3 tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/table/*.jsonl
 python3 tools/verify_evidence.py --counted --no-receipts evidence/counted/table/*.jsonl
 python3 tools/verify_evidence.py --prereg
 python3 tools/verify_evidence.py --coverage docs/coverage.json
@@ -134,7 +134,7 @@ this check would refuse.
 ## Runner receipts, and what the verifier proves
 
 `engine/run_counted.py` writes one receipt per counted run into the set's
-`runs.json` (format `longnight-receipt/1`). A receipt records the SHA-256 of
+`runs.json` (format `longnight-receipt/3`; `evidence/counted-2/` is the pinned format 1 set). A receipt records the SHA-256 of
 the whole pulled log (header included), the run id, case, code SHA and guest
 uname, the SHA-256 of each binary pushed (each pulled back from the guest
 and re-hashed before the runs), and the warpd and ventd exit statuses.
@@ -145,11 +145,17 @@ included, so a run cannot be dropped from the count by leaving its file out.
 Each receipt must hash all four binaries (warp-run, warpd, libwarp.so,
 ventd) and the QEMU command in the header, and the runs of one case must
 share the binary hashes, the code SHA, the guest uname and the QEMU command.
-A format 2 receipt also records ventd's whole command line, which must equal
+A format 3 receipt also records ventd's whole command line, which must equal
 the one `scenarios/runs/counted.json` defines (`--defect` and `--period-ms`
-once each, then the case's own options). The runner builds it the same way
-and refuses a run definition that sets either option twice. Format 1
-receipts (`evidence/counted-2/`) do not record it, and the verifier says so.
+once each, then only `--days` with at most 36,525); the runner builds it the
+same way and refuses any other ventd option. It also records the exact
+warp-run and warpd arguments `run1.sh` launched with and whether warpd's
+reader self-test passed. They must be exactly `warpd --runmask 8 --admit-only
+<pid> --exit-when-empty` and `warp-run --lib <dir>/libwarp.so --member 0
+--events --one-thread`, with no flag added or repeated, and the self-test
+must have passed. Format 2 receipts (no launch record) are refused. Format 1
+receipts (`evidence/counted-2/`) record none of this, and the verifier says
+so; that set predates `--admit-only`, `--one-thread` and the self-test.
 Format 1 is accepted only for that one file, pinned by its SHA-256 in
 `tools/verify_evidence.py`; any other receipt file labelled format 1 fails. The
 first set, `evidence/counted/`, was made before receipts existed: verify it
