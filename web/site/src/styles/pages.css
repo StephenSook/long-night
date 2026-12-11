@@ -104,6 +104,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 14px;
   align-items: start;
+  /* A tall neighbour stretches the card; keep the sentence under its title, not at the bottom. */
+  align-content: start;
   padding: 14px 16px;
   border: var(--stroke) solid var(--ink);
   border-radius: var(--radius);
