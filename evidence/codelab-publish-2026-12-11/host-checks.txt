@@ -1,0 +1,6 @@
+Host checks for the SLM codelab, 2026-12-11
+
+PASS: All 19 fenced blocks, including six console outputs, match commit 11a6908 byte for byte.
+PASS: The article has no HTML comments.
+Source comparison with the recorded article: exit 0.
+Source comparison with a planted change to heartbeatd.c in a temporary copy: exit 1.

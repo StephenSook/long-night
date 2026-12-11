@@ -1,0 +1,77 @@
+# RED. Browser tests on the built site, headless Chromium 1440x900, before three fixes.
+# Lane ln-web, 2026-12-11T18:08:47Z. Command: npx playwright test --project=chromium-1440 --workers=2 (in web/site). Exit 1.
+# Findings: axe ran on the hero while it was still fading in; the twins did not draw until the playhead moved
+# (seen with reduced motion); the link preview image did not exist yet. Test durations removed.
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "./src/site-content" without a file extension (vite.config.ts:4:66). Add the file extension
+[WebServer]   - import "./how-diagram" without a file extension (src/site-content.ts:2:28). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+Running 12 tests using 2 workers
+  ✓   2 [chromium-1440] › e2e/site.e2e.ts:70:3 › Home › reads the guest wrap day everywhere the guest is the source, and labels the model when shown
+  ✘   3 [chromium-1440] › e2e/site.e2e.ts:91:3 › Home › has no accessibility violations at the start or on the failure day
+  ✓   1 [chromium-1440] › e2e/site.e2e.ts:40:3 › Home › replays a QNX guest log by default, to the failure day, with the twins
+  ✓   4 [chromium-1440] › e2e/site.e2e.ts:100:3 › Home › draws the diagram that fits the screen, and every section
+  ✓   6 [chromium-1440] › e2e/site.e2e.ts:130:3 › Evidence › rebuilds and checks 15 guest logs, and says how the host model compares
+  ✘   5 [chromium-1440] › e2e/site.e2e.ts:117:3 › Home with reduced motion › opens on the final reading with the twins already told
+  ✓   7 [chromium-1440] › e2e/site.e2e.ts:156:3 › Evidence › lands on the run a receipt links to
+  ✓   9 [chromium-1440] › e2e/site.e2e.ts:165:3 › Twin panel › replays the recorded bench with real PIDs and calls no local address
+  ✓  10 [chromium-1440] › e2e/site.e2e.ts:225:3 › Twin panel with reduced motion › opens on the last step with every fact on screen
+  ✓  11 [chromium-1440] › e2e/site.e2e.ts:236:3 › Judge guide › checks the guest logs on the page and leads with the guest and the twins
+  ✘  12 [chromium-1440] › e2e/site.e2e.ts:251:1 › every page carries its link preview tags and the image exists
+  ✓   8 [chromium-1440] › e2e/site.e2e.ts:213:3 › Twin panel › plays the steps by itself, and falls back to the bench when no bridge answers
+  1) [chromium-1440] › e2e/site.e2e.ts:91:3 › Home › has no accessibility violations at the start or on the failure day 
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 3
+    - Array []
+    + Array [
+    +   "color-contrast: .hero-copy > .lede",
+    + ]
+      12 | async function expectAccessible(page: Page) {
+      13 |   const results = await new AxeBuilder({ page }).analyze()
+    > 14 |   expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`)).toEqual([])
+         |                                                                                                                                         ^
+      15 | }
+      16 |
+      17 | async function expectNoSidewaysScroll(page: Page) {
+        at expectAccessible (web/site/e2e/site.e2e.ts:14:137)
+        at web/site/e2e/site.e2e.ts:93:5
+    Error Context: test-results/site.e2e.ts-Home-has-no-ac-67677-start-or-on-the-failure-day-chromium-1440/error-context.md
+  2) [chromium-1440] › e2e/site.e2e.ts:117:3 › Home with reduced motion › opens on the final reading with the twins already told 
+    Error: expect(locator).toHaveText(expected) failed
+    Locator:  locator('#twin-aged-chip')
+    Expected: "× STOPPED"
+    Received: ""
+    Timeout:  5000ms
+    Call log:
+      - Expect "toHaveText" locator('#twin-aged-chip') with timeout 5000ms
+      - waiting for locator('#twin-aged-chip')
+        14 × locator resolved to <span id="twin-aged-chip" class="twin-chip mono"></span>
+           - unexpected value ""
+      118 |     await openHome(page)
+      119 |     await expect(page.locator('#day')).toHaveText('170.67')
+    > 120 |     await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+          |                                                   ^
+      121 |     await expect(page.locator('#twin-stamp')).toBeVisible()
+      122 |     expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('static')
+      123 |     await page.locator('#machine').scrollIntoViewIfNeeded()
+        at web/site/e2e/site.e2e.ts:120:51
+    Error Context: test-results/site.e2e.ts-Home-with-redu-2128e-with-the-twins-already-told-chromium-1440/error-context.md
+  3) [chromium-1440] › e2e/site.e2e.ts:251:1 › every page carries its link preview tags and the image exists 
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: 200
+    Received: 404
+      256 |   }
+      257 |   const image = await request.get('/art/og.png')
+    > 258 |   expect(image.status()).toBe(200)
+          |                          ^
+      259 |   expect(image.headers()['content-type']).toBe('image/png')
+      260 | })
+      261 |
+        at web/site/e2e/site.e2e.ts:258:26
+    Error Context: test-results/site.e2e.ts-every-page-car-21e0d-w-tags-and-the-image-exists-chromium-1440/error-context.md
+  3 failed
+    [chromium-1440] › e2e/site.e2e.ts:91:3 › Home › has no accessibility violations at the start or on the failure day 
+    [chromium-1440] › e2e/site.e2e.ts:117:3 › Home with reduced motion › opens on the final reading with the twins already told 
+    [chromium-1440] › e2e/site.e2e.ts:251:1 › every page carries its link preview tags and the image exists 
+  9 passed

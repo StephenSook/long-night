@@ -1,5 +1,6 @@
 {
   "repoUrl": "https://github.com/StephenSook/long-night",
+  "siteUrl": "https://long-night-web.vercel.app",
   "codelabUrl": "https://github.com/StephenSook/long-night/blob/main/docs/codelab/keep-a-qnx-service-alive-with-slm.md",
   "indexable": false
 }

@@ -1,8 +1,9 @@
 # Where QNX lives in Long Night
 
-This map lists each QNX 8.0 feature Long Night uses, the file and function that will hold it, and what an engineer sees because of it.
+This map lists the QNX 8.0 features in Long Night, where they live in the code, and what an engineer sees. Planned rows name the expected code location.
 
 - Target: QNX 8.0 (x86_64) in QEMU on a Mac. A development and test tool, prototype, not for real-world use.
+- 2026-12-11: QNX 8.0.5 (`805r1`) is the target image release label. The guest kernel reports `8.0.0` in `uname`. [Recorded image check](ASSUMPTIONS.md#p1-image-identity)
 - Status words:
   - PLANNED: not built yet. File and function names are the planned names and can change.
   - WIRED: built, the code is in the repo, and a committed log in `evidence/` shows it ran. The row then links the commit and the log.
@@ -11,7 +12,7 @@ This map lists each QNX 8.0 feature Long Night uses, the file and function that 
 
 ## Map
 
-| QNX feature | Planned file and function | What the engineer sees | Status | Commit and log |
+| QNX feature | File and function | What the engineer sees | Status | Commit and log |
 |---|---|---|---|---|
 | Message passing: a timed wait becomes a message (`devctl(DCMD_WARP_PARK)` on `/dev/warp`, a send that parks at the server; `MsgReply` in deadline order) | `libwarp/warp_sleep.c` `nanosleep()`, `clock_nanosleep()`, `sleep()` (`usleep()` is UNCOVERED in `docs/coverage.json`); `libwarp/warp_core.c` `warp_park()`; `engine/warpd/main.cpp` `on_park()`, `release_one()` | Months of virtual time pass for the program under test. The code defers a supported sleep with `_RESMGR_NOREPLY` and replies with `MsgReply` when its queued deadline is due. The five counted runs of each `ventd` case produced the same normalized event hash within that case | WIRED | [`1677129`](https://github.com/StephenSook/long-night/commit/167712924b8e37eeb30e2edee8549c9ec69ae271), [`evidence/counted-3/table/table-1-20261211T053400Z.jsonl`](../evidence/counted-3/table/table-1-20261211T053400Z.jsonl) (the `ventd` events that result; 5 runs per case, one hash per case: `evidence/counted-3/runs.json`) |
 | Event delivery for timers (`MsgRegisterEvent`, `MsgDeliverEvent`) | `libwarp/warp_timer.c` `timer_create()`, `timer_settime()`; `engine/warpd/main.cpp` `on_timer()`, `release_one()` | warpd delivers registered timer events on the supported virtual clocks. `SIGEV_THREAD` timers are refused (`ENOTSUP`) | WIRED | [`d018db6`](https://github.com/StephenSook/long-night/commit/d018db646da615ef8d48ad41686621574851b69f), [`evidence/coverage/timer_create-green.txt`](../evidence/coverage/timer_create-green.txt) |

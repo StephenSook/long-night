@@ -30,7 +30,9 @@ export default defineConfig({
     },
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => fillPage(html, site, pieces),
+      // /index.html is the site root. Every other page is served at its clean address.
+      handler: (html, context) => fillPage(html, site, pieces,
+        context.path.replace(/\.html$/, '').replace(/\/index$/, '/')),
     },
   }, {
     name: 'asset-notices',

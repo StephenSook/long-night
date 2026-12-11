@@ -1,0 +1,4 @@
+# Browser test output and local screenshots
+test-results/
+playwright-report/
+e2e-shots/
