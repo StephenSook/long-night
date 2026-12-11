@@ -16,6 +16,13 @@
  *   --defect none   both fixed: alarms are freed, the count is 64-bit. Runs to
  *                   the horizon (default 3,652 virtual days) and exits 0.
  *
+ *   --seed N        (table only) the ward-seeded scenario: each virtual hour,
+ *                   besides its permanent alarm, a SplitMix64 draw seeded with
+ *                   N adds a transient alarm one hour in four, freed 12 hours
+ *                   later (scenarios/ward-seeded.json; host/refmodel.py gives
+ *                   the same events). The table fills earlier and less
+ *                   regularly, which is what the failure-day forecast is for.
+ *
  * Events go to standard output, one per line: `kind {json}`. Under warp-run
  * --events that is /dev/warp, and warpd stamps each line with virtual time.
  *
@@ -47,6 +54,9 @@
 #define HOUR_NS (3600ULL * NS_PER_S)
 #define DAY_NS (24ULL * HOUR_NS)
 #define TABLE_SLOTS 4096
+#define WARD_TRANSIENT_HOURS 12 /* scenarios/ward-seeded.json transient_lifetime_hours */
+#define WARD_DRAW_MODULUS 4     /* scenarios/ward-seeded.json transient_draw_modulus */
+#define WARD_QUEUE 16           /* at most WARD_TRANSIENT_HOURS transients are live */
 
 enum defect { TABLE, WRAP, NONE };
 
@@ -89,8 +99,17 @@ static long long wrapped_tick(uint64_t ticks)
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: ventd --defect table|wrap|none [--period-ms N] [--days N] [--breath-shm NAME]\n");
+    fprintf(stderr, "usage: ventd --defect table|wrap|none [--period-ms N] [--days N] [--seed N] [--breath-shm NAME]\n");
     exit(2);
+}
+
+/* SplitMix64, the generator host/refmodel.py uses for the ward-seeded scenario. */
+static uint64_t splitmix64(uint64_t *state)
+{
+    uint64_t z = (*state += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
 }
 
 static struct ln_breath_page *breath_open(const char *name)
@@ -144,6 +163,8 @@ int main(int argc, char **argv)
     int have_defect = 0;
     uint64_t period_ms = 10, horizon_days = 3652;
     const char *breath_name = NULL;
+    int seeded = 0;
+    uint64_t rng = 0;
     for (int i = 1; i < argc; i++) {
         if (i + 1 < argc && strcmp(argv[i], "--defect") == 0) {
             const char *d = argv[++i];
@@ -156,6 +177,13 @@ int main(int argc, char **argv)
             period_ms = strtoull(argv[++i], NULL, 10);
         } else if (i + 1 < argc && strcmp(argv[i], "--days") == 0) {
             horizon_days = strtoull(argv[++i], NULL, 10);
+        } else if (i + 1 < argc && strcmp(argv[i], "--seed") == 0) {
+            const char *v = argv[++i];
+            char *end = NULL;
+            errno = 0;
+            rng = strtoull(v, &end, 10);
+            if (v[0] < '0' || v[0] > '9' || *end != '\0' || errno != 0) usage();
+            seeded = 1;
         } else if (i + 1 < argc && strcmp(argv[i], "--breath-shm") == 0) {
             breath_name = argv[++i];
             if (breath_name[0] != '/') usage();
@@ -163,11 +191,15 @@ int main(int argc, char **argv)
             usage();
         }
     }
-    if (!have_defect || period_ms == 0 || horizon_days == 0) usage();
+    if (!have_defect || period_ms == 0 || horizon_days == 0 || (seeded && defect != TABLE)) usage();
     const uint64_t period = period_ms * 1000000ULL;
 
     unsigned used = 0;           /* alarm table slots in use */
     unsigned long long next_id = 1;
+    /* Live transient alarms, oldest first: the hour each is freed, and its id. */
+    uint64_t tq_hour[WARD_QUEUE];
+    unsigned long long tq_id[WARD_QUEUE];
+    unsigned tq_head = 0, tq_len = 0;
     uint64_t hours_done = 0, days_done = 0;
     struct ln_breath_page *breath = breath_name ? breath_open(breath_name) : NULL;
     const uint64_t start = mono_ns();
@@ -189,11 +221,30 @@ int main(int argc, char **argv)
         }
 
         for (; hours_done < elapsed / HOUR_NS; hours_done++) {
+            const uint64_t hour = hours_done + 1;
+            int extra = 0;
+            if (seeded) {
+                extra = splitmix64(&rng) % WARD_DRAW_MODULUS == 0;
+                while (tq_len > 0 && tq_hour[tq_head] == hour) {
+                    used--;
+                    emit("alarm_free", "{\"id\":%llu,\"transient\":true}", tq_id[tq_head]);
+                    tq_head = (tq_head + 1) % WARD_QUEUE;
+                    tq_len--;
+                }
+            }
             used++; /* one alarm per hour */
             unsigned long long id = next_id++;
             if (defect == TABLE) {
                 /* PLANTED: the alarm is permanent and never freed. */
                 emit("alarm_add", "{\"id\":%llu,\"transient\":false}", id);
+                if (extra && used < TABLE_SLOTS && tq_len < WARD_QUEUE) {
+                    used++;
+                    unsigned long long tid = next_id++;
+                    emit("alarm_add", "{\"id\":%llu,\"transient\":true}", tid);
+                    unsigned slot = (tq_head + tq_len++) % WARD_QUEUE;
+                    tq_hour[slot] = hour + WARD_TRANSIENT_HOURS;
+                    tq_id[slot] = tid;
+                }
                 emit("table_used", "{\"used\":%u,\"capacity\":%d}", used, TABLE_SLOTS);
                 if (used == TABLE_SLOTS) {
                     emit("fail", "{\"reason\":\"table\"}");
