@@ -1,0 +1,17 @@
+# On-target test programs. Build inside the qnx-dev container:
+#   source ~/qnx800/qnxsdp-env.sh && make -C tests/guest
+# Output goes to build-qnx/tests/ (gitignored, never committed).
+
+OUT    := ../../build-qnx/tests
+CC     := qcc -Vgcc_ntox86_64
+CFLAGS := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
+
+all: $(OUT)/planted_reserved
+
+$(OUT):
+	mkdir -p $@
+
+$(OUT)/%: %.c | $(OUT)
+	$(CC) $(CFLAGS) -pie -o $@ $<
+
+.PHONY: all
