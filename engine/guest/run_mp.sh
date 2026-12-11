@@ -5,7 +5,7 @@
 # amendment, and by tests/guest/planted_mp.py for planted runs.
 #
 # usage: run_mp.sh <dir> <log> <header> <case> <rounds> [extra warpd args...]
-#   case: ties | threads | refuse | stall
+#   case: ties | threads | refuse | stall | msg
 # Right before the launch it re-hashes every binary against <dir>/SUMS and
 # prints "runmp-hashes <dir> ok"; on any difference it stops with exit 3.
 # Each member starts from a launcher subshell that waits for /dev/warp and
@@ -20,17 +20,22 @@ if [ $# -lt 5 ]; then echo "runmp: usage: run_mp.sh <dir> <log> <header> <case> 
 shift 5
 if [ -e /dev/warp ]; then echo "runmp: /dev/warp already exists; another warpd is running"; exit 90; fi
 n=0
+names=
 while read -r want name; do
   got=$(openssl dgst -sha256 -r "$B/$name")
   got=${got%% *}
   if [ "$got" != "$want" ]; then echo "runmp: $name hash $got differs from the batch's $want"; exit 3; fi
   n=$((n+1))
+  names="$names $name"
 done < "$B/SUMS"
-if [ "$n" -ne 4 ]; then echo "runmp: $B/SUMS lists $n binaries, want 4"; exit 3; fi
+if [ "$names" != " warpd warp-run libwarp.so mp_group" ]; then
+  echo "runmp: $B/SUMS lists$names, want warpd warp-run libwarp.so mp_group, in that order"; exit 3
+fi
 echo "runmp-hashes $B ok"
 case $CASE in
   ties|refuse) R0=lead; R1=follow; N=2 ;;
   stall) R0=a; R1=b; N=2 ;;
+  msg) R0=server; R1=client; N=2 ;;
   threads) R0=both; R1=; N=1 ;;
   *) echo "runmp: unknown case $CASE"; exit 2 ;;
 esac
