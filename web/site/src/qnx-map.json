@@ -11,7 +11,7 @@
   },
   {
     "name": "Clock reads from a read-only clock page",
-    "sentence": "Clock reads on CLOCK_REALTIME, CLOCK_MONOTONIC and CLOCK_SOFTTIME use the shared virtual clock page; CPU-time clocks go to libc. Setting a supported virtual clock with ClockTime() returns EPERM",
+    "sentence": "Clock reads on CLOCK_REALTIME, CLOCK_MONOTONIC and CLOCK_SOFTTIME use the shared virtual clock page; CPU-time clocks go to libc. Setting a supported virtual clock with ClockTime() returns -1 and sets errno to EPERM",
     "status": "WIRED"
   },
   {
