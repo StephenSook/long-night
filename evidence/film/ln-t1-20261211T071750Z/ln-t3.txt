@@ -1,0 +1,8 @@
+QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+     pid tid name               prio
+ 4227100   1 lnwatch             50f
+     pid tid name               prio
+ 4227102   1 ventd               45f
+ 4476960   1 ventd               10r
+     pid tid name               prio
+ 4472858   1 warpd               30f
