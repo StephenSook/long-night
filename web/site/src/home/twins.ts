@@ -50,14 +50,18 @@ export function twinsView(): View & { setBench(bench: Bench): void; unavailable(
   function match() {
     const fault = story?.fault
     const run = current?.run
-    matched = Boolean(story && fault && run && run.failure !== null && showsRestart(story) &&
+    // Bench states sit only beside a QNX guest log. The host model can reach the same day and still gets none.
+    const guest = current?.entry.source === 'qnx-guest'
+    matched = Boolean(guest && story && fault && run && run.failure !== null && showsRestart(story) &&
       run.case === fault.defect && formatDay(run.failure, 6) === virtualDay(fault))
     // Until the bench record arrives the strip holds its room, so the screen does not jump.
     box.dataset.state = !story ? 'waiting' : matched ? 'shown' : 'none'
     note.dataset.state = story ? 'shown' : 'waiting'
     if (!story) return
     if (!matched) {
-      facts.textContent = 'The twin bench was recorded with the alarm-table defect. Pick that card to see both copies.'
+      facts.textContent = guest ?
+        'The twin bench was recorded with the alarm-table defect. Pick that card to see both copies.' :
+        'The twin lines belong to the QNX guest log. Switch back to see both copies.'
       return
     }
     const before = story.aged?.before

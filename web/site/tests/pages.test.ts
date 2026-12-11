@@ -140,6 +140,7 @@ it('ships no placeholder art', () => {
 it('shows the twin restart on Home only for a run that matches the recorded bench', () => {
   const twins = read('src/home/twins.ts')
   expect(twins).toContain('run.case === fault.defect && formatDay(run.failure, 6) === virtualDay(fault)')
+  expect(twins).toContain("const guest = current?.entry.source === 'qnx-guest'")
   expect(twins).toContain('showsRestart(story)')
   expect(twins).toContain('Line shapes are illustrative.')
 })

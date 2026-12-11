@@ -476,7 +476,7 @@ html.booting .shutter {
 .defect-art svg { width: auto; height: 78%; }
 .defect-body { display: grid; align-content: start; justify-items: start; gap: 10px; padding: 18px 20px 20px; }
 .defect-body p { font-size: 1.02rem; }
-.defect-day { font-size: clamp(1.2rem, 1rem + 1vw, 1.55rem); font-weight: 600; letter-spacing: -.02em; }
+.defect-day { font-size: clamp(1.05rem, .9rem + .7vw, 1.35rem); font-weight: 600; letter-spacing: -.02em; }
 .defect-body .source { font-size: .7rem; }
 .pick {
   display: inline-flex;

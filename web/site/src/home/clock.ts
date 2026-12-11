@@ -71,7 +71,7 @@ export function clockView(player: Player): View {
       const failed = index === all.length - 1 && run.failure !== null
       // The failure row is red: it gets a cross and its own word, never a tick.
       const check = node('span', failed ? '× Failed here' : '✓ Reached', 'milestone-check')
-      button.append(node('span', `Day ${formatDay(milestone.at)}`, 'mono milestone-day'), text, check)
+      button.append(node('span', `Day ${formatDay(milestone.at, failed ? 6 : 2)}`, 'mono milestone-day'), text, check)
       button.addEventListener('click', () => player.seek(milestone.at))
       if (failed) item.classList.add('last-failed')
       item.append(button)
