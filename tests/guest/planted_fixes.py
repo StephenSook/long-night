@@ -8,6 +8,7 @@ records which binary each run used.
 
   signal   a virtual timer signals a thread parked in a long sleep: the sleep
            ends at the timer's instant with EINTR (planted_signal.c)
+  thread   a member starts a second thread: the run is VOID (planted_thread.c)
 
 Usage: python3 -I tests/guest/planted_fixes.py <test> [--warpd PATH] [--label TEXT]
 Exit status: 0 when every check passes, 1 otherwise.
@@ -60,7 +61,24 @@ def t_signal(args) -> int:
     return finish(p, "signal", args.label, checks)
 
 
-TESTS = {"signal": t_signal}
+def warpd_voids(events: list[dict]) -> list[dict]:
+    return [e["detail"] for e in events if e["kind"] == "void" and e["member"] == WARPD_MEMBER]
+
+
+def t_thread(args) -> int:
+    p = run_planted("planted_thread", "planted-second-thread", warpd=args.warpd)
+    events, footer = load(p)
+    voids = warpd_voids(events)
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("one void event under the warpd slot names the second thread",
+         len(voids) == 1 and "more than one live thread" in str(voids[0].get("reason"))),
+        ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+    ]
+    return finish(p, "thread", args.label, checks)
+
+
+TESTS = {"signal": t_signal, "thread": t_thread}
 
 
 def main(argv: list[str]) -> int:

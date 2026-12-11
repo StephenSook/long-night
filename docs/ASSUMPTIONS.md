@@ -126,3 +126,6 @@ Target: a qnxuser process whose threads sit in known states. Read with `/proc/<p
 - `struct itimerspec` on QNX is laid out `{ it_value, it_interval }`. A positional initializer written for the other order set `it_value` to zero, which disarms the timer without an error. Use designated fields.
 - Output between `TimerTimeout` and the call it guards consumes the timeout (see P3).
 - A child that leaves with `_exit()` loses buffered `printf` output when stdout is a file; set stdout unbuffered in forking probes.
+
+## Engine limits (what warpd guarantees, and where it stops)
+- **Single-thread members only.** warpd reads each thread's state one at a time. With one thread per member, nothing in the group can wake a thread that was already read as blocked, so a quiet scan stays true until warpd acts. With two threads, a thread read as blocked can be woken by a second thread that then blocks somewhere else before it is read, and the scan would pass while the first thread is runnable. So a member seen with a second live thread makes the run VOID. Counted runs and published claims use single-thread members only (ventd is single-threaded). `--allow-threads` turns the check off for development runs, which are never counted. A thread that starts and ends between two scans is not seen.

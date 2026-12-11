@@ -12,7 +12,8 @@
 //   park that warpd holds, or blocked with no kernel timeout armed. It asks the
 //   kernel (devctl DCMD_PROC_TIDSTATUS on /proc/<pid>/ctl) instead of trusting
 //   the members. A thread blocked with a real kernel timeout is an escape: the
-//   group is not quiescent and warpd logs an `uncovered` event.
+//   group is not quiescent and warpd logs an `uncovered` event. The scan is
+//   sound for single-thread members only; a second live thread voids the run.
 // - Virtual timers deliver an event the member registered with
 //   MsgRegisterEvent on its /dev/warp connection (MsgDeliverEvent).
 // - Lines written to /dev/warp by a member become events in an append-only
@@ -69,6 +70,7 @@ struct Options {
     const char *header_path = nullptr;
     bool exit_when_empty = false;
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
+    bool allow_threads = false; // true only for development runs; see second_thread()
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
     int priority = 30;
@@ -272,6 +274,23 @@ bool thread_quiet(const Member &m, const procfs_status &st)
     }
 }
 
+// The scan reads one thread at a time. With one thread per member nothing in
+// the group can wake a thread already read as blocked, so a quiet scan holds
+// until warpd itself acts. With two threads, one read as blocked can be woken
+// by another that then blocks elsewhere before it is read, so the scan cannot
+// prove quiescence: a member seen with a second live thread makes the run
+// VOID unless --allow-threads (development runs only, never counted).
+void second_thread(const Member &m, const procfs_status &st)
+{
+    if (opt.allow_threads || elog.voided()) return;
+    char detail[200];
+    std::snprintf(detail, sizeof detail,
+                  "{\"member\":%" PRIu32 ",\"reason\":\"member has more than one live thread; quiescence is proven "
+                  "for single-thread members only\",\"tid\":%d}",
+                  m.slot, st.tid - 1);
+    elog.void_run(elapsed(), detail);
+}
+
 bool group_quiet()
 {
     scans++;
@@ -279,10 +298,12 @@ bool group_quiet()
         procfs_status st;
         std::memset(&st, 0, sizeof st);
         st.tid = 1;
+        int live = 0;
         for (;;) {
             int r = devctl(m.ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
             if (r == ESRCH) break;
             if (r != EOK) return false; // process going away: wait for its close
+            if (st.state != STATE_DEAD && ++live > 1) second_thread(m, st);
             if (!thread_quiet(m, st)) return false;
             st.tid++;
         }
@@ -672,7 +693,8 @@ void on_signal(int) { stop_requested = 1; }
 {
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
-                 "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n");
+                 "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
+                 "             [--allow-threads]\n");
     std::exit(2);
 }
 
@@ -689,6 +711,7 @@ void parse(int argc, char **argv)
         else if (a == "--header") opt.header_path = next();
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
+        else if (a == "--allow-threads") opt.allow_threads = true;
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
