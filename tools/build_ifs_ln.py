@@ -37,6 +37,8 @@ commit (git show), so the manifest's code_sha names exactly what is in the
 image. --trial uses build-qnx/ and the working tree as they are and writes
 "build trial" into the manifest.
 
+The manifest is also written beside the image (<out>.manifest).
+
 The output must not be the shared stock image (qnx-env/qemu-run/ifs.bin):
 another guest boots from it. Exit 0 when the image was built and every
 comparison passed.
@@ -303,6 +305,9 @@ def main() -> int:
     data = sh(f"cat {WORK}/ifs-ln.bin && rm -rf {WORK}").stdout
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
+    # Beside the image: its manifest, which tests/guest/boot_check.py compares
+    # with the /proc/boot/ln-image.txt of the booted guest.
+    out.with_name(out.name + ".manifest").write_bytes(files["ln-image.txt"][0])
     print(f"manifest: code_sha {commit} files {len(listed)}{' (trial)' if args.trial else ''}")
     print(f"wrote {out} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
     return 0

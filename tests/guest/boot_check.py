@@ -30,6 +30,8 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,12 +40,23 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from engine.run_counted import build_record_problem, git, guest  # noqa: E402
+from engine.run_counted import build_record_problem, git, guest, guest_env  # noqa: E402
 from bench import slog2_public  # noqa: E402
 
 EVIDENCE = ROOT / "evidence" / "boot"
 EXPECT = {"pass": 0, "warp-missing": 11, "not-our-image": 10}
 BOOT = "/tmp/ln-boot"
+
+
+def booted_kernel() -> Path | None:
+    """The boot image the running guest's QEMU was started with (its -kernel file)."""
+    run_dir = Path(guest_env()["QNX_GUEST_SOCK"]).parent
+    pid = (run_dir / "qemu.pid").read_text().strip()
+    argv = shlex.split(subprocess.run(["ps", "-o", "command=", "-p", pid], capture_output=True, text=True,
+                                      check=True).stdout.strip())
+    if "-kernel" not in argv or argv.index("-kernel") + 1 >= len(argv):
+        return None
+    return (run_dir / argv[argv.index("-kernel") + 1]).resolve()
 
 
 def sh(command: str, timeout: float = 120) -> tuple[int, str]:
@@ -83,8 +96,17 @@ def main(argv: list[str]) -> int:
         data = args.image.read_bytes()
         info["image_sha256"] = hashlib.sha256(data).hexdigest()
         info["image_bytes"] = len(data)
+        # The image named here must be the one QEMU booted, and the guest's
+        # manifest must be the one the builder wrote beside that image.
+        if booted_kernel() != args.image.resolve():
+            print("boot_check: the guest's QEMU did not boot that image", file=sys.stderr)
+            return 2
+        sidecar = args.image.with_name(args.image.name + ".manifest")
         rc, manifest = sh("cat /proc/boot/ln-image.txt")
         info["manifest"] = manifest.strip()
+        if not sidecar.exists() or sidecar.read_text().strip() != manifest.strip():
+            print("boot_check: the guest's manifest is not the one built beside that image", file=sys.stderr)
+            return 2
         if f"code_sha {code_sha}" not in manifest:
             print("boot_check: the booted image was not built from this commit", file=sys.stderr)
             return 2
