@@ -8,6 +8,19 @@ What runs and is proven today: `warpd`, a QNX resource manager, gives an unmodif
 
 Work in progress for the QNX Global Hackathon (December 2026). See `docs/PREREG.md` for the pass rules written before any counted run.
 
+## Where QNX lives
+
+Each line names the code and a log of it running on the QNX 8.0 guest. `docs/QNX-MAP.md` has the full table, with the status of every row.
+
+- **Message passing, deferred reply:** `libwarp/warp_core.c` `warp_park()` sends `devctl(DCMD_WARP_PARK)` to `/dev/warp`. `engine/warpd/main.cpp` `on_park()` returns `_RESMGR_NOREPLY`, so the caller stays blocked, and `release_one()` and `reply_park()` answer with `MsgReply` in deadline order. Logs: `evidence/counted-3/`.
+- **Resource manager `/dev/warp`:** `engine/warpd/main.cpp` `main()` (`resmgr_attach`), `on_read()`, `on_write()` and `on_devctl()`. Log: `evidence/planted/planted-warp-lost-20261211T023923Z.devwarp.txt`.
+- **Channel flags:** warpd's `main()` creates its channel with `_NTO_CHF_FIXED_PRIORITY`, `_NTO_CHF_UNBLOCK` and `_NTO_CHF_DISCONNECT` (`on_unblock()`, `on_close_ocb()`). When warpd goes away the program prints WARP LOST (`libwarp/warp_core.c` `warp_lost()`). Log: `evidence/planted/planted-warp-lost-20261211T023923Z.jsonl`.
+- **Thread state from the kernel:** `devctl(DCMD_PROC_TIDSTATUS)` in `tid_status()`, read by `group_quiet()` and `thread_quiet()`, so time jumps only when every thread is waiting. Logs: `evidence/planted/planted-timed-reply-20261211T023048Z.jsonl`, `evidence/serial/boot-to-verdict-20261211T035023Z.log`.
+- **Read-only clock page and timer events:** `shm_create_handle` in warpd's `on_hello()`, `shm_open_handle` and a `PROT_READ` `mmap` in `libwarp/warp_core.c`, `MsgRegisterEvent` in `libwarp/warp_timer.c` `timer_create()` and `MsgDeliverEvent` in `release_one()`. Logs: `evidence/coverage/`.
+- **Library interposition:** `engine/warp-run/warp-run.c` `main()` sets `LD_PRELOAD` to `libwarp.so` and caps threads with `RLIMIT_NTHR`. Logs: `evidence/counted-3/`.
+- **SLM, priorities, runmasks, watchdog and io-sock:** `config/slm/longnight.xml`, `ThreadCtl(_NTO_TCTL_RUNMASK)` in the `main()` of `warpd`, `lnwatch` and `lnbridge`, `engine/lnwatch/main.cpp` `arm_pulse_timer()` (a private channel and `SIGEV_PULSE_INIT`, read with `MsgReceivePulse`) and `engine/lnbridge/main.cpp` `main()`. Logs: `evidence/bench/`.
+- **Codelab:** `docs/codelab/keep-a-qnx-service-alive-with-slm.md`, with its source in `docs/codelab/src/` and its recorded dry run in `docs/codelab/DRYRUN.md`.
+
 ## Twin panel
 
 Run `npm --prefix web/site ci`, then `npm --prefix web/site run dev`.
