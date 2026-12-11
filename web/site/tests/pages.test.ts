@@ -44,6 +44,8 @@ const overclaims = [
   /\bwould have (?:found|prevented|caught)\b/i,
   /\bReplay the recorded run\b/,
   /\btheir machine would break\b/i,
+  /\bonly when every thread is waiting\b/i,
+  /\blisted clock reads and timed waits\b/i,
 ]
 
 it.each(publicText)('%s makes no claim wider than the evidence', (file) => {
@@ -89,4 +91,10 @@ it('says the Home player is a host-model replay and the judge guide watches the 
   expect(read('index.html')).toContain('Watch a host-model replay of the test program. The separate QNX guest logs record the observed failure day.')
   expect(read('index.html')).toContain('The demonstration uses planted faults in a ventilator-style test program.')
   expect(read('judge.html')).toContain('Press Play to see the model clock reach the planted failure day.')
+})
+
+it('says which waits count, when a run is VOID, and that a short wait can slip between scans', () => {
+  const home = read('index.html')
+  expect(home).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
+  expect(home).toContain('In counted runs, warpd advances to the next virtual deadline after QNX reports an eligible wait for the single admitted thread. Runs with several members are development trials.')
 })
