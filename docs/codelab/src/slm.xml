@@ -1,0 +1,11 @@
+<SLM:system>
+    <SLM:component name="reporterd">
+        <SLM:depend state="stateless">heartbeatd</SLM:depend>
+        <SLM:command>/tmp/qnx-slm-lab/reporterd</SLM:command>
+    </SLM:component>
+    <SLM:component name="heartbeatd">
+        <SLM:command>/tmp/qnx-slm-lab/heartbeatd</SLM:command>
+        <SLM:waitfor wait="pathname">/tmp/qnx-slm-lab/heartbeat.ready</SLM:waitfor>
+        <SLM:repair backoff="2">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>
