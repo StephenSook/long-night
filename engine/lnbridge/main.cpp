@@ -47,7 +47,9 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#ifdef __QNXNTO__
 #include <sys/neutrino.h>
+#endif
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -60,7 +62,10 @@ struct Options {
     int port = 8080;
     std::string bench = "/tmp/ln-bench";
     int priority = 35;
-    unsigned runmask = 0x4; // CPU 2; QNX 8 accepts one CPU or all of them, not a subset
+    unsigned runmask = 0x4; // CPU 2; this guest accepts one CPU or all of them, not a subset
+    std::string shm_prefix = "/ln-breath"; // breath pages: <prefix>-rt, <prefix>-aged
+    std::size_t max_clients = 8;           // more connections than this get 503
+    std::uint64_t request_deadline_ms = 2000; // a request not complete by then is dropped
 };
 Options opt;
 
@@ -79,7 +84,8 @@ constexpr std::uint64_t kBeatStaleNs = 1'000'000'000;
 
 [[noreturn]] void usage()
 {
-    std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX]\n");
+    std::fprintf(stderr, "usage: lnbridge [--port N] [--bench DIR] [--prio N] [--runmask HEX] [--shm-prefix NAME]\n"
+                         "                [--max-clients N] [--request-deadline-ms N]\n");
     std::exit(2);
 }
 
@@ -185,9 +191,9 @@ struct Breath {
 };
 
 struct Twin {
-    Twin(const char *n, const char *s) : name(n), shm(s) {}
+    explicit Twin(const char *n) : name(n) {}
     const char *name;
-    const char *shm;
+    std::string shm; // set from --shm-prefix
     std::string starts;
     int pid = 0;
     bool alive = false;
@@ -203,7 +209,7 @@ Breath read_breath(Twin &t)
 {
     Breath b;
     if (!t.page) {
-        int fd = shm_open(t.shm, O_RDONLY, 0);
+        int fd = shm_open(t.shm.c_str(), O_RDONLY, 0);
         if (fd < 0) return b;
         void *m = mmap(nullptr, sizeof(ln_breath_page), PROT_READ, MAP_SHARED, fd, 0);
         close(fd);
@@ -317,9 +323,11 @@ struct LogFollower {
 
 struct Client {
     int fd;
+    std::uint64_t accepted_ns; // a request must be complete within --request-deadline-ms
     std::string in, out;
     bool streaming = false;
     bool closing = false;
+    bool rejected = false; // over the cap: answered 503 once its request line is in
 };
 
 std::vector<std::unique_ptr<Client>> clients;
@@ -351,7 +359,7 @@ void broadcast(const char *event, const std::string &payload)
 
 struct Bench {
     std::string hello;
-    Twin twins[2] = {{"rt", "/ln-breath-rt"}, {"aged", "/ln-breath-aged"}};
+    Twin twins[2] = {Twin("rt"), Twin("aged")};
     LogFollower logs;
     bool have_fault = false;
     Fault fault;
@@ -489,11 +497,27 @@ void handle_request(Client &c)
     }
     std::string line = c.in.substr(0, c.in.find("\r\n"));
     c.in.clear();
-    if (line.rfind("GET /events ", 0) == 0) {
+    if (c.rejected) {
+        queue(c, std::string("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
+        c.closing = true;
+        return;
+    }
+    // The request line must be exactly "GET <path> HTTP/1.0|1.1"; anything else is 400.
+    std::size_t sp1 = line.find(' '), sp2 = sp1 == std::string::npos ? sp1 : line.find(' ', sp1 + 1);
+    std::string method = line.substr(0, sp1);
+    std::string path = sp2 == std::string::npos ? std::string() : line.substr(sp1 + 1, sp2 - sp1 - 1);
+    std::string version = sp2 == std::string::npos ? std::string() : line.substr(sp2 + 1);
+    if (method != "GET" || path.empty() || path[0] != '/' || (version != "HTTP/1.1" && version != "HTTP/1.0")) {
+        queue(c, std::string("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
+        c.closing = true;
+        return;
+    }
+    path = path.substr(0, path.find('?'));
+    if (path == "/events") {
         c.streaming = true;
         queue(c, std::string("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n") + kHeaders + "\r\n");
         queue(c, bench.opening());
-    } else if (line.rfind("GET /snapshot.json ", 0) == 0) {
+    } else if (path == "/snapshot.json") {
         std::string body = bench.snapshot();
         queue(c, std::string("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ") +
                      std::to_string(body.size()) + "\r\n" + kHeaders + "\r\n" + body);
@@ -515,12 +539,19 @@ Options parse(int argc, char **argv)
             o.bench = v;
             continue;
         }
+        if (a == "--shm-prefix") {
+            if (v[0] != '/' || std::strlen(v) > 24) usage();
+            o.shm_prefix = v;
+            continue;
+        }
         char *end = nullptr;
         unsigned long n = std::strtoul(v, &end, a == "--runmask" ? 16 : 10);
         if (end == v || *end != '\0') usage();
         if (a == "--port" && n >= 1 && n <= 65535) o.port = static_cast<int>(n);
         else if (a == "--prio" && n >= 1 && n <= 63) o.priority = static_cast<int>(n);
         else if (a == "--runmask" && n != 0 && n <= 0xffffffffUL) o.runmask = static_cast<unsigned>(n);
+        else if (a == "--max-clients" && n >= 1 && n <= 64) o.max_clients = n;
+        else if (a == "--request-deadline-ms" && n >= 10 && n <= 60000) o.request_deadline_ms = n;
         else usage();
     }
     return o;
@@ -532,6 +563,7 @@ int main(int argc, char **argv)
 {
     opt = parse(argc, argv);
     signal(SIGPIPE, SIG_IGN);
+#ifdef __QNXNTO__
     if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(static_cast<std::uintptr_t>(opt.runmask))) == -1)
         die("ThreadCtl(_NTO_TCTL_RUNMASK)");
     struct sched_param sp;
@@ -541,8 +573,11 @@ int main(int argc, char **argv)
         errno = e;
         die("pthread_setschedparam");
     }
+#endif // a host build (tests/host/test_lnbridge.py) keeps the default scheduling
     bench.twins[0].starts = opt.bench + "/rt.starts";
     bench.twins[1].starts = opt.bench + "/aged.starts";
+    bench.twins[0].shm = opt.shm_prefix + "-rt";
+    bench.twins[1].shm = opt.shm_prefix + "-aged";
     bench.hello = "{\"v\":1,\"boot_id\":" + jstr(boot_id()) + ",\"guest_uname\":" + jstr(run_text("/usr/bin/uname -a")) + "}";
 
     // INADDR_ANY: the guest's only network is QEMU user networking, whose one
@@ -588,8 +623,17 @@ int main(int argc, char **argv)
         if (fds[0].revents & POLLIN) {
             int fd;
             while ((fd = accept(ls, nullptr, nullptr)) >= 0) {
+                // Past --max-clients a connection is answered 503 once its request is
+                // in, or dropped at the deadline; past twice that it is closed at once.
+                std::size_t active = static_cast<std::size_t>(
+                    std::count_if(clients.begin(), clients.end(), [](const auto &c) { return !c->rejected; }));
+                if (clients.size() >= 2 * opt.max_clients) {
+                    close(fd);
+                    continue;
+                }
                 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-                clients.push_back(std::make_unique<Client>(Client{fd, {}, {}, false, false}));
+                clients.push_back(std::make_unique<Client>(Client{fd, now_ns(), {}, {}, false, false, false}));
+                clients.back()->rejected = active >= opt.max_clients;
             }
         }
         for (std::size_t i = 1; i < fds.size() && i - 1 < clients.size(); i++) {
@@ -622,6 +666,13 @@ int main(int argc, char **argv)
                 c->out.erase(0, static_cast<std::size_t>(n));
             }
         }
+        // A client that has not sent a whole request by the deadline is dropped.
+        std::uint64_t deadline_ns = opt.request_deadline_ms * 1'000'000ULL;
+        for (auto &c : clients)
+            if (!c->streaming && !c->closing && now_ns() - c->accepted_ns > deadline_ns) {
+                c->closing = true;
+                c->out.clear();
+            }
         for (std::size_t i = 0; i < clients.size();) {
             if (clients[i]->closing && clients[i]->out.empty()) {
                 close(clients[i]->fd);
