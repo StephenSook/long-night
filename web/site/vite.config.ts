@@ -38,6 +38,14 @@ export default defineConfig({
   plugins: [{
     // Fills the pages from site.config.json and src/qnx-map.json, so a link or a status is a one-file change.
     name: 'site-content',
+    // The dev server restarts when either content file changes, so the pages never show stale text.
+    configureServer(server) {
+      const files = [resolve(here, 'site.config.json'), resolve(here, 'src/qnx-map.json')]
+      server.watcher.add(files)
+      server.watcher.on('change', (file) => {
+        if (files.includes(file)) void server.restart()
+      })
+    },
     transformIndexHtml: {
       order: 'pre',
       handler: (html) => html
