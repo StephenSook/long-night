@@ -28,7 +28,8 @@ per defect. Keep repeats and fixed cases on Evidence by setting it to false.
 
 From the repository root, rebuild the original reference fixtures with
 `python3 -m web.site.scripts.model_evidence`. This writes the model manifest,
-the two model logs and the rule values used by the Python verifier.
+the two model logs and `src/prereg.json` for the TypeScript browser verifier.
+The script imports the evidence rules from `tools/verify_evidence.py`.
 Regenerating the fixtures restores the model manifest. For a scratch run,
 pass `--output` with a separate directory.
 
@@ -63,10 +64,10 @@ reduced motion it fades.
 - `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
   empty, the pages say the codelab is not published yet. Set it to publish
   the link on Home, Judge guide and the footers.
-- `src/qnx-map.json`: the QNX 8.0 pieces listed on Home, one sentence each,
-  with a status of `PLANNED` or `WIRED`. Keep it in step with
-  [the QNX map](../../docs/QNX-MAP.md). Change a status to `WIRED` only when
-  that row is WIRED there.
+- [The QNX map](../../docs/QNX-MAP.md) supplies the Home cards and their
+  `PLANNED`, `WIRED` or `CUT` status. After editing the map, run
+  `python3 -m web.site.scripts.qnx_map` from the repository root to update
+  `src/qnx-map.json`. The host tests check that the files agree.
 - `vite.config.ts` fills both into the HTML at build time.
 
 ## Design notes

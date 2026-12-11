@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check published number markers against the scenario constants."""
+"""Check published number markers against scenario constants and calibration evidence."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ KEY = re.compile(r"n:([a-z][a-z0-9_]*)\s*")
 FORMATS = {".md", ".markdown", ".html", ".htm"}
 
 
-def published_values() -> dict[str, str]:
+def published_values(root: Path = ROOT) -> dict[str, str]:
     quiet = scenario("ward-quiet")
     wrap = scenario("wrap")
     fixed = scenario("fixed")
@@ -35,7 +36,7 @@ def published_values() -> dict[str, str]:
     wrap_ticks = 1 << (wrap["counter_bits"] - 1)
     table_day = Decimal(table_hour * HOUR_NS) / DAY_NS
     wrap_day = Decimal(wrap_ticks * wrap["tick_ns"]) / DAY_NS
-    return {
+    values = {
         "table_capacity": f"{capacity:,}",
         "table_hour": f"{table_hour:,}",
         "table_day": f"{table_day:.2f}",
@@ -52,6 +53,23 @@ def published_values() -> dict[str, str]:
         "transient_lifetime_hours": str(seeded["transient_lifetime_hours"]),
         "transient_draw_modulus": str(seeded["transient_draw_modulus"]),
     }
+    evidence = json.loads((root / "evidence/forecast/calibration.json").read_text(encoding="utf-8"))
+    for name in ("development", "final"):
+        run = evidence[name]
+        block, iid = run["moving_block"], run["iid"]
+        low, high = block["wilson_95"]
+        prefix = f"forecast_{name}"
+        values.update({
+            f"{prefix}_runs": str(run["runs"]),
+            f"{prefix}_block_hits": str(block["hits"]),
+            f"{prefix}_block_coverage": f"{block['coverage']:.1%}",
+            f"{prefix}_wilson_low": f"{low:.2%}",
+            f"{prefix}_wilson_high": f"{high:.2%}",
+            f"{prefix}_mean_width": f"{block['mean_width_days']:.6f}",
+            f"{prefix}_iid_hits": str(iid["hits"]),
+            f"{prefix}_iid_coverage": f"{iid['coverage']:.1%}",
+        })
+    return values
 
 
 def check(root: Path) -> bool:
@@ -59,7 +77,7 @@ def check(root: Path) -> bool:
     for directory in ("docs", "web"):
         paths.extend(path for path in (root / directory).rglob("*")
                      if path.suffix.lower() in FORMATS and path.is_file())
-    values = published_values()
+    values = published_values(root)
     errors = count = 0
     for path in sorted(paths):
         text = path.read_text(encoding="utf-8")
