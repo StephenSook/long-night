@@ -1,0 +1,41 @@
+{
+ "fault": {
+  "defect": "table",
+  "forecast_interval": [
+   170.666667,
+   170.666667
+  ],
+  "receipt_sha256": "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+  "twin": "aged",
+  "v": 1,
+  "virtual_day": 170.666667
+ },
+ "hello": {
+  "boot_id": "guest-c2b37aaa847eb978",
+  "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64\n",
+  "v": 1
+ },
+ "twins": [
+  {
+   "exe_sha256": "874e24e4a154",
+   "pid": 2416665,
+   "restarts": 0,
+   "state": "ALIVE",
+   "twin": "rt",
+   "v": 1
+  },
+  {
+   "exe_sha256": "bef66bcd220d",
+   "pid": 2740248,
+   "restarts": 1,
+   "state": "STOPPED",
+   "twin": "aged",
+   "v": 1
+  }
+ ],
+ "v": 1,
+ "watchdog": {
+  "state": "UP",
+  "v": 1
+ }
+}

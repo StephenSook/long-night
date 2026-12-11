@@ -28,11 +28,10 @@ const slm = 'config/slm/longnight.xml'
 
 export const parts: Part[] = [
   { id: 'slm', title: 'SLM', fill: 'ink',
-    text: 'Restarts warpd-aged and, through its dependency, ventd-aged. The others have repair none.',
+    text: 'Restarts the watchdog, bridge or real-time copy if one dies, and the aged copy after its fault.',
     proof: [
+      { pattern: '<SLM:component name="aged">', files: [slm] },
       { pattern: '<SLM:repair>restart</SLM:repair>', files: [slm] },
-      { pattern: '<SLM:depend>warpd-aged</SLM:depend>', files: [slm] },
-      { pattern: '<SLM:repair>none</SLM:repair>', files: [slm] },
     ] },
   { id: 'aged', title: 'ventd-aged', fill: 'dawn',
     text: 'The aged copy of the test program. It runs under libwarp.so (LD_PRELOAD).',
@@ -51,7 +50,7 @@ export const parts: Part[] = [
     text: 'The real-time copy. Same file, real clock.',
     proof: [
       { pattern: 'ventd-rt', files: [slm] },
-      { pattern: '\\$B/bin/ventd', files: ['config/bench/start-rt.sh', 'config/bench/start-aged.sh'] },
+      { pattern: '\\$BIN/ventd', files: ['config/bench/start-rt.sh', 'config/bench/start-aged.sh'] },
     ] },
   { id: 'watch', title: 'lnwatch', fill: 'paper',
     text: 'The watchdog, on a private pulse timer.',
@@ -84,7 +83,7 @@ export const links: Link[] = [
   { id: 'restart', label: 'restart', kind: 'restart',
     proof: [{ pattern: '<SLM:repair>restart</SLM:repair>', files: [slm] }] },
   { id: 'log', label: 'run log', kind: 'read',
-    proof: [{ pattern: '--log \\$B/\\$id\\.jsonl', files: ['config/bench/start-warpd.sh'] }] },
+    proof: [{ pattern: '--log \\$B/\\$id\\.jsonl', files: ['config/bench/start-aged.sh'] }] },
   { id: 'beat', label: 'beat', kind: 'read',
     proof: [{ pattern: '--beat \\$B/lnwatch\\.beat', files: ['config/bench/start-lnwatch.sh'] }] },
   { id: 'breath', label: 'breath pages', kind: 'read',

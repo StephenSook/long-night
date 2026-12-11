@@ -1,0 +1,32 @@
+{
+ "body": {
+  "message": "warpctl: warpd recorded it at virtual day 6.300000: the aged copy's next start runs the fixed build",
+  "swap": "fixed",
+  "v": 1,
+  "warpctl_exit": 0
+ },
+ "planted_refusals": [
+  {
+   "case": "from the Mac, no token",
+   "reason": "a missing or wrong swap token",
+   "status": 403
+  },
+  {
+   "case": "from the Mac, a wrong token",
+   "reason": "a missing or wrong swap token",
+   "status": 403
+  },
+  {
+   "case": "inside the guest as root, the right token, to the bridge's own port",
+   "reason": "only the host's forward may press F",
+   "status": 403
+  },
+  {
+   "case": "inside the guest as the console user, no token, through the host's forward",
+   "reason": "a missing or wrong swap token",
+   "status": 403
+  }
+ ],
+ "pressed": true,
+ "status": 200
+}

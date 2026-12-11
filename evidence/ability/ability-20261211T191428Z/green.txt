@@ -1,0 +1,9 @@
+warp-run: abilities dropped and locked (uid 0): resmgr_attach /dev/warp-ability-probe refused with EPERM; raising the thread limit refused with EPERM
+ability_probe: uid 0 euid 0
+allowed  clock_nanosleep through warpd: worked (woke 60000000000 ns after it asked, want 60000000000)
+denied   resmgr_attach /dev/warp-impostor: refused with EPERM
+asked    procmgr_ability to allow PATHSPACE again: call returned EOK
+denied   resmgr_attach /dev/warp-impostor after that: refused with EPERM
+denied   setrlimit(RLIMIT_NTHR) to 2: refused with EPERM
+ability-status probe=0 warpd=0 mode=drop
+

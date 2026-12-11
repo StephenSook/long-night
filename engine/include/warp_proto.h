@@ -48,6 +48,7 @@ enum warp_kind {
     WARP_TIMER_SET = 4, /* arm or disarm it */
     WARP_TIMER_GET = 5, /* time left and interval */
     WARP_TIMER_DEL = 6,
+    WARP_SWAP = 7, /* from outside the group: the build the aged copy's next start runs */
     WARP_BYE = 15,      /* the process is exiting: warpd stops holding it (no data) */
 };
 
@@ -76,10 +77,20 @@ struct warp_timer {
     struct sigevent event; /* NEW in: already passed through MsgRegisterEvent */
 };
 
+/* warpctl swap-fixed sends this. warpd refuses it from a member of the aged
+ * group and from any caller that is not root; it never touches the running
+ * member. It records the choice in its --next-build file, and the bench's
+ * start script reads that file when it launches the next aged run. */
+struct warp_swap {
+    char build[16];  /* in: "fixed" or "faulty", NUL-terminated */
+    uint64_t now_ns; /* out: elapsed time when warpd recorded the request */
+};
+
 union warp_msg {
     struct warp_hello hello;
     struct warp_park park;
     struct warp_timer timer;
+    struct warp_swap swap;
 };
 
 #define DCMD_WARP_HELLO __DIOTF(_DCMD_MISC, 0x50 + WARP_HELLO, union warp_msg)
@@ -88,6 +99,7 @@ union warp_msg {
 #define DCMD_WARP_TIMER_SET __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_SET, union warp_msg)
 #define DCMD_WARP_TIMER_GET __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_GET, union warp_msg)
 #define DCMD_WARP_TIMER_DEL __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_DEL, union warp_msg)
+#define DCMD_WARP_SWAP __DIOTF(_DCMD_MISC, 0x50 + WARP_SWAP, union warp_msg)
 #define DCMD_WARP_BYE __DIOTF(_DCMD_MISC, 0x50 + WARP_BYE, union warp_msg)
 
 /* Virtual timer ids live above this bit so they never collide with kernel timer ids. */

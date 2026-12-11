@@ -1,0 +1,17 @@
+<!--
+  Long Night: added to the system SLM config (/proc/boot/slm.cfg) of our boot
+  image by tools/build_ifs_ln.py, just before the end of the system. It runs
+  /proc/boot/ln-boot.sh once the root file system and the network are up (our
+  C++ programs load libc++ from /system/lib, and the bridge listens on io-sock).
+  That script makes a fresh /tmp/ln-boot and starts our own SLM instance
+  (/dev/slm_lnboot) on /proc/boot/longnight-boot.xml: the watchdog, the aged
+  copy with its clock server, the real-time copy and the bridge. It is started
+  once and not repaired; the bench's own restarts happen inside /dev/slm_lnboot.
+  Prototype, not for real-world use.
+-->
+  <SLM:component name="ln-boot">
+    <SLM:depend state="stateless">root-fs</SLM:depend>
+    <SLM:depend state="stateless">network-init</SLM:depend>
+    <SLM:command>/proc/boot/ln-boot.sh</SLM:command>
+    <SLM:repair>none</SLM:repair>
+  </SLM:component>

@@ -16,8 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
-from bench import (ENDED, STOPPED_BY_BENCH, Stream, bench_lock, classify_aged_runs,  # noqa: E402
-                   dirty_bench_files, placement_problems, teardown_text)
+from bench import (ENDED, FORCED, PLACEMENT_FIXED, STOPPED_BY_BENCH, Stream, bench_lock,  # noqa: E402
+                   classify_aged_runs, dirty_bench_files, merge_slog2, placement_problems, repair_none,
+                   slog2_public, teardown_text)
 
 BENCH = ROOT / "evidence" / "bench"
 
@@ -45,6 +46,15 @@ class ClassifyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             classify_aged_runs(["not-an-aged-run"], exits)
 
+    def test_a_warpd_exit_other_than_zero_is_not_a_result(self):
+        self.assertEqual(classify_aged_runs(["bench-aged-1-X"], "warpd run 1 exit 143\n"),
+                         [("bench-aged-1-X", FORCED)])
+
+    def test_a_forced_stop_is_not_a_result(self):
+        runs = ["bench-aged-1-X"]
+        self.assertEqual(classify_aged_runs(runs, "warpd run 1 forced stop\n"), [("bench-aged-1-X", FORCED)])
+        self.assertIn("FORCED STOP", teardown_text([("bench-aged-1-X", FORCED)]))
+
     def test_teardown_text_says_a_stopped_footer_is_not_a_result(self):
         text = teardown_text([("bench-aged-1-X", ENDED), ("bench-aged-2-Y", STOPPED_BY_BENCH)])
         lines = text.splitlines()
@@ -67,7 +77,7 @@ Runmask     : 0x00000002
 12509215   1 tmp/ln-bench/bin/lnbridge     35f SIGWAITINFO
 Runmask     : 0x00000004
 
-12689430 /bin/sh start-warpd.sh
+12689430 /bin/sh start-aged.sh
 12689430   1 bin/sh                        10r SIGSUSPEND
 Runmask     : 0x0000000f
 
@@ -111,6 +121,43 @@ Runmask     : 0x00000008
     def test_a_duplicate_block_is_reported(self):
         wrong_first = self.GOOD.split("\n\n")[0].replace("50f", "10f") + "\n\n" + self.GOOD
         self.assertIn("lnwatch", " ".join(placement_problems(wrong_first)))
+
+
+class FixedPlacementTest(unittest.TestCase):
+    def test_after_the_f_key_the_aged_copy_runs_ventd_fixed(self):
+        fixed = PlacementTest.GOOD.replace(
+            "12754976 ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged\n"
+            "12754976   1 tmp/ln-bench/bin/ventd       ",
+            "12754976 ventd-fixed --defect table --period-ms 60000 --breath-shm /ln-breath-aged\n"
+            "12754976   1 tmp/ln-bench/bin/ventd-fixed ")
+        self.assertEqual(placement_problems(fixed, PLACEMENT_FIXED), [])
+        self.assertTrue(placement_problems(PlacementTest.GOOD, PLACEMENT_FIXED))
+
+
+class Slog2Test(unittest.TestCase):
+    RAW = ("Dec 11 18:25:03.101                   warpd.3244064               events*     0  ready: /dev/warp up\n"
+           "Dec 11 18:25:19.007                   warpd.3244064               events      0  run ended: FAIL\n")
+
+    def test_the_public_lines_keep_the_set_and_message_and_drop_the_time(self):
+        text, dropped = slog2_public(self.RAW + "a line of another shape\n")
+        self.assertEqual(text, "warpd.3244064 ready: /dev/warp up\nwarpd.3244064 run ended: FAIL\n")
+        self.assertEqual(dropped, 1)
+        self.assertNotRegex(text, r"\d\d:\d\d:\d\d")
+
+    def test_a_line_only_the_first_read_saw_is_kept(self):
+        later = "Dec 11 18:26:00.000                   warpd.3424287               events      0  ready\n"
+        merged = merge_slog2(self.RAW, later).splitlines()
+        self.assertEqual(len(merged), 3)
+        self.assertEqual(merge_slog2(self.RAW, self.RAW + later).splitlines(), merged)
+
+
+class RepairNoneTest(unittest.TestCase):
+    def test_only_the_named_component_loses_its_restart(self):
+        config = (ROOT / "config" / "slm" / "longnight.xml").read_bytes()
+        red = repair_none(config, "lnwatch").decode()
+        self.assertEqual(red.count("<SLM:repair>none</SLM:repair>"), 1)
+        start = red.index('<SLM:component name="lnwatch">')
+        self.assertIn("<SLM:repair>none</SLM:repair>", red[start:red.index("</SLM:component>", start)])
 
 
 class FailFastTest(unittest.TestCase):

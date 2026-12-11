@@ -35,6 +35,9 @@
 // - Lines written to /dev/warp by a member become events in an append-only
 //   longnight-evidence/1 log, stamped with the virtual instant of the write.
 // - `cat /dev/warp` prints the current virtual time.
+// - With --next-build FILE, `warpctl swap-fixed` (root, from outside the group)
+//   records which ventd build the aged copy's next start runs. Nothing reaches
+//   the running member; see on_swap().
 //
 // Development and test tool, prototype, not for real-world use.
 
@@ -74,6 +77,7 @@
 #include <sys/states.h>
 #include <unistd.h>
 
+#include "../include/ln_slog.h"
 #include "../include/warp_proto.h"
 #include "evlog.hpp"
 
@@ -86,6 +90,7 @@ struct Options {
     const char *path = WARP_PATH;
     const char *log_path = nullptr;
     const char *header_path = nullptr;
+    const char *next_build_path = nullptr; // with --next-build: where a swap request is recorded
     bool exit_when_empty = false;
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
     bool allow_threads = false; // true only for development runs; see second_thread()
@@ -240,6 +245,18 @@ iofunc_attr_t warp_attr;
 
 std::uint64_t elapsed() { return page->elapsed_ns; }
 
+// A virtual instant as a day rounded to six decimals, for slog2 and stderr
+// lines: the same figure the panel's card and the evidence show (170.666667,
+// not 170.666666). Integer arithmetic, rounding half up.
+std::string vday(std::uint64_t e)
+{
+    constexpr std::uint64_t unit = kDay / 1'000'000; // ns in a millionth of a day
+    std::uint64_t micro_days = e / unit + ((e % unit) * 2 >= unit ? 1 : 0);
+    char b[48];
+    std::snprintf(b, sizeof b, "%" PRIu64 ".%06" PRIu64, micro_days / 1'000'000, micro_days % 1'000'000);
+    return b;
+}
+
 void set_elapsed(std::uint64_t ns)
 {
     page->seq = page->seq + 1;
@@ -273,6 +290,8 @@ const char *state_name(unsigned s)
         // count is a real duration. releases and elapsed_ns are virtual.
         std::fprintf(stderr, "warpd: done outcome=%s events=%" PRIu64 " releases=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
                      outcome, elog.events(), releases, elapsed());
+        ln_slog("run ended: outcome %s, %" PRIu64 " events, at virtual day %s", outcome, elog.events(),
+                vday(elapsed()).c_str());
     }
     std::exit(code);
 }
@@ -344,6 +363,8 @@ void uncovered_wait(const Member &m, const procfs_status &st)
     std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
     detail += who;
     elog.warpd_event(elapsed(), "uncovered", detail);
+    ln_slog("uncovered: member slot %" PRIu32 " thread %d waited in %s with a real kernel timeout; the run is VOID",
+            m.slot, st.tid - 1, state_name(s));
     if (!elog.voided())
         elog.void_run(elapsed(), "{\"reason\":\"a member thread waited with a real kernel timeout "
                                  "(uncovered)\"}");
@@ -1009,6 +1030,9 @@ void take_line(Member &m, std::int32_t tid, std::string line)
         }
     }
     elog.member_event(elapsed(), m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
+    if (kind == "fail" || kind == "horizon")
+        ln_slog("member slot %" PRIu32 " logged %s %s at virtual day %s", m.slot, kind.c_str(), detail.c_str(),
+                vday(elapsed()).c_str());
 }
 
 // --- resource manager handlers --------------------------------------------
@@ -1075,7 +1099,10 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
     Admit *admit = admit_of(pid);
-    if (!admits.empty() && (admit == nullptr || !admitted_alive(*admit))) return EPERM;
+    if (!admits.empty() && (admit == nullptr || !admitted_alive(*admit))) {
+        ln_slog("refused a hello from pid %d: it is not a live process this run admits", static_cast<int>(pid));
+        return EPERM;
+    }
     drop_member(pid); // a re-hello after fork or exec replaces the old entry
     char path[64];
     std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(pid));
@@ -1121,6 +1148,7 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     hello_ocbs[ocb] = pid;
     had_members = true;
     if (admit) admit->joined = true;
+    ln_slog("member slot %" PRIu32 " joined: pid %d", slot, static_cast<int>(pid));
     union warp_msg out;
     std::memset(&out, 0, sizeof out);
     out.hello.version = WARP_PROTO_VERSION;
@@ -1217,6 +1245,52 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
     return devctl_reply(ctp, msg, out);
 }
 
+// warpctl swap-fixed (the bench's F key): which ventd build the aged copy's
+// next start runs. The request comes from outside the aged group and never
+// reaches the running member: warpd records the choice in its --next-build
+// file and the bench's start script reads that file when it launches the next
+// run, whose one process warpd admits with --admit-only. A member of the
+// group may not choose its own build, and only root may ask. The request is
+// not an event in the run's log, so the run's event hash stays the hash of
+// the program's own events.
+int on_swap(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
+{
+    if (member_of(ctp->info.pid)) return EPERM;
+    struct _client_info *ci = nullptr;
+    if (iofunc_client_info_ext(ctp, 0, &ci, 0) != EOK || ci == nullptr) return EPERM;
+    bool root = ci->cred.euid == 0;
+    iofunc_client_info_ext_free(&ci);
+    if (!root) return EPERM;
+    if (opt.next_build_path == nullptr) return ENOTSUP;
+    in.swap.build[sizeof in.swap.build - 1] = '\0';
+    std::string build = in.swap.build;
+    if (build != "fixed" && build != "faulty") return EINVAL;
+    // The bench folder may be writable by other users, so the temporary file
+    // is created afresh and never through a link: unlink whatever has its name
+    // (a link is removed, not followed), then create it exclusively.
+    std::string tmp = std::string(opt.next_build_path) + ".tmp";
+    std::string line = build + "\n";
+    if (unlink(tmp.c_str()) != 0 && errno != ENOENT) return errno;
+    int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) return errno;
+    bool written = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size());
+    if (close(fd) != 0 || !written) {
+        unlink(tmp.c_str());
+        return EIO;
+    }
+    if (std::rename(tmp.c_str(), opt.next_build_path) != 0) return errno;
+    std::uint64_t e = elapsed();
+    std::fprintf(stderr, "warpd: swap: the aged copy's next start runs the %s build (requested at virtual day %s)\n",
+                 build.c_str(), vday(e).c_str());
+    ln_slog("swap: the aged copy's next start runs the %s build (requested at virtual day %s)", build.c_str(),
+            vday(e).c_str());
+    union warp_msg out;
+    std::memset(&out, 0, sizeof out);
+    std::memcpy(out.swap.build, build.c_str(), build.size());
+    out.swap.now_ns = e;
+    return devctl_reply(ctp, msg, out);
+}
+
 int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
 {
     int status = iofunc_devctl_default(ctp, msg, ocb);
@@ -1224,7 +1298,7 @@ int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
     int dcmd = msg->i.dcmd;
     if (dcmd != DCMD_WARP_HELLO && dcmd != DCMD_WARP_PARK && dcmd != DCMD_WARP_TIMER_NEW &&
         dcmd != DCMD_WARP_TIMER_SET && dcmd != DCMD_WARP_TIMER_GET && dcmd != DCMD_WARP_TIMER_DEL &&
-        dcmd != DCMD_WARP_BYE)
+        dcmd != DCMD_WARP_BYE && dcmd != DCMD_WARP_SWAP)
         return ENOTTY;
     if (msg->i.nbytes < sizeof(union warp_msg)) return EINVAL;
     union warp_msg in;
@@ -1233,6 +1307,7 @@ int on_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb)
     case DCMD_WARP_HELLO: return on_hello(ctp, msg, ocb, in);
     case DCMD_WARP_PARK: return on_park(ctp, msg, in);
     case DCMD_WARP_BYE: return on_bye(ctp, msg);
+    case DCMD_WARP_SWAP: return on_swap(ctp, msg, in);
     default: return on_timer(ctp, msg, dcmd, in);
     }
 }
@@ -1261,7 +1336,10 @@ int on_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb)
         partial_lines.erase(pl);
     }
     auto h = hello_ocbs.find(ocb);
-    if (h != hello_ocbs.end()) drop_member(h->second);
+    if (h != hello_ocbs.end()) {
+        ln_slog("member pid %d left at virtual day %s", static_cast<int>(h->second), vday(elapsed()).c_str());
+        drop_member(h->second);
+    }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
@@ -1282,7 +1360,7 @@ void on_signal(int) { stop_requested = 1; }
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
                  "             [--allow-threads] [--admit-only PID ...] [--hold] [--closed-group]\n"
-                 "             [--selftest-fault] [--real-clock-ties]\n");
+                 "             [--next-build FILE] [--selftest-fault] [--real-clock-ties]\n");
     std::exit(2);
 }
 
@@ -1309,6 +1387,7 @@ void parse(int argc, char **argv)
         if (a == "--path") opt.path = next();
         else if (a == "--log") opt.log_path = next();
         else if (a == "--header") opt.header_path = next();
+        else if (a == "--next-build") opt.next_build_path = next();
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;
@@ -1364,6 +1443,7 @@ int main(int argc, char **argv)
 {
     parse(argc, argv);
     self_pid = getpid();
+    ln_slog_open("warpd"); // our own events in slog2; a failure here logs nothing and changes nothing else
 
     for (pid_t pid : opt.admit_pids) {
         // Pin each admitted process before anything else; a pid that names no
@@ -1413,8 +1493,10 @@ int main(int argc, char **argv)
         evlog::escape_into(detail, "reader self-test failed: " + problem);
         detail += "}";
         if (opt.log_path) elog.void_run(0, detail);
+        ln_slog("reader self-test failed: %s; the run is VOID", problem.c_str());
     } else {
         std::fprintf(stderr, "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n");
+        ln_slog("reader self-test passed (park on warpd, condvar, condvar with a timeout)");
     }
 
     // Fixed priority: the handler keeps warpd's own priority whatever the
@@ -1455,6 +1537,12 @@ int main(int argc, char **argv)
 
     std::fprintf(stderr, "warpd: ready path=%s pid=%d prio=%d runmask=0x%x log=%s\n", opt.path,
                  static_cast<int>(self_pid), opt.priority, opt.runmask, opt.log_path ? opt.log_path : "-");
+    if (admits.size() == 1)
+        ln_slog("ready: %s attached by pid %d at priority %d; only pid %d may join", opt.path,
+                static_cast<int>(self_pid), opt.priority, static_cast<int>(admits.front().pid));
+    else
+        ln_slog("ready: %s attached by pid %d at priority %d; %zu admitted processes", opt.path,
+                static_cast<int>(self_pid), opt.priority, admits.size());
     std::fprintf(stderr,
                  "warpd: mode hold=%d closed_group=%d quiescence_check=%d real_clock_ties=%d allow_threads=%d "
                  "admitted=%zu\n",

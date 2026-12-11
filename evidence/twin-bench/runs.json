@@ -1,0 +1,567 @@
+{
+ "runs": [
+  {
+   "aged_runs": [
+    {
+     "run_id": "bench-aged-1-20261211T191539Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-2-20261211T191606Z",
+     "status": "ENDED"
+    }
+   ],
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "lnbridge": "132aa7300da1876184ae25e800b19ba709b15420013ff5df20f16aad7d9fd33e",
+    "lnwatch": "35b837aa64dab8680086573b2d1cd7e1e4588eab65a2de3dc61e3c5ee3ca04db",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+    "ventd-fixed": "bef66bcd220dc99e5c56d1deb667fc447cf8bd2ccca195a5f5461f9cd9e4e90d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpctl": "a1ffeb107e0134c9d1c1a6fa142136366d0cc46cdbedc873c2b5f314c66163e9",
+    "warpd": "9052fc5ea3f022df11fd034c67a1552a03f39efd42e2b25bb44c9f09e7eacc5d"
+   },
+   "checks": [
+    {
+     "name": "the bench came up: both copies ALIVE and the watchdog UP",
+     "pass": true
+    },
+    {
+     "name": "the stream starts with exactly one hello",
+     "pass": true
+    },
+    {
+     "name": "every frame is v1 JSON of at most 16 KiB",
+     "pass": true
+    },
+    {
+     "name": "hello names the QNX guest",
+     "pass": true
+    },
+    {
+     "name": "the first aged run ran the faulty build",
+     "pass": true
+    },
+    {
+     "name": "the aged copy reported a table fault on virtual day 170.666667",
+     "pass": true
+    },
+    {
+     "name": "the fault came before the aged copy's STOPPED",
+     "pass": true
+    },
+    {
+     "name": "the fault was sent again with the run's event hash from warpd's footer",
+     "pass": true
+    },
+    {
+     "name": "that event hash equals the counted table runs' hash (evidence/counted-3)",
+     "pass": true
+    },
+    {
+     "name": "the fault card carries the forecast made at virtual day 20, before the fault",
+     "pass": true
+    },
+    {
+     "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+     "pass": true
+    },
+    {
+     "name": "the real-time copy stayed ALIVE with restarts = 0 and ran the faulty ventd",
+     "pass": true
+    },
+    {
+     "name": "the start records: real-time started once",
+     "pass": true
+    },
+    {
+     "name": "both copies sent breath frames",
+     "pass": true
+    },
+    {
+     "name": "the watchdog was UP; the date frames carry the guest's date",
+     "pass": true
+    },
+    {
+     "name": "with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+     "pass": true
+    },
+    {
+     "name": "lnwatch counted the beats it missed while stopped",
+     "pass": true
+    },
+    {
+     "name": "lnwatch read the real-time copy's heartbeat ring: STALE while it was stopped, FRESH after",
+     "pass": true
+    },
+    {
+     "name": "warpd admitted only the aged copy's pid (--admit-only)",
+     "pass": true
+    },
+    {
+     "name": "an outside process that tried to join the run was refused (WARP LOST, exit 86)",
+     "pass": true
+    },
+    {
+     "name": "warp-run dropped and locked the abilities at each aged start",
+     "pass": true
+    },
+    {
+     "name": "pidin shows every bench program at its planned priority and runmask",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "no bench process was left running after SLM stopped",
+     "pass": true
+    },
+    {
+     "name": "the aged copy launched every time (no exit record but its planned ones)",
+     "pass": true
+    },
+    {
+     "name": "the bridge passed its heartbeat continuity check",
+     "pass": true
+    },
+    {
+     "name": "the first aged run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "F: four planted requests (no token, wrong token, right token from inside the guest, no token through the forward from inside) were refused with 403, and none swapped",
+     "pass": true
+    },
+    {
+     "name": "F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)",
+     "pass": true
+    },
+    {
+     "name": "F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "the restart ran the fixed build: aged run 2 build fixed, exe_sha256 is ventd-fixed's",
+     "pass": true
+    },
+    {
+     "name": "the fixed build lived to its horizon: NO_FAILURE at day 3,652, exit 0",
+     "pass": true
+    },
+    {
+     "name": "the fixed run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "the fixed run's event hash equals the counted fixed runs' hash (evidence/counted-3)",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    },
+    {
+     "name": "the aged copy started twice; both runs ENDED on their own",
+     "pass": true
+    }
+   ],
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "config_sha256": {
+    "forecast.py": "ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418",
+    "ln_forecast.py": "90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b",
+    "longnight.xml": "d85d49cb48f006d91c6332fdcaf492b8a020281265d2a51a2264d8a6b72f1a7f",
+    "refmodel.py": "f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0",
+    "start-aged.sh": "4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa",
+    "start-lnbridge.sh": "be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f",
+    "start-lnwatch.sh": "2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b",
+    "start-rt.sh": "c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992",
+    "swap_probe.py": "e8898d436d939a1e58e917960710984d0c4cc1ee8841faa0235daf85c7ae56d3"
+   },
+   "fkey": true,
+   "rc": 0,
+   "run_id": "twin-fkey-20261211T191430Z",
+   "stopped_boot_bench": false
+  },
+  {
+   "aged_runs": [
+    {
+     "run_id": "bench-aged-1-20261211T192509Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-2-20261211T192527Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-3-20261211T192544Z",
+     "status": "STOPPED BY BENCH"
+    }
+   ],
+   "binary_sha256": {
+    "libwarp.so": "d22c2d4eb866edc496f552e075a3bcafc6ee36a2bcc9b1155b25ae018a2f266f",
+    "lnbridge": "132aa7300da1876184ae25e800b19ba709b15420013ff5df20f16aad7d9fd33e",
+    "lnwatch": "35b837aa64dab8680086573b2d1cd7e1e4588eab65a2de3dc61e3c5ee3ca04db",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+    "ventd-fixed": "bef66bcd220dc99e5c56d1deb667fc447cf8bd2ccca195a5f5461f9cd9e4e90d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpctl": "a1ffeb107e0134c9d1c1a6fa142136366d0cc46cdbedc873c2b5f314c66163e9",
+    "warpd": "9052fc5ea3f022df11fd034c67a1552a03f39efd42e2b25bb44c9f09e7eacc5d"
+   },
+   "checks": [
+    {
+     "name": "the bench came up: both copies ALIVE and the watchdog UP",
+     "pass": true
+    },
+    {
+     "name": "the stream starts with exactly one hello",
+     "pass": true
+    },
+    {
+     "name": "every frame is v1 JSON of at most 16 KiB",
+     "pass": true
+    },
+    {
+     "name": "hello names the QNX guest",
+     "pass": true
+    },
+    {
+     "name": "the first aged run ran the faulty build",
+     "pass": true
+    },
+    {
+     "name": "the aged copy reported a table fault on virtual day 170.666667",
+     "pass": true
+    },
+    {
+     "name": "the fault came before the aged copy's STOPPED",
+     "pass": true
+    },
+    {
+     "name": "the fault was sent again with the run's event hash from warpd's footer",
+     "pass": true
+    },
+    {
+     "name": "that event hash equals the counted table runs' hash (evidence/counted-3)",
+     "pass": true
+    },
+    {
+     "name": "the fault card carries the forecast made at virtual day 20, before the fault",
+     "pass": true
+    },
+    {
+     "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+     "pass": true
+    },
+    {
+     "name": "the real-time copy stayed ALIVE with restarts = 0 and ran the faulty ventd",
+     "pass": true
+    },
+    {
+     "name": "the start records: real-time started once",
+     "pass": true
+    },
+    {
+     "name": "both copies sent breath frames",
+     "pass": true
+    },
+    {
+     "name": "the watchdog was UP; the date frames carry the guest's date",
+     "pass": true
+    },
+    {
+     "name": "with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+     "pass": true
+    },
+    {
+     "name": "lnwatch counted the beats it missed while stopped",
+     "pass": true
+    },
+    {
+     "name": "lnwatch read the real-time copy's heartbeat ring: STALE while it was stopped, FRESH after",
+     "pass": true
+    },
+    {
+     "name": "warpd admitted only the aged copy's pid (--admit-only)",
+     "pass": true
+    },
+    {
+     "name": "an outside process that tried to join the run was refused (WARP LOST, exit 86)",
+     "pass": true
+    },
+    {
+     "name": "warp-run dropped and locked the abilities at each aged start",
+     "pass": true
+    },
+    {
+     "name": "pidin shows every bench program at its planned priority and runmask",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "no bench process was left running after SLM stopped",
+     "pass": true
+    },
+    {
+     "name": "the aged copy launched every time (no exit record but its planned ones)",
+     "pass": true
+    },
+    {
+     "name": "the bridge passed its heartbeat continuity check",
+     "pass": true
+    },
+    {
+     "name": "the first aged run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "no F key: the restart ran the faulty build again and failed on the same day",
+     "pass": true
+    },
+    {
+     "name": "no F key: the restarted copy reported the faulty ventd's exe_sha256",
+     "pass": true
+    }
+   ],
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "config_sha256": {
+    "forecast.py": "ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418",
+    "ln_forecast.py": "90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b",
+    "longnight.xml": "d85d49cb48f006d91c6332fdcaf492b8a020281265d2a51a2264d8a6b72f1a7f",
+    "refmodel.py": "f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0",
+    "start-aged.sh": "4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa",
+    "start-lnbridge.sh": "be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f",
+    "start-lnwatch.sh": "2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b",
+    "start-rt.sh": "c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992",
+    "swap_probe.py": "e8898d436d939a1e58e917960710984d0c4cc1ee8841faa0235daf85c7ae56d3"
+   },
+   "fkey": false,
+   "rc": 0,
+   "run_id": "twin-nofkey-20261211T192416Z",
+   "stopped_boot_bench": false
+  },
+  {
+   "aged_runs": [
+    {
+     "run_id": "bench-aged-1-20261211T195807Z",
+     "status": "ENDED"
+    },
+    {
+     "run_id": "bench-aged-2-20261211T195829Z",
+     "status": "ENDED"
+    }
+   ],
+   "binary_sha256": {
+    "libwarp.so": "471fcb422f69e26e703b55a0e734fa301022d0dd184a8149cc7bfcb64700dc91",
+    "lnbridge": "132aa7300da1876184ae25e800b19ba709b15420013ff5df20f16aad7d9fd33e",
+    "lnwatch": "35b837aa64dab8680086573b2d1cd7e1e4588eab65a2de3dc61e3c5ee3ca04db",
+    "planted_intruder": "bf6241ce247598c70924bac01d72afdeb10bef3a9daed5760571bfd0717da17b",
+    "ventd": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff",
+    "ventd-fixed": "bef66bcd220dc99e5c56d1deb667fc447cf8bd2ccca195a5f5461f9cd9e4e90d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpctl": "a1ffeb107e0134c9d1c1a6fa142136366d0cc46cdbedc873c2b5f314c66163e9",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "the bench came up: both copies ALIVE and the watchdog UP",
+     "pass": true
+    },
+    {
+     "name": "the stream starts with exactly one hello",
+     "pass": true
+    },
+    {
+     "name": "every frame is v1 JSON of at most 16 KiB",
+     "pass": true
+    },
+    {
+     "name": "hello names the QNX guest",
+     "pass": true
+    },
+    {
+     "name": "the first aged run ran the faulty build",
+     "pass": true
+    },
+    {
+     "name": "the aged copy reported a table fault on virtual day 170.666667",
+     "pass": true
+    },
+    {
+     "name": "the fault came before the aged copy's STOPPED",
+     "pass": true
+    },
+    {
+     "name": "the fault was sent again with the run's event hash from warpd's footer",
+     "pass": true
+    },
+    {
+     "name": "that event hash equals the counted table runs' hash (evidence/counted-3)",
+     "pass": true
+    },
+    {
+     "name": "the fault card carries the forecast made at virtual day 20, before the fault",
+     "pass": true
+    },
+    {
+     "name": "the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
+     "pass": true
+    },
+    {
+     "name": "the real-time copy stayed ALIVE with restarts = 0 and ran the faulty ventd",
+     "pass": true
+    },
+    {
+     "name": "the start records: real-time started once",
+     "pass": true
+    },
+    {
+     "name": "both copies sent breath frames",
+     "pass": true
+    },
+    {
+     "name": "the watchdog was UP; the date frames carry the guest's date",
+     "pass": true
+    },
+    {
+     "name": "with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+     "pass": true
+    },
+    {
+     "name": "lnwatch counted the beats it missed while stopped",
+     "pass": true
+    },
+    {
+     "name": "lnwatch read the real-time copy's heartbeat ring: STALE while it was stopped, FRESH after",
+     "pass": true
+    },
+    {
+     "name": "warpd admitted only the aged copy's pid (--admit-only)",
+     "pass": true
+    },
+    {
+     "name": "an outside process that tried to join the run was refused (WARP LOST, exit 86)",
+     "pass": true
+    },
+    {
+     "name": "warp-run dropped and locked the abilities at each aged start",
+     "pass": true
+    },
+    {
+     "name": "pidin shows every bench program at its planned priority and runmask",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "no bench process was left running after SLM stopped",
+     "pass": true
+    },
+    {
+     "name": "the aged copy launched every time (no exit record but its planned ones)",
+     "pass": true
+    },
+    {
+     "name": "the bridge passed its heartbeat continuity check",
+     "pass": true
+    },
+    {
+     "name": "the first aged run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "F: four planted requests (no token, wrong token, right token from inside the guest, no token through the forward from inside) were refused with 403, and none swapped",
+     "pass": true
+    },
+    {
+     "name": "F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)",
+     "pass": true
+    },
+    {
+     "name": "F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "the restart ran the fixed build: aged run 2 build fixed, exe_sha256 is ventd-fixed's",
+     "pass": true
+    },
+    {
+     "name": "the fixed build lived to its horizon: NO_FAILURE at day 3,652, exit 0",
+     "pass": true
+    },
+    {
+     "name": "the fixed run's log passes tools/verify_evidence.py",
+     "pass": true
+    },
+    {
+     "name": "the fixed run's event hash equals the counted fixed runs' hash (evidence/counted-3)",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    },
+    {
+     "name": "the aged copy started twice; both runs ENDED on their own",
+     "pass": true
+    }
+   ],
+   "code_sha": "ee1b20eee2a7840c701414000ea3b0ed85f01d9a",
+   "config_sha256": {
+    "forecast.py": "ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418",
+    "ln_forecast.py": "90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b",
+    "longnight.xml": "d85d49cb48f006d91c6332fdcaf492b8a020281265d2a51a2264d8a6b72f1a7f",
+    "refmodel.py": "f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0",
+    "start-aged.sh": "4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa",
+    "start-lnbridge.sh": "be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f",
+    "start-lnwatch.sh": "2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b",
+    "start-rt.sh": "c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992",
+    "swap_probe.py": "e8898d436d939a1e58e917960710984d0c4cc1ee8841faa0235daf85c7ae56d3"
+   },
+   "fkey": true,
+   "rc": 0,
+   "run_id": "twin-fkey-20261211T195712Z",
+   "stopped_boot_bench": false
+  }
+ ]
+}

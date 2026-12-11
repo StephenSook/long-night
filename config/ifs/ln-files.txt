@@ -1,0 +1,22 @@
+# Our files added to /proc/boot of the boot image by tools/build_ifs_ln.py.
+# <name in /proc/boot> <source in this repo> <perms>
+# The image also gets two generated files: longnight-boot.xml (our bench's SLM
+# config, from config/slm/longnight.xml with /proc/boot paths) and
+# ln-image.txt (the manifest `longnight check` verifies). Prototype.
+warpd build-qnx/engine/warpd 0555
+warp-run build-qnx/engine/warp-run 0555
+warpctl build-qnx/engine/warpctl 0555
+lnwatch build-qnx/engine/lnwatch 0555
+lnbridge build-qnx/engine/lnbridge 0555
+longnight build-qnx/engine/longnight 0555
+libwarp.so build-qnx/libwarp/libwarp.so 0555
+ventd build-qnx/ventd/ventd 0555
+ventd-fixed build-qnx/ventd/ventd-fixed 0555
+start-aged.sh config/bench/start-aged.sh 0555
+start-rt.sh config/bench/start-rt.sh 0555
+start-lnwatch.sh config/bench/start-lnwatch.sh 0555
+start-lnbridge.sh config/bench/start-lnbridge.sh 0555
+ln-boot.sh config/ifs/ln-boot.sh 0555
+ln_forecast.py engine/lnbridge/ln_forecast.py 0444
+forecast.py host/forecast.py 0444
+refmodel.py host/refmodel.py 0444

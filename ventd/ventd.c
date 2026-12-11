@@ -16,6 +16,11 @@
  *   --defect none   both fixed: alarms are freed, the count is 64-bit. Runs to
  *                   the horizon (default 3,652 virtual days) and exits 0.
  *
+ *   The fixed build (ventd-fixed: this file built with VENTD_FIXED_BUILD, see
+ *   ventd/Makefile) has both planted defects compiled out: whatever --defect
+ *   says, it runs the fixed paths above. The bench's F key swaps the aged copy
+ *   to this build at its next start (warpctl swap-fixed).
+ *
  *   --seed N        (table only) the ward-seeded scenario: each virtual hour,
  *                   besides its permanent alarm, a SplitMix64 draw seeded with
  *                   N adds a transient alarm one hour in four, freed 12 hours
@@ -193,6 +198,11 @@ int main(int argc, char **argv)
     /* At most 100 years (36,525 days), so the horizon in ns cannot wrap 64 bits. */
     if (!have_defect || period_ms == 0 || horizon_days == 0 || horizon_days > 36525 || (seeded && defect != TABLE))
         usage();
+#ifdef VENTD_FIXED_BUILD
+    /* The fix: no planted defect is compiled into this build. */
+    defect = NONE;
+    seeded = 0;
+#endif
     const uint64_t period = period_ms * 1000000ULL;
 
     unsigned used = 0;           /* alarm table slots in use */
