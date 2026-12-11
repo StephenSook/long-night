@@ -20,7 +20,10 @@
 //             must read back that way through DCMD_PROC_TIDSTATUS, the call
 //             warpd's quiescence check rests on.                      exit 12
 //
-// Exit 0 prints PASS; 2 is a usage error. Every line names our own software
+// Every check is bounded: a check still running after 120 s of real time
+// ends the program with exit 14 (a process alarm, not a kernel timeout on the
+// park, which warpd would count as an escaped wait). Exit 0 prints PASS; 2 is
+// a usage error. Every line names our own software
 // and its states; nothing here measures QNX (licence 4.6(i)).
 //
 // Usage: longnight check [--manifest PATH] [--warpd PATH]
@@ -28,6 +31,7 @@
 
 #include <cerrno>
 #include <cinttypes>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -56,9 +60,16 @@ extern char **environ;
 
 namespace {
 
-constexpr int kImage = 10, kWarp = 11, kThreads = 12, kWait = 13;
+constexpr int kImage = 10, kWarp = 11, kThreads = 12, kWait = 13, kTimeout = 14;
 constexpr std::uint64_t kSecond = 1'000'000'000ULL;
 const char *kCheckPath = "/dev/warp-check";
+
+void on_alarm(int)
+{
+    static const char msg[] = "longnight check: FAIL timeout: a check did not finish within 120 s\n";
+    (void)write(STDOUT_FILENO, msg, sizeof msg - 1);
+    _exit(kTimeout);
+}
 
 int fail(int code, const char *stage, const std::string &why)
 {
@@ -292,6 +303,8 @@ int main(int argc, char **argv)
         }
     }
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::signal(SIGALRM, on_alarm);
+    alarm(120);
     if (int r = check_image(manifest)) return r;
     struct stat st;
     if (stat(WARP_PATH, &st) != 0) return fail(kWarp, "warp", "/dev/warp is missing: the boot bench's warpd is not up");
