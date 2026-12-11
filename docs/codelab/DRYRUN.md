@@ -1,10 +1,10 @@
 # Dry run the SLM codelab
 
-Use the disposable QNX 8.0 x86_64 QEMU quickstart guest and the local SDP 8.0 container. Run from this worktree. Set `QNX_GUEST_SOCK` to the console socket if this worktree has no local guest configuration. Use the guest's existing `sudo -n` access. Keep guest credentials out of the log.
+Use the disposable QNX 8.0 x86_64 QEMU quickstart guest and the local SDP 8.0 container. Set `QNX_GUEST_SOCK` to the console socket if your checkout has no local guest configuration. Use the guest's existing `sudo -n` access. Keep guest credentials out of the log.
 
 ## Build and stage the exact article blocks
 
-Run on the host. The two generated scripts contain the command blocks from the article in the order shown below. Each output marker names one placeholder to fill.
+Run on the host from a separate checkout of `11a6908`, the article revision that first included the recorded output. The extractor below uses the comment markers in that revision. The published article keeps the same command and output blocks. The two generated scripts contain the command blocks in the order shown below.
 
 ```bash
 set -e

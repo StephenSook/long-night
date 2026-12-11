@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "docs/QNX-MAP.md"
 OUTPUT = ROOT / "web/site/src/qnx-map.json"
-HEADER = "| QNX feature | Planned file and function | What the engineer sees | Status | Commit and log |"
+HEADER = "| QNX feature | File and function | What the engineer sees | Status | Commit and log |"
 STATUSES = {"PLANNED", "WIRED", "CUT"}
 
 
