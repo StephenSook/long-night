@@ -1,0 +1,128 @@
+# Assumptions: day-one probe results
+
+Date: 2026-12-10. Probes P1 to P10 from `docs/PREREG.md`, run before any counted run.
+Platform: the QNX 8.0.5 x86_64 quickstart image in QEMU (TCG, 4 vCPU, 4 GB) on a Mac, driven with `tools/guest.py`. Probe sources: `probes/`. Raw outputs stay in `.private/probes/` (not committed).
+
+These are facts about what our probe programs could do on this image. They are not timing or performance claims about QNX components (QNX licence 4.6(i)); the per-wake cost from P9 is kept private.
+
+## Summary
+
+| Probe | Verdict | Evidence in one line |
+|---|---|---|
+| P1 image identity | PASS (recorded) | `uname -a` reports QNX 8.0.0 kernel build 2026/06/05, image build date 2026-09-02, kernel `procnto-smp-instr`; programs launched from the shell load `/usr/lib/libc.so.6` |
+| P2 symbol diff | PASS | 0 missing: every undefined dynamic symbol of every probe binary is exported by the guest's own libraries |
+| P3 interposition reach | PASS, with named escapes | `LD_PRELOAD` wrappers saw every time call we made, including calls libc and libc++ make internally; `ClockCycles()` is inline and cannot be interposed |
+| P4 thread state reads | PASS (same uid or root) | `DCMD_PROC_TIDSTATUS` shows REPLY with the server's pid and chid, NANOSLEEP and SEM with the timeout-active bit, CONDVAR without it, CPU time advancing only while running; `DCMD_PROC_TIMERS` lists armed timers |
+| P5 event delivery | PASS | a registered pulse is delivered; an unregistered one fails with `EACCES` (also as root) |
+| P6 fixed-priority channel under resmgr | PASS (root) | resmgr on a channel made with `_NTO_CHF_FIXED_PRIORITY` keeps its own priority for clients at four other priorities; the control channel without the flag takes each client's priority |
+| P7 runmask | PASS | `ThreadCtl(_NTO_TCTL_RUNMASK, 0x8)` returns 0 as qnxuser and as root; `pidin rmasks` shows `Runmask : 0x00000008` and every sample reports last CPU 3 |
+| P8 SLM | PASS (root) | a second `slm -n /dev/slm_probe` with our own one-component config restarted the component after we killed it; the system slm was not touched |
+| P9 per-wake cost | RUN, result private | numbers in `.private/probes/P9.md` only; this probe does not trigger the time-lapse label |
+| P10 log timestamps and read-only page | PASS | a slog2 line from a preloaded program carries real wall-clock time; `shm_create_handle(..., O_RDONLY, ...)` gives one client a read-only mapping that sees updates |
+
+PREREG gate: all probes pass, so the design rung is **rung 0** (multi-process, kernel-reported quiescence).
+
+## P1 image identity
+- `uname -a`: `QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64`. `/proc/boot/build.date`: `2026-09-02T18:29:54-04:00`. `/etc/qnx800_welcome_msg.txt`: "Welcome to QNX 8.0 Non-Commercial!". Nothing on the image names 8.0.5 or 805r1; that label comes from the download, and the kernel reports release 8.0.0.
+- Two copies of libc exist with the same BuildID `1607a2e1141bd8b7393932756daab012`: `/usr/lib/libc.so.6` (sha256 `45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0`) and the boot-image copy `/proc/boot/libc.so.6` (sha256 `b2523878344e0a52c6f4cbf22d1ac24b7576bdb635d91799186000a3027a0ec3`, section headers stripped). Both export the same dynamic symbols.
+- A program started from the qnxuser shell resolves libc, libc++, libm and libgcc_s from `/usr/lib` (`LD_LIBRARY_PATH` lists `/usr/lib` before `/proc/boot`).
+- The image has no `date` command; scripts use `python3` for wall-clock time.
+
+## P2 symbol diff
+- Binaries are built with the SDP at the 8.0.6 build level and run on the 8.0.5 image. Every undefined dynamic symbol of the q++ PIE `p3_calls` (and of the other nine probe binaries) is exported by the guest's own `libc.so.6`, `libc++.so.2`, `libm.so.3`, `libgcc_s.so.1` or `libslog2.so.1`. Missing: none.
+- The PIE imports these names directly: `clock_gettime`, `clock_gettime_mon_ns`, `clock_nanosleep`, `nanosleep`, `timer_create`, `timer_settime`, `sem_timedwait`, `sem_clockwait`, `pthread_cond_timedwait`, `pthread_cond_clockwait`, `pthread_mutex_timedlock`, `poll`, `select`, `sigtimedwait`, `sleep`, `usleep`, `time`, `gettimeofday`, `TimerTimeout`, `ClockTime`, `MsgRegisterEvent`, `MsgDeliverEvent`, `dispatch_create_channel`. C++ chrono and thread calls are imported from libc++ (for example `std::__1::chrono::steady_clock::now()`).
+- `ClockCycles` is not imported: on x86_64 it is a `static __inline` `rdtsc` in `<x86_64/neutrino.h>`.
+- Every libc symbol the SDP's libc exports is also exported by the guest libc. Checked with the SDP's `ntox86_64-nm` and with a stdlib reader of the ELF dynamic segment (kept in `.private/`), which agree.
+- Cross-check: `tools/symdiff.py` also reports 0 missing for `p3_calls` against the guest's `/usr/lib` copies, and reports missing symbols when libc is left out (negative control). It cannot read the boot-image copy `/proc/boot/libc.so.6` ("expected exactly one .dynsym section") because that copy has no section headers.
+
+## P3 interposition reach (most important)
+Run as qnxuser with `LD_PRELOAD=libp3count.so`. The program's own results were identical with and without the preload. Which wrappers fired for each call (calls made inside libc and libc++ show up because they also go through the dynamic symbol table):
+
+| Call made by the program | Wrappers that fired |
+|---|---|
+| `clock_gettime` (MONOTONIC, REALTIME) | `clock_gettime` |
+| `time()` | `time` only (it does not call `clock_gettime`) |
+| `gettimeofday()` | `gettimeofday` only |
+| `clock_gettime_mon_ns()` | `clock_gettime_mon_ns` |
+| `ClockTime()` | `ClockTime` |
+| `ClockCycles()` | none: inline `rdtsc`, cannot be interposed |
+| `nanosleep` | `nanosleep`, `timer_timeout`, `TimerTimeout` |
+| `clock_nanosleep` (relative and `TIMER_ABSTIME`) | `clock_nanosleep`, `timer_timeout_r`, `TimerTimeout_r` |
+| `usleep` | `usleep`, `nanosleep`, `timer_timeout`, `TimerTimeout` |
+| `sleep` | `sleep`, `TimerTimeout` |
+| `timer_create`, `timer_settime` | `timer_create` + `TimerCreate`; `timer_settime` + `TimerSettime` |
+| `sem_timedwait`, `sem_clockwait` | the call itself, `TimerTimeout`, `SyncSemWait` |
+| `pthread_cond_timedwait`, `pthread_cond_clockwait` | the call itself, `TimerTimeout_r`, `SyncCondvarWait_r` |
+| `poll` | `poll`, `ClockTime`, `TimerTimeout`, `MsgRegisterEvent` |
+| `select` | `select`, `pselect`, `ClockTime`, `TimerTimeout` |
+| `sigtimedwait` | `sigtimedwait`, `TimerTimeout` |
+| raw `TimerTimeout` then `MsgReceive` | `TimerTimeout` |
+| `MsgRegisterEvent`, `MsgDeliverEvent` | the call itself |
+| `std::chrono::steady_clock::now()`, `system_clock::now()` | `clock_gettime` (libc++ calls it) |
+| `std::this_thread::sleep_for`, `sleep_until` | `nanosleep`, `timer_timeout`, `TimerTimeout` (plus `clock_gettime` for `sleep_until`) |
+| `std::condition_variable::wait_for` | `clock_gettime`, `pthread_cond_clockwait`, `TimerTimeout_r`, `SyncCondvarWait_r` |
+| `std::condition_variable::wait_until` (system clock) | `clock_gettime`, `pthread_cond_timedwait`, `TimerTimeout_r`, `SyncCondvarWait_r` |
+| `std::timed_mutex::try_lock_for` | `clock_gettime`, `pthread_cond_clockwait`, `TimerTimeout_r`, `SyncCondvarWait_r` |
+
+What this means for libwarp:
+- Every timed wait in libc reaches the kernel through `TimerTimeout` or `TimerTimeout_r`, and libc calls them through the dynamic symbol table, so a wrapper can see them.
+- libc's own functions call other wrapped functions (`poll` calls `ClockTime`, `TimerTimeout` and `MsgRegisterEvent`). Wrappers at two levels will see each other's calls; libwarp must either replace the outer call completely or wrap only the lowest level, never both forwarding to the real functions.
+- An armed `TimerTimeout` applies to the next kernel call only. Our first probe version printed a line between `TimerTimeout` and `MsgReceive`; the write consumed the timeout and `MsgReceive` blocked until the console's Ctrl-C. A wrapper around raw `TimerTimeout` alone cannot know which wait it guards.
+- Escapes to list as limits: `ClockCycles()` (inline), and any library that reads time from the system page directly (see P10).
+
+## P4 thread state reads
+Target: a qnxuser process whose threads sit in known states. Read with `/proc/<pid>/ctl` (opened `O_RDONLY`) and `devctl`:
+- `DCMD_PROC_INFO` and `DCMD_PROC_TIDSTATUS` work as qnxuser on a qnxuser process and as root on any process.
+- REPLY-blocked thread: `state=REPLY`, `blocked.connect` gives the server pid, chid, coid and scoid. This is how warpd can tell a member is parked on `/dev/warp`.
+- `nanosleep(600 s)`: `state=NANOSLEEP`, `timeout = _NTO_TIMEOUT_ACTIVE | (1 << STATE_NANOSLEEP)`.
+- `sem_timedwait`: `state=SEM` with `_NTO_TIMEOUT_ACTIVE | (1 << STATE_SEM)`; `sem_wait`: `state=SEM`, timeout 0.
+- `pthread_cond_wait`: `state=CONDVAR`, timeout 0; `pthread_cond_timedwait`: `state=CONDVAR` with `_NTO_TIMEOUT_ACTIVE | (1 << STATE_CONDVAR)`.
+- `sutime` advanced between two samples one second apart for busy threads and did not change for blocked threads.
+- `DCMD_PROC_TIMERS` lists armed POSIX timers with `_NTO_TI_ACTIVE`, clock id, absolute expiry and interval in the 64-bit `info` field (the `__info32` field is empty).
+- Privilege: qnxuser reading a root process can open `/ctl` but not `/as` (`EPERM`). It still sees each thread's state and `blocked.connect`, but `timeout`, `blocked.sync` and `last_cpu` read as zero, and `DCMD_PROC_TIMERS` fails with `EPERM`. Root sees everything. So warpd reads members as root, or members run as warpd's uid.
+
+## P5 event delivery
+- Client registers a pulse sigevent with `MsgRegisterEvent(&ev, coid_to_server)`, sends it to the server; the server replies at once and later calls `MsgDeliverEvent(saved_rcvid, &ev)`: rc 0 and the client receives the pulse with the right code and value.
+- The same event without `MsgRegisterEvent`: `MsgDeliverEvent` returns -1 with `errno = EACCES` and no pulse arrives. Same result when both processes run as root.
+
+## P6 fixed-priority channel under the resource manager layer
+- `ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT)` then `dispatch_create_channel(chid, 0)` then `resmgr_attach`. The read handler reports its own priority with `SchedGet`.
+- With the flag: clients at priorities 5, 15, 40 and 60 all saw the handler at its own base priority 21.
+- Control without the flag: the handler ran at each client's priority, for both current and base priority.
+- `resmgr_attach` of a path under `/dev` fails with `EPERM` as qnxuser and works as root.
+
+## P7 runmask
+- `ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x8)` returns 0 as qnxuser and as root.
+- `pidin -p <pid> rmasks` shows `Runmask : 0x00000008` (inherit mask unchanged) for that thread only; `last_cpu` from `DCMD_PROC_TIDSTATUS` read 3 in every sample.
+
+## P8 SLM
+- The system `slm` (`/proc/boot/slm`, root, config `/proc/boot/slm.cfg`) is running; it has no `/dev/slm` node on this image.
+- A second instance `slm -n /dev/slm_probe -V p8.xml` runs as root with our own config. After `kill -9` of the component, slm started it again with a new pid; `slmctl -n /dev/slm_probe listall` lists it. Stopping our slm also stopped its component; nothing was left running.
+- As qnxuser the second slm fails: `slm_resmgr_init: unable to register server: Operation not permitted`.
+
+## P9 per-wake cost
+- Measured with `probes/p9_pingpong.c` (two processes, `MsgSend` and an immediate `MsgReply`). The numbers are timing of QNX components and stay in `.private/probes/P9.md`.
+- This probe does not trigger the time-lapse label. The real per-wake cost of our own warpd and ventd is measured again on the first counted run.
+
+## P10 log timestamps and a read-only shared page
+- A program preloaded with the P3 library, set to shift its clock reads by 100 days, saw a `CLOCK_REALTIME` in March 2027. Its `slog2f` line, read back with `slog2info -f`, carried the real time (between the real times read just before and just after), and `slog2f` made no call to any wrapped function. `libslog2` imports `_syspage_time` and no clock function. Log timestamps stay real; virtual time must be written into the message text if a log line needs it.
+- `shm_create_handle(fd, client_pid, O_RDONLY, &h, 0)` on a `SHM_ANON` object works as qnxuser. The client's `shm_open_handle(h, O_RDONLY)` and `mmap(PROT_READ)` work and see the server's later writes. Write access is refused three ways: `mmap(PROT_WRITE)` on the handle's fd, `mprotect` to `PROT_WRITE`, and `shm_open_handle` with `O_RDWR` on a read-only handle (all `EACCES`). A handle opens once (a second open gives `ESRCH`) and only in the process it was made for (`ESRCH` from another process).
+
+## Allowed as qnxuser vs root
+
+| Action | qnxuser | root |
+|---|---|---|
+| `LD_PRELOAD` of our library into our own program | yes | not tested |
+| `DCMD_PROC_TIDSTATUS` full fields on a same-uid process | yes | yes |
+| Same on another uid's process | state and `blocked.connect` only; timeout, sync and CPU zeroed; timers `EPERM` | yes |
+| `MsgRegisterEvent` / registered `MsgDeliverEvent` | yes | yes |
+| Unregistered `MsgDeliverEvent` | `EACCES` | `EACCES` |
+| `resmgr_attach` under `/dev` | `EPERM` | yes |
+| `ThreadCtl(_NTO_TCTL_RUNMASK)` | yes | yes |
+| Second `slm` instance | `EPERM` | yes |
+| `shm_create_handle` read-only handle | yes | not tested |
+
+## Probe mistakes found and fixed (kept so they are not repeated)
+- `struct itimerspec` on QNX is laid out `{ it_value, it_interval }`. A positional initializer written for the other order set `it_value` to zero, which disarms the timer without an error. Use designated fields.
+- Output between `TimerTimeout` and the call it guards consumes the timeout (see P3).
+- A child that leaves with `_exit()` loses buffered `printf` output when stdout is a file; set stdout unbuffered in forking probes.
