@@ -38,12 +38,57 @@ the QNX guest. See [the evidence format](../../docs/EVIDENCE-FORMAT.md).
 
 ## Replay controls
 
-On a large viewport, scroll through the clock or press Play. On a phone,
-use Play, the slider or the milestone buttons. Use the arrow keys on the
-slider to step one virtual week. Home and End go to the start and end.
-With reduced motion, Play shows the final reading and the same controls
-step through the run without animation.
+On a large viewport, scroll through the clock or press Play. Play and the
+other controls move the page with the playhead, so scroll and clock agree.
+On a phone, use Play, the slider or the milestone buttons. The machine
+screen stays in view while you use them. Use the arrow keys on the slider
+to step one virtual week. Home and End go to the start and end. With
+reduced motion, Play shows the final reading and the same controls step
+through the run without animation.
 
-The codelab URL is a TODO. The SVG art was drawn for this site. The build
-ships license notices for Lenis, GSAP and the self-hosted OFL fonts under
-`dist/licenses`. GSAP uses its [Standard No Charge license](https://gsap.com/standard-license/).
+Picking a defect re-aims the clock, the stack and the receipt at that run.
+The stack replays the picked run when it comes into view. The stack falls
+on the failure day from the log. The run ID seeds how the blocks land.
+
+## Night shutter
+
+The shutter shows once per browser session on Home. Its progress counts
+real work: fonts, log downloads and hash checks. It never blocks: Skip,
+Escape and two timers open it. A link with a hash, such as `/#run`, skips
+it. Add `?shutter=on` to see it again or `?shutter=off` to skip it. With
+reduced motion it fades.
+
+## Content files
+
+- `site.config.json`: `repoUrl` and `codelabUrl`. While `codelabUrl` is
+  empty, the pages say the codelab is not published yet. Set it to publish
+  the link on Home, Judge guide and the footers.
+- `src/qnx-map.json`: the QNX 8.0 pieces listed on Home, one sentence each,
+  with a status of `PLANNED` or `WIRED`. Keep it in step with
+  [the QNX map](../../docs/QNX-MAP.md). Change a status to `WIRED` only when
+  that row is WIRED there.
+- `vite.config.ts` fills both into the HTML at build time.
+
+## Design notes
+
+- Layout: `src/styles/base.css` (tokens, type, shared parts),
+  `src/styles/home.css` and `src/styles/pages.css` (Evidence, Judge guide).
+- Home scripts: `src/home.ts` starts the page. `src/home/player.ts` holds
+  the selected run and the playhead. Each scene in `src/home/` draws from it.
+  `src/replay-model.ts` holds the pure rules and has tests.
+- State is never colour alone: PASS, FAIL, Planned, Wired, Reached and the
+  failure state each carry an icon and a word.
+- Text and ground pairs, contrast ratio: paper on night 13.38, lamp on ink
+  11.96, ink on dusk 9.37, paper on twilight 7.79, ok on ink 8.68, alarm on
+  ink 6.25, paper on alarm-deep 4.81, ink on dawn 14.36.
+
+## Art and licences
+
+The window, the machine, the defect icons and the mark were drawn for this
+site in SVG and CSS. Two files are labelled placeholders for final images
+and are not linked from any page: `public/art/PLACEHOLDER-social-card.svg`
+and `public/art/PLACEHOLDER-hero-ward-at-night.svg`.
+
+The build ships license notices for Lenis, GSAP and the self-hosted OFL
+fonts (Bricolage Grotesque, Inter, IBM Plex Mono) under `dist/licenses`.
+GSAP uses its [Standard No Charge license](https://gsap.com/standard-license/).
