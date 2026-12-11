@@ -77,9 +77,13 @@ def launch_lines(stdout: str, remote_log: str, batch: str) -> tuple[dict, list[s
     return {"prog_exit": prog, "warpd_exit": warpd_exit, "warpd_argv": wd, "warp_run_argv": wr}, why
 
 
-def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, code_sha: str, batch: str) -> dict:
+def new_run_id(case: str, index: int) -> tuple[str, datetime]:
     started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    return f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}", started
+
+
+def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, qemu_cmd: str, code_sha: str,
+            batch: str) -> dict:
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
         "scenario": "coremqtt-uptime", "seed": 0, "code_sha": code_sha, "guest_uname": uname,
@@ -105,8 +109,15 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, code_s
     out_dir = OUT / case
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
+    # The launch transcript (run_real.sh's output: hashes, launch arguments,
+    # warpd's lines, the exit statuses; no real time) is kept next to the log,
+    # and tools/verify_realprog.py reads the statuses from it, not from the receipt.
+    transcript = out_dir / f"{run_id}.launch.txt"
+    transcript.write_text(f"guest command exit: {res.returncode}\n--- output ---\n{res.stdout.strip()}\n--- end ---\n")
     if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists():
-        raise SystemExit(f"run_real: could not pull the log for {run_id}; nothing was written")
+        return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "outcome": "MISSING",
+                "launch_transcript": transcript.relative_to(ROOT).as_posix(),
+                "launch_transcript_sha256": sha256(transcript), "launch_problems": ["the log could not be pulled"]}
     if not has_footer(log):
         close_as_void(log, note or "warpd exited without a result footer")
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
@@ -126,6 +137,7 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, code_s
         "failure_day": None if footer["failure_vns"] is None else round(footer["failure_vns"] / 86_400e9, 6),
         "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
         "log_sha256": sha256(log), "guest_uname": uname, "program_argv": [spec["binary"], *spec["args"]],
+        "launch_transcript": transcript.relative_to(ROOT).as_posix(), "launch_transcript_sha256": sha256(transcript),
         "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(), "guest_rc": res.returncode,
         **status, "launch_problems": why,
         "verify": verify.stdout.strip() or verify.stderr.strip(), "verify_rc": verify.returncode,
@@ -204,7 +216,12 @@ def main(argv: list[str]) -> int:
                  "runs": []})
     for case in cases:
         for i in range(1, runs + 1):
-            rec = one_run(case, rundef["cases"][case], i, uname, qemu_cmd, code_sha, batch)
+            # Each attempt is on record before it starts, so one that dies is a miss, not a gap.
+            run_id, started = new_run_id(case, i)
+            manifest["runs"].append({"run_id": run_id, "case": case, "outcome": "STARTED"})
+            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            rec = one_run(case, rundef["cases"][case], run_id, started, uname, qemu_cmd, code_sha, batch)
+            manifest["runs"].pop()
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_real: HEAD moved during the runs; stopping")
                 return 2
@@ -212,9 +229,9 @@ def main(argv: list[str]) -> int:
             rec["binary_sha256"] = binaries
             manifest["runs"].append(rec)
             manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
-            print(f"{rec['run_id']}: {rec['outcome']} day={rec['failure_day']} "
-                  f"hash={rec['normalized_sha256'][:16]} prog_exit={rec['prog_exit']} "
-                  f"problems={rec['launch_problems']} verify: {rec['verify']}", flush=True)
+            print(f"{rec['run_id']}: {rec['outcome']} day={rec.get('failure_day')} "
+                  f"hash={str(rec.get('normalized_sha256'))[:16]} prog_exit={rec.get('prog_exit')} "
+                  f"problems={rec['launch_problems']} verify: {rec.get('verify')}", flush=True)
     check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_realprog.py"), "--no-prereg"],
                            capture_output=True, text=True)
     print(check.stdout.strip())
