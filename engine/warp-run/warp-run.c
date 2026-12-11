@@ -3,10 +3,14 @@
  * Pins the program to the aged CPU with a runmask that its threads and
  * children inherit, gives it an explicit priority, preloads libwarp.so and
  * (with --events) points its standard output at /dev/warp so each line it
- * prints becomes an event stamped with the virtual instant. Then it execs the
- * program unchanged.
+ * prints becomes an event stamped with the virtual instant. With
+ * --one-thread it sets the process thread limit (RLIMIT_NTHR, soft and hard)
+ * to 1, so the program cannot start a second thread: warpd's quiescence proof
+ * holds for one thread per member, and counted runs use this. Then it execs
+ * the program unchanged; the limit survives exec and an unprivileged program
+ * cannot raise it again.
  *
- * Usage: warp-run --lib PATH [--member N] [--runmask HEX] [--prio N] [--events] -- program [args...]
+ * Usage: warp-run --lib PATH [--member N] [--runmask HEX] [--prio N] [--events] [--one-thread] -- program [args...]
  *
  * Development and test tool, prototype, not for real-world use.
  */
@@ -18,13 +22,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/neutrino.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include "../include/warp_proto.h"
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: warp-run --lib PATH [--member N] [--runmask HEX] [--prio N] [--events] -- program [args...]\n");
+    fprintf(stderr, "usage: warp-run --lib PATH [--member N] [--runmask HEX] [--prio N] [--events] [--one-thread] "
+                    "-- program [args...]\n");
     exit(2);
 }
 
@@ -32,7 +38,7 @@ int main(int argc, char **argv)
 {
     const char *lib = NULL, *member = NULL;
     unsigned runmask = 0x8; /* CPU 3 (probe P7) */
-    int prio = 10, events = 0, i = 1;
+    int prio = 10, events = 0, one_thread = 0, i = 1;
     for (; i < argc; i++) {
         if (strcmp(argv[i], "--") == 0) {
             i++;
@@ -43,6 +49,7 @@ int main(int argc, char **argv)
         else if (i + 1 < argc && strcmp(argv[i], "--runmask") == 0) runmask = (unsigned)strtoul(argv[++i], NULL, 16);
         else if (i + 1 < argc && strcmp(argv[i], "--prio") == 0) prio = atoi(argv[++i]);
         else if (strcmp(argv[i], "--events") == 0) events = 1;
+        else if (strcmp(argv[i], "--one-thread") == 0) one_thread = 1;
         else usage();
     }
     if (lib == NULL || i >= argc) usage();
@@ -65,6 +72,13 @@ int main(int argc, char **argv)
     if (e != 0) {
         fprintf(stderr, "warp-run: priority %d: %s\n", prio, strerror(e));
         return 1;
+    }
+    if (one_thread) {
+        struct rlimit rl = {1, 1};
+        if (setrlimit(RLIMIT_NTHR, &rl) != 0) {
+            fprintf(stderr, "warp-run: thread limit 1: %s\n", strerror(errno));
+            return 1;
+        }
     }
     if (events) {
         int fd = open(WARP_PATH, O_WRONLY);

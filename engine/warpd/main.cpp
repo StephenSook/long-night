@@ -302,11 +302,16 @@ bool thread_quiet(const Member &m, const procfs_status &st)
 // The scan reads one thread at a time. With one thread per member nothing in
 // the group can wake a thread already read as blocked, so a quiet scan holds
 // until warpd itself acts. With two threads, one read as blocked can be woken
-// by another that then blocks elsewhere before it is read, so the scan cannot
-// prove quiescence: a member seen with a second live thread makes the run
-// VOID unless --allow-threads (development runs only, never counted). So does
-// a request (park, timer or log line) from any thread but the first, which
-// shows a second thread even if no scan has caught it alive.
+// by another that then blocks elsewhere, or exits, before it is read, so the
+// scan cannot prove quiescence: a member seen with any thread but its first,
+// live or exited and not yet joined, makes the run VOID unless
+// --allow-threads (development runs only, never counted). So does a request
+// (park, timer or log line) from any thread but the first, which shows a
+// second thread even if no scan has caught it. A thread created, run and
+// joined entirely between two reads leaves neither trace; counted runs close
+// that gap by starting the member with warp-run --one-thread, which sets the
+// kernel's per-process thread limit (RLIMIT_NTHR) to 1 so pthread_create
+// fails (docs/ASSUMPTIONS.md, Engine limits).
 void second_thread(const Member &m, std::int32_t tid, const char *why)
 {
     if (opt.allow_threads || elog.voided()) return;
@@ -333,7 +338,6 @@ bool group_quiet()
         procfs_status st;
         std::memset(&st, 0, sizeof st);
         st.tid = 1;
-        int live = 0;
         for (;;) {
             int r = devctl(m.ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
             if (r == ESRCH) break;
@@ -341,7 +345,9 @@ bool group_quiet()
                 quiet = false;
                 break;
             }
-            if (st.state != STATE_DEAD && ++live > 1) second_thread(m, st.tid, "member has more than one live thread");
+            if (st.tid != 1)
+                second_thread(m, st.tid, st.state == STATE_DEAD ? "member has an exited thread other than its first"
+                                                                : "member has more than one live thread");
             if (!thread_quiet(m, st)) quiet = false;
             st.tid++;
         }

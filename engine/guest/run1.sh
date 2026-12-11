@@ -15,7 +15,8 @@
 # ventd starts from a launcher subshell that execs warp-run and then ventd,
 # so ventd keeps the subshell's pid; warpd admits only that one process
 # (--admit-only), so no other guest process, not even a child of ventd, can
-# join the run or log.
+# join the run or log. warp-run --one-thread sets ventd's thread limit to 1,
+# so ventd cannot start a second thread that warpd's scan might miss.
 B=$1; L=$2; H=$3
 if [ "$4" != "--" ]; then echo "run1: usage: run1.sh <dir> <log> <header> -- <ventd args...>"; exit 2; fi
 shift 4
@@ -31,7 +32,7 @@ if [ "$n" -ne 4 ]; then echo "run1: $B/SUMS lists $n binaries, want 4"; exit 3; 
 echo "run1-hashes $B ok"
 ( i=0; while [ ! -e /dev/warp ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   if [ ! -e /dev/warp ]; then echo "run1: warpd did not attach /dev/warp"; exit 91; fi
-  exec $B/warp-run --lib $B/libwarp.so --member 0 --events -- $B/ventd "$@" ) &
+  exec $B/warp-run --lib $B/libwarp.so --member 0 --events --one-thread -- $B/ventd "$@" ) &
 VP=$!
 sudo -n $B/warpd --runmask 8 --admit-only $VP --log "$L" --header "$H" --exit-when-empty 2>"$L.warpd.err" &
 WP=$!

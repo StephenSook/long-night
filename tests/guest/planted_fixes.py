@@ -30,6 +30,12 @@ records which binary each run used.
   lost     warpd is read with cat /dev/warp and then stopped while the member
            waits; the member's next sleep prints WARP LOST and exits 86, and
            the log is VOID (planted_lost.c)
+  signalworker a worker wakes the first thread with a signal and exits
+           unjoined (planted_signal_worker.c). Three arms: the warpd before
+           this check (--old-warpd) sees no live second thread and lets the
+           run finish; the current warpd voids it for the exited thread; and
+           under warp-run --one-thread pthread_create fails with EAGAIN, so
+           no second thread exists at all (the member exits 7)
   admitarg warpd given a malformed, zero, negative, too large or dead
            --admit-only pid refuses to start (exit 2, or 1 for a pid that
            names no live process) and never attaches /dev/warp; a live pid
@@ -261,15 +267,49 @@ def t_admitarg(args) -> int:
     return rc
 
 
+def t_signalworker(args) -> int:
+    old_warpd = args.old_warpd or ROOT / ".private" / "old" / "warpd-7d46734"
+    arms = [("old warpd, no thread limit", old_warpd, ""), ("current warpd, no thread limit", args.warpd, ""),
+            ("current warpd, warp-run --one-thread", args.warpd, "--one-thread")]
+    rc = 0
+    for label, warpd, launch in arms:
+        p = run_planted("planted_signal_worker", "planted-signal-worker", warpd=warpd, launch=launch)
+        events, footer = load(p)
+        details = reads(events)
+        voids = [str(d.get("reason", "")) for d in warpd_voids(events)]
+        if label.startswith("old"):
+            checks = [
+                ("the worker woke the first thread", {"woken_by": "worker"} in details),
+                ("the defect: no void, the run went on past the exited worker",
+                 not voids and {"slept": "one hour"} in details and footer["outcome"] != "VOID"),
+            ]
+        elif not launch:
+            checks = [
+                ("the worker woke the first thread", {"woken_by": "worker"} in details),
+                ("warpd voided the run for the second thread",
+                 any("thread other than its first" in v or "more than one live thread" in v for v in voids)),
+                ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+            ]
+        else:
+            checks = [
+                ("pthread_create failed with EAGAIN", {"pthread_create": "EAGAIN"} in details),
+                ("the member exited 7 with no second thread", "member exit 7" in p.stdout),
+                ("no void event", not voids),
+            ]
+        rc |= finish(p, "signalworker", f"{args.label} {label}".strip(), checks)
+    return rc
+
+
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
          "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply,
-         "lost": t_lost}
+         "lost": t_lost, "signalworker": t_signalworker}
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("test", choices=sorted(TESTS))
     ap.add_argument("--warpd", type=Path)
+    ap.add_argument("--old-warpd", type=Path, help="signalworker: the warpd before the exited-thread check")
     ap.add_argument("--label", default="")
     ap.add_argument("--admit", default="--admit-only",
                     help="warpd admission option for the admit and spawn tests ('' for none)")
