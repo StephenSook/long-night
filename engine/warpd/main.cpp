@@ -74,6 +74,7 @@ struct Options {
     int priority = 30;
     unsigned runmask = 0; // 0 leaves the runmask alone
     unsigned poll_us = 500;
+    unsigned idle_poll_us = 20'000;
 };
 
 struct Member {
@@ -138,6 +139,8 @@ std::uint64_t next_token = 1;
 std::uint32_t next_slot = 0;
 bool had_members = false;
 bool poll_armed = false;
+bool idle_poll_fired = false;
+unsigned armed_us = 0;
 timer_t poll_timer;
 volatile std::sig_atomic_t stop_requested = 0;
 bool finished = false;
@@ -247,12 +250,16 @@ bool group_quiet()
     return true;
 }
 
-void arm_poll()
+// One real one-shot timer drives both polls; a shorter request replaces a
+// longer pending one.
+void arm_poll(unsigned us)
 {
-    if (poll_armed) return;
+    if (poll_armed && armed_us <= us) return;
+    armed_us = us;
     struct itimerspec its;
     std::memset(&its, 0, sizeof its);
-    its.it_value.tv_nsec = static_cast<long>(opt.poll_us) * 1000;
+    its.it_value.tv_sec = us / 1'000'000;
+    its.it_value.tv_nsec = static_cast<long>(us % 1'000'000) * 1000;
     if (timer_settime(poll_timer, 0, &its, nullptr) == 0) poll_armed = true;
 }
 
@@ -282,7 +289,8 @@ bool stale(const Due &d)
 {
     if (d.kind == kPark) return parks.count(d.token) == 0;
     for (auto &[key, t] : timers)
-        if (key.second == d.timer_id && t.token == d.token && t.expiry == d.deadline) return false;
+        if (t.member == d.member && key.second == d.timer_id && t.token == d.token && t.expiry == d.deadline)
+            return false;
     return true;
 }
 
@@ -292,7 +300,7 @@ bool release_one()
     while (!heap.empty() && stale(heap.top())) heap.pop();
     if (heap.empty()) return false;
     if (opt.quiesce_check && !group_quiet()) {
-        arm_poll();
+        arm_poll(opt.poll_us);
         return false;
     }
     Due d = heap.top();
@@ -308,7 +316,7 @@ bool release_one()
         return true;
     }
     for (auto &[key, t] : timers) {
-        if (key.second != d.timer_id || t.token != d.token) continue;
+        if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
         if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1)
             std::fprintf(stderr, "warpd: MsgDeliverEvent for timer %d failed: %s\n", key.second, std::strerror(errno));
         if (t.interval) {
@@ -329,6 +337,15 @@ void try_release()
     // the next, so a released thread always runs to its next block first.
     while (release_one()) {
     }
+    // Nothing to release, but members are running: sample their states now
+    // and then, so a wait that escaped libwarp (a real kernel timeout) is
+    // logged as uncovered even when no park is pending. Sampling can miss an
+    // escaped wait shorter than the idle interval. A quiescent idle group is
+    // not polled.
+    bool fired = idle_poll_fired;
+    idle_poll_fired = false;
+    if (!heap.empty() || members.empty() || !opt.quiesce_check) return;
+    if (!fired || !group_quiet()) arm_poll(opt.idle_poll_us);
 }
 
 // --- members --------------------------------------------------------------
@@ -598,6 +615,7 @@ int on_close_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb)
 int on_poll(message_context_t *, int, unsigned, void *)
 {
     poll_armed = false;
+    idle_poll_fired = true;
     polls++;
     return 0; // try_release runs after every handled message
 }
