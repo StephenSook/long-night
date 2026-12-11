@@ -8,12 +8,14 @@
  *   the virtual clock (a zero relative timeout included): it is passed to the
  *   kernel as an immediate timeout (ntime NULL), so that call times out at
  *   once if it would block.
- * A timeout for the next kernel call that is still in the future is passed to
- * the kernel unchanged: that wait runs on real time, warpd sees the armed
- * kernel timeout, logs it as uncovered and voids the run (coverage register,
- * UNCOVERED row). Making it virtual would need the next kernel call itself.
- * CPU-time clocks, TIMER_TOLERANCE and a NULL ntime go to the kernel as they
- * are.
+ * A timeout for the next kernel call that is still in the future on the
+ * virtual clock is passed to the kernel as a relative timeout of the virtual
+ * time left (an absolute virtual deadline means nothing to the kernel's real
+ * clock). That wait then runs on real time: if a warpd scan sees the armed
+ * kernel timeout it logs it as uncovered and voids the run; a short one can
+ * end unseen (coverage register, UNCOVERED row). Making it virtual would need
+ * the next kernel call itself. CPU-time clocks, TIMER_TOLERANCE and a NULL
+ * ntime go to the kernel as they are.
  *
  * Each wrapper can be left out of a mutant build with -DWARP_OMIT_<name>.
  *
@@ -48,25 +50,32 @@ static int tt_core(clockid_t id, _Uint32t flags, const struct sigevent *notify, 
         (notify != NULL && SIGEV_GET_TYPE(notify) != SIGEV_UNBLOCK))
         return real_tt(id, flags, notify, ntime, otime); /* the kernel judges these as it always does */
     uint64_t deadline;
+    uint64_t now = warp_elapsed();
     if ((flags & TIMER_ABSTIME) != 0) {
         uint64_t base = warp_clock_base(id);
         deadline = *ntime > base ? *ntime - base : 0;
     } else {
-        uint64_t now = warp_elapsed();
-        if (*ntime > UINT64_MAX - warp_clock_base(id) - now) return -EOVERFLOW;
+        /* The clock reading at the deadline must fit in 64 bits, as the kernel requires. */
+        unsigned __int128 end = (unsigned __int128)warp_clock_base(id) + now + *ntime;
+        if (end > UINT64_MAX) return -EOVERFLOW;
         deadline = now + *ntime;
     }
     if ((flags & _NTO_TIMEOUT_NANOSLEEP) != 0) {
+        /* The kernel first sees this thread make a sleep-form call, as it would
+         * for a real sleep (it returns at once: no ntime means an immediate
+         * timeout); then the thread parks. */
+        (void)real_tt(id, _NTO_TIMEOUT_NANOSLEEP, NULL, NULL, NULL);
         int r = warp_park(deadline);
         if (otime != NULL) {
-            uint64_t now = warp_elapsed();
-            *otime = r == EINTR && deadline > now ? deadline - now : 0;
+            uint64_t woke = warp_elapsed();
+            *otime = r == EINTR && deadline > woke ? deadline - woke : 0;
         }
         return r == EINTR ? -EINTR : 0;
     }
-    if (deadline <= warp_elapsed())
+    if (deadline <= now)
         return real_tt(id, flags & _NTO_TIMEOUT_MASK, NULL, NULL, otime); /* immediate */
-    return real_tt(id, flags, notify, ntime, otime); /* future: real kernel timeout, voids the run */
+    _Uint64t left = deadline - now; /* future: a real kernel timeout, see above */
+    return real_tt(id, flags & ~TIMER_ABSTIME, notify, &left, otime);
 }
 
 #ifndef WARP_OMIT_TimerTimeout
