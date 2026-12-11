@@ -17,6 +17,8 @@ the start records, and checks:
   - both copies report the same exe_sha256, and it is the pushed ventd's
   - both copies sent breath frames; the aged breath stops after its fault
   - the watchdog was UP; the date frames carry the guest's date
+  - with lnwatch stopped (SIGSTOP) the watchdog went DOWN, and UP again when it
+    resumed; lnwatch counted the beats it missed while stopped
   - the guest kept two aged warpd runs with different run ids in their headers
 
 Evidence goes to evidence/bench/<run_id>/ (the state frames in order and a
@@ -246,45 +248,74 @@ def stop() -> list[str]:
     return left
 
 
-def read_stream(seconds: float) -> list[tuple[str, dict, int]]:
-    """Reads /events until the aged copy is back after a restart, or seconds pass.
+class Stream:
+    """The bridge's /events stream, read frame by frame.
 
-    Returns (event, payload, frame size) in arrival order. No arrival times are
-    kept: they are real durations and stay out of the evidence.
+    Frames are (event, payload, frame size) in arrival order. No arrival
+    times are kept: they are real durations and stay out of the evidence.
     """
-    deadline = time.monotonic() + seconds
-    resp = None
-    while resp is None and time.monotonic() < deadline:
-        try:
-            resp = urllib.request.urlopen(f"{URL}/events", timeout=5)
-        except OSError:
-            time.sleep(1)
-    if resp is None:
-        raise SystemExit("bench: the bridge never answered on 8091")
-    frames: list[tuple[str, dict, int]] = []
-    event, data, size = None, None, 0
-    back_at = None   # index of the frame where the aged copy came back
-    while time.monotonic() < deadline:
-        raw = resp.readline()
-        if not raw:
-            break
-        size += len(raw)
-        line = raw.decode("utf-8").rstrip("\r\n")
-        if line.startswith("event: "):
-            event = line[7:]
-        elif line.startswith("data: "):
-            data = json.loads(line[6:])
-        elif line == "" and event is not None:
-            frames.append((event, data, size))
-            if back_at is None and event == "twin" and data.get("twin") == "aged" \
-                    and data.get("restarts") == 1 and data.get("state") == "ALIVE":
-                back_at = len(frames) - 1
-            event, data, size = None, None, 0
-            if back_at is not None and sum(1 for e, d, _ in frames[back_at:]
-                                           if e == "breath" and d["twin"] == "aged") >= 3:
-                break
-    resp.close()
-    return frames
+
+    def __init__(self, seconds: float):
+        deadline = time.monotonic() + seconds
+        self.resp = None
+        while self.resp is None and time.monotonic() < deadline:
+            try:
+                self.resp = urllib.request.urlopen(f"{URL}/events", timeout=5)
+            except OSError:
+                time.sleep(1)
+        if self.resp is None:
+            raise SystemExit("bench: the bridge never answered on 8091")
+        self.frames: list[tuple[str, dict, int]] = []
+
+    def until(self, done, seconds: float) -> bool:
+        """Reads frames until done(frames) is true or seconds pass; says which."""
+        deadline = time.monotonic() + seconds
+        event, data, size = None, None, 0
+        while time.monotonic() < deadline:
+            if done(self.frames):
+                return True
+            raw = self.resp.readline()
+            if not raw:
+                return False
+            size += len(raw)
+            line = raw.decode("utf-8").rstrip("\r\n")
+            if line.startswith("event: "):
+                event = line[7:]
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+            elif line == "" and event is not None:
+                self.frames.append((event, data, size))
+                event, data, size = None, None, 0
+        return done(self.frames)
+
+    def close(self):
+        self.resp.close()
+
+
+def aged_back(frames) -> bool:
+    """The aged copy came back after its restart and has breathed three times since."""
+    back = next((i for i, (e, d, _) in enumerate(frames) if e == "twin" and d["twin"] == "aged"
+                 and d["restarts"] == 1 and d["state"] == "ALIVE"), None)
+    return back is not None and sum(1 for e, d, _ in frames[back:] if e == "breath" and d["twin"] == "aged") >= 3
+
+
+def watchdog_step(stream: Stream) -> dict:
+    """Stops lnwatch, waits for WATCHDOG DOWN, resumes it, waits for UP, reads its misses."""
+    start = len(stream.frames)
+    rc, beat = sh(f"cat {B}/lnwatch.beat")
+    fields = beat.split()
+    if rc != 0 or len(fields) < 4 or not fields[2].isdigit():
+        return {"down": False, "up": False, "misses_counted": False}
+    pid = fields[2]
+    sh(f"sudo -n kill -STOP {pid}")
+    down = stream.until(lambda f: any(e == "watchdog" and d["state"] == "DOWN" for e, d, _ in f[start:]), 10)
+    sh(f"sudo -n kill -CONT {pid}")
+    mark = len(stream.frames)
+    up = stream.until(lambda f: any(e == "watchdog" and d["state"] == "UP" for e, d, _ in f[mark:]), 10)
+    rc, beat = sh(f"cat {B}/lnwatch.beat")
+    after = beat.split()
+    counted = rc == 0 and len(after) >= 2 and after[1].isdigit() and int(after[1]) > int(fields[1])
+    return {"down": down, "up": down and up, "misses_counted": counted}
 
 
 def check(frames, snapshot, hashes, starts, headers, logs) -> list[tuple[str, bool]]:
@@ -348,8 +379,14 @@ def main(argv: list[str]) -> int:
     start()
     frames, snapshot = [], {}
     placed = ""
+    watch = {"down": False, "up": False, "misses_counted": False}
     try:
-        frames = read_stream(args.timeout)
+        stream = Stream(args.timeout)
+        stream.until(aged_back, args.timeout)
+        # The watchdog's DOWN path: stop lnwatch, see DOWN, resume it, see UP.
+        watch = watchdog_step(stream)
+        stream.close()
+        frames = stream.frames
         with urllib.request.urlopen(f"{URL}/snapshot.json", timeout=10) as r:
             snapshot = json.loads(r.read())
         placed = placement(bench_processes())
@@ -392,6 +429,9 @@ def main(argv: list[str]) -> int:
     (out / "placement.txt").write_text(placed)
     checks = check(frames, snapshot, hashes, starts, headers, logs)
     checks.append(("no bench process was left running after SLM stopped", not left))
+    checks.append(("with lnwatch stopped the watchdog went DOWN, and UP again when it resumed",
+                   watch["down"] and watch["up"]))
+    checks.append(("lnwatch counted the beats it missed while stopped", watch["misses_counted"]))
     off = placement_problems(placed)
     checks.append(("pidin shows every bench program at its planned priority and runmask"
                    + (f" ({'; '.join(off)})" if off else ""), not off))
