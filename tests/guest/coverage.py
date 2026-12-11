@@ -48,13 +48,12 @@ FILES = {
 }
 WRAPPERS = [w for names in FILES.values() for w in names]
 FILE_OF = {w: f for f, names in FILES.items() for w in names}
-# The timed-wait rows run with warpd --epoch in the past, so a red run's
-# real-time absolute deadline has already passed and the run ends at once.
-# Their tests read the clock, so they hold for any epoch. The TimerTimeout
-# rows keep warpd's default 2027 epoch: their test needs a virtual
-# CLOCK_REALTIME ahead of the real one.
-PAST_EPOCH = "1000000000"
-PAST_EPOCH_ROWS = set(FILES["warp_wait.c"])
+# warpd --epoch per row. The timed-wait rows start CLOCK_REALTIME in 2001, so
+# a red run's real-time absolute deadline has already passed and the run ends
+# at once (their tests read the clock, so they hold for any epoch). The
+# TimerTimeout rows start it in 2100: their test needs a virtual
+# CLOCK_REALTIME far ahead of the real one. Other rows keep warpd's 2027.
+EPOCHS = {**{w: "1000000000" for w in FILES["warp_wait.c"]}, **{w: "4102444800" for w in FILES["warp_tt.c"]}}
 UNWRAPPED_TIMED = ("not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still "
                    "in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd "
                    "voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md).")
@@ -114,7 +113,7 @@ def run_case(lib_remote: str, lib_local: Path, wrapper: str, kind: str, code_sha
     so the harness cannot accept a transcript the checker would refuse (a
     failed guest command, a missing or repeated status line).
     """
-    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}" + (f" {PAST_EPOCH}" if wrapper in PAST_EPOCH_ROWS else "")
+    cmd = f"/tmp/ln/cover1.sh {lib_remote} {wrapper}" + (f" {EPOCHS[wrapper]}" if wrapper in EPOCHS else "")
     res = guest("run", "--timeout", "120", "--", cmd, timeout=120)
     body = (
         f"wrapper: {wrapper}\nrun: {kind} ({'expects PASS' if kind == 'green' else 'expects FAIL'})\n"
