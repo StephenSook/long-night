@@ -18,6 +18,8 @@ const banned = [
   /\bas fast as (?:it|they|possible|the \w+) can\b/i,
   /\btimes faster\b|\baccelerated by\b/i,
   /\b(?:days|weeks|months|years) in (?:minutes|seconds|an hour)\b/i,
+  // No real duration beside the clock either, even a reading time a judge could set against a virtual day.
+  /\b(?:about|around|in|under) (?:\d+|one|two|three|a) (?:real )?(?:seconds?|minutes?|hours?)\b/i,
 ]
 const publicText = [
   ...pages,
