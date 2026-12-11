@@ -78,6 +78,7 @@ struct Options {
     bool exit_when_empty = false;
     bool quiesce_check = true; // false only for the planted ORDER VIOLATION test
     bool allow_threads = false; // true only for development runs; see second_thread()
+    bool selftest_fault = false; // test only: expect a wrong state so the reader self-test fails
     pid_t admit_pid = 0;        // with --admit-only: the one process that may join
     std::uint64_t mono_base_ns = kSecond;
     std::uint64_t real_base_ns = 1'798'761'600ULL * kSecond; // 2027-01-01T00:00:00Z
@@ -347,6 +348,14 @@ void request_thread(const Member &m, std::int32_t tid)
     if (tid != 1) second_thread(m, tid, "a request came from a thread other than the member's first");
 }
 
+// One thread's status, read the way every scan reads members: the kernel
+// fills in the first thread whose tid is at least st.tid. The reader self-test
+// reads warpd's own threads through this same call.
+int tid_status(int ctl_fd, procfs_status &st)
+{
+    return devctl(ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
+}
+
 // Every thread of every member is read on every scan, even after one is found
 // not quiet, so the thread count does not depend on which thread was busy.
 bool group_quiet()
@@ -358,7 +367,7 @@ bool group_quiet()
         std::memset(&st, 0, sizeof st);
         st.tid = 1;
         for (;;) {
-            int r = devctl(m.ctl_fd, DCMD_PROC_TIDSTATUS, &st, sizeof st, nullptr);
+            int r = tid_status(m.ctl_fd, st);
             if (r == ESRCH) break;
             if (r != EOK) { // process going away: wait for its close
                 quiet = false;
@@ -491,6 +500,134 @@ void try_release()
     if (!heap.empty() || members.empty() || !opt.quiesce_check) return;
     if (!fired || !group_quiet()) arm_poll(opt.idle_poll_us);
 }
+
+// --- reader self-test -------------------------------------------------------
+
+// Quiescence rests on decoding procfs_status correctly on this kernel: the
+// thread state, the pid a REPLY-blocked thread waits on, and the flag for an
+// armed kernel timeout. Before /dev/warp exists, warpd blocks three of its own
+// threads in known states and reads them back through tid_status():
+//   park     REPLY-blocked on a warpd channel, as a member parked on warpd is
+//            (a private channel: /dev/warp is not attached yet, and a thread
+//            that opened it would become a member);
+//   condvar  in pthread_cond_wait, with no timeout;
+//   timed    in pthread_cond_timedwait, with a kernel timeout armed.
+// If any reads back otherwise the run is VOID: a scan could not be trusted.
+// --selftest-fault expects the park in SEND instead (tests only), to show the
+// check can fail.
+namespace selftest {
+pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+int waiting = 0;
+bool go = false;
+int chid = -1;
+
+void *park(void *)
+{
+    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) return nullptr;
+    char b = 0;
+    MsgSend(coid, &b, sizeof b, nullptr, 0);
+    ConnectDetach(coid);
+    return nullptr;
+}
+
+void *wait_cv(void *arg)
+{
+    bool timed = arg != nullptr;
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += 600;
+    pthread_mutex_lock(&mu);
+    waiting++;
+    while (!go) {
+        if (timed) pthread_cond_timedwait(&cv, &mu, &until);
+        else pthread_cond_wait(&cv, &mu);
+    }
+    pthread_mutex_unlock(&mu);
+    return nullptr;
+}
+
+// Reads tid until its state and timeout flag match, a few times over in case
+// of a spurious wakeup. Returns "" on a match, else what was read.
+std::string expect(int fd, pthread_t tid, unsigned state, bool timeout, pid_t on_pid)
+{
+    procfs_status st;
+    for (int i = 0; i < 50; i++) {
+        std::memset(&st, 0, sizeof st);
+        st.tid = static_cast<int>(tid);
+        int r = tid_status(fd, st);
+        if (r != EOK) return std::string("read failed: ") + std::strerror(r);
+        bool ok = st.tid == static_cast<int>(tid) && st.state == state &&
+                  ((st.timeout & _NTO_TIMEOUT_ACTIVE) != 0) == timeout &&
+                  (on_pid == 0 || st.blocked.connect.pid == on_pid);
+        if (ok) return "";
+        struct timespec ms = {0, 1000000};
+        nanosleep(&ms, nullptr);
+    }
+    char got[160];
+    std::snprintf(got, sizeof got, "tid %d read as %s, timeout %s, pid %d", st.tid, state_name(st.state),
+                  (st.timeout & _NTO_TIMEOUT_ACTIVE) ? "armed" : "not armed",
+                  st.state == STATE_REPLY || st.state == STATE_SEND ? static_cast<int>(st.blocked.connect.pid) : 0);
+    return got;
+}
+
+// Returns "" if every state decoded as expected, else the first mismatch.
+std::string run()
+{
+    char path[64];
+    std::snprintf(path, sizeof path, "/proc/%d/ctl", static_cast<int>(self_pid));
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return std::string("open own ctl: ") + std::strerror(errno);
+    chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY);
+    if (chid == -1) {
+        close(fd);
+        return std::string("ChannelCreate: ") + std::strerror(errno);
+    }
+    pthread_t tp, tc, tt;
+    std::string problem;
+    bool have_p = pthread_create(&tp, nullptr, park, nullptr) == 0;
+    bool have_c = pthread_create(&tc, nullptr, wait_cv, nullptr) == 0;
+    bool have_t = pthread_create(&tt, nullptr, wait_cv, &chid) == 0;
+    if (!have_p || !have_c || !have_t) problem = "pthread_create failed";
+    char b;
+    struct _msg_info info;
+    int rcvid = have_p ? MsgReceive(chid, &b, sizeof b, &info) : -1;
+    if (problem.empty() && rcvid <= 0) problem = "MsgReceive did not get the park";
+    for (int i = 0; problem.empty(); i++) {
+        pthread_mutex_lock(&mu);
+        int n = waiting;
+        pthread_mutex_unlock(&mu);
+        if (n == 2) break;
+        if (i == 2000) problem = "the condvar threads never waited";
+        struct timespec ms = {0, 1000000};
+        nanosleep(&ms, nullptr);
+    }
+    if (problem.empty()) {
+        problem = expect(fd, tp, opt.selftest_fault ? STATE_SEND : STATE_REPLY, false, self_pid);
+        if (!problem.empty()) problem = "park: " + problem;
+    }
+    if (problem.empty()) {
+        problem = expect(fd, tc, STATE_CONDVAR, false, 0);
+        if (!problem.empty()) problem = "condvar: " + problem;
+    }
+    if (problem.empty()) {
+        problem = expect(fd, tt, STATE_CONDVAR, true, 0);
+        if (!problem.empty()) problem = "timed condvar: " + problem;
+    }
+    if (rcvid > 0) MsgReply(rcvid, 0, nullptr, 0);
+    pthread_mutex_lock(&mu);
+    go = true;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mu);
+    if (have_p) pthread_join(tp, nullptr);
+    if (have_c) pthread_join(tc, nullptr);
+    if (have_t) pthread_join(tt, nullptr);
+    ChannelDestroy(chid);
+    close(fd);
+    return problem;
+}
+} // namespace selftest
 
 // --- members --------------------------------------------------------------
 
@@ -808,7 +945,7 @@ void on_signal(int) { stop_requested = 1; }
     std::fprintf(stderr,
                  "usage: warpd [--path P] [--log FILE --header FILE] [--exit-when-empty] [--prio N]\n"
                  "             [--runmask HEX] [--epoch UNIX_SECONDS] [--poll-us N] [--no-quiescence-check]\n"
-                 "             [--allow-threads] [--admit-only PID]\n");
+                 "             [--allow-threads] [--admit-only PID] [--selftest-fault]\n");
     std::exit(2);
 }
 
@@ -838,6 +975,7 @@ void parse(int argc, char **argv)
         else if (a == "--exit-when-empty") opt.exit_when_empty = true;
         else if (a == "--no-quiescence-check") opt.quiesce_check = false;
         else if (a == "--allow-threads") opt.allow_threads = true;
+        else if (a == "--selftest-fault") opt.selftest_fault = true;
         else if (a == "--admit-only") opt.admit_pid = parse_pid(next());
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
@@ -909,6 +1047,16 @@ int main(int argc, char **argv)
     if (int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); e != 0) {
         errno = e;
         die("pthread_setschedparam");
+    }
+
+    if (std::string problem = selftest::run(); !problem.empty()) {
+        std::fprintf(stderr, "warpd: reader self-test failed: %s\n", problem.c_str());
+        std::string detail = "{\"reason\":";
+        evlog::escape_into(detail, "reader self-test failed: " + problem);
+        detail += "}";
+        if (opt.log_path) elog.void_run(0, detail);
+    } else {
+        std::fprintf(stderr, "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n");
     }
 
     // Fixed priority: the handler keeps warpd's own priority whatever the

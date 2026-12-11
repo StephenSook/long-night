@@ -43,6 +43,12 @@ records which binary each run used.
            blocked and waking the parker first; the current warpd counts only
            a park on warpd as quiet when the group has more than one member.
            The race is timing dependent, so --repeat runs each arm N times.
+  selftest before /dev/warp exists warpd blocks three of its own threads
+           (REPLY on a warpd channel, a condvar wait, a timed condvar wait)
+           and reads them back through the scan's DCMD_PROC_TIDSTATUS call.
+           Two arms: as built (passes, NO_FAILURE) and with --selftest-fault,
+           which expects the park in SEND, so the run is VOID (planted_utf8.c
+           is the member)
   admitarg warpd given a malformed, zero, negative, too large or dead
            --admit-only pid refuses to start (exit 2, or 1 for a pid that
            names no live process) and never attaches /dev/warp; a live pid
@@ -329,7 +335,9 @@ def t_pingpong(args) -> int:
         events, footer = load(p)
         wakes, right = pingpong_order(events)
         order = " then ".join(f"{role} at {vns // NS} s" for role, vns in wakes)
-        checks = [("all three members exited 0", all(f"{who} exit 0" in p.stdout for who in ("member", "a", "b"))),
+        exits = ", ".join(re.findall(r"(?:member|a|b) exit \d+", p.stdout))
+        checks = [(f"all three members exited 0 ({exits})",
+                   all(f"{who} exit 0" in p.stdout for who in ("member", "a", "b"))),
                   (f"two wakes logged: {order}", len(wakes) == 2)]
         if label == "current warpd":
             checks += [("a woke at 1 s before the parker at 10 s", right),
@@ -348,9 +356,38 @@ def t_pingpong(args) -> int:
     return rc | (0 if all(ok for _, ok in summary) else 1)
 
 
+def t_selftest(args) -> int:
+    """warpd reads three of its own threads back before /dev/warp exists; a forced mismatch voids the run."""
+    rc = 0
+    for label, fault in [("self-test as built", ""), ("self-test forced to fail", "--selftest-fault")]:
+        p = run_planted("planted_utf8", "planted-reader-selftest", warpd=args.warpd, warpd_args=fault)
+        events, footer = load(p)
+        err_path = ROOT / ".private" / "planted" / f"{p.run_id}.err"
+        err = err_path.read_text(encoding="utf-8", errors="replace") if err_path.exists() else ""
+        voids = [str(d.get("reason", "")) for d in warpd_voids(events)]
+        if not fault:
+            checks = [
+                ("member exited 0", "member exit 0" in p.stdout),
+                ("warpd says the reader self-test passed", "reader self-test passed" in err),
+                ("no void event", not voids),
+                ("warpd footer and verifier say NO_FAILURE",
+                 footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE"),
+            ]
+        else:
+            checks = [
+                ("member exited 0", "member exit 0" in p.stdout),
+                ("warpd voided the run: the park read back as REPLY, not the SEND it was told to expect",
+                 any(v.startswith("reader self-test failed: park: ") and "REPLY" in v for v in voids)),
+                ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+            ]
+        rc |= finish(p, "selftest", f"{args.label} {label}".strip(), checks)
+    return rc
+
+
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
          "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply,
-         "lost": t_lost, "signalworker": t_signalworker, "pingpong": t_pingpong}
+         "lost": t_lost, "signalworker": t_signalworker, "pingpong": t_pingpong,
+         "selftest": t_selftest}
 
 
 def main(argv: list[str]) -> int:
