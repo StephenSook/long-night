@@ -1,4 +1,4 @@
-import { formatDay, sourceLabel } from '../evidence'
+import { formatDay, replayLabel } from '../evidence'
 import { byId, node } from '../shared'
 import { defectArt } from './art'
 import type { Player, Replay, View } from './player'
@@ -17,7 +17,7 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
     const art = node('span', '', 'defect-art')
     art.append(defectArt(run.case))
     const body = node('span', '', 'defect-body')
-    const source = node('span', sourceLabel(entry.source), 'pill source')
+    const source = node('span', replayLabel(entry.source), 'pill source')
     source.dataset.source = entry.source
     const day = run.failure === null ? 'No failure recorded' : `Breaks on day ${formatDay(run.failure)}`
     body.append(
@@ -55,7 +55,7 @@ export function defectsView(player: Player, reduced: MediaQueryList): View {
       }
       if (byUser) {
         byId('defect-status').textContent =
-          `${titles[replay.run.case]} selected. ${sourceLabel(replay.entry.source)}. The clock, the stack and the receipt now show this run.`
+          `${titles[replay.run.case]} selected. ${replayLabel(replay.entry.source)}. The clock, the stack and the receipt now show this run.`
       }
     },
     render() {},

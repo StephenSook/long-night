@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { dayNs, loadEvidence, passesWindow, readRun, type Run } from '../src/evidence'
+import { dayNs, loadEvidence, passesWindow, readRun, replayLabel, sourceLabel, type Run } from '../src/evidence'
 
 const root = resolve(import.meta.dirname, '../../..')
 const logs = resolve(root, 'web/site/public/evidence')
@@ -140,4 +140,13 @@ describe('file-driven loader', () => {
     }))
     expect(repeated.map((row) => row.error)).toEqual(['Duplicate run ID', 'Duplicate run ID'])
   })
+})
+
+it('labels every replayed run REPLAY and keeps where it came from', () => {
+  expect(replayLabel('reference-model')).toBe('REPLAY · REFERENCE MODEL, not a QNX run')
+  expect(replayLabel('qnx-guest')).toBe('REPLAY · QNX GUEST LOG')
+  for (const source of ['reference-model', 'qnx-guest'] as const) {
+    expect(replayLabel(source)).toMatch(/^REPLAY\b/)
+    expect(replayLabel(source)).toContain(sourceLabel(source))
+  }
 })

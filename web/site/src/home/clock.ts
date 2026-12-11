@@ -1,4 +1,4 @@
-import { formatDay, sourceLabel } from '../evidence'
+import { formatDay, replayLabel } from '../evidence'
 import { milestones, rangeMax, timeAtPosition, weekNs } from '../replay-model'
 import { byId, node } from '../shared'
 import type { Frame, Player, RenderOptions, Replay, View } from './player'
@@ -50,7 +50,7 @@ export function clockView(player: Player): View {
   function activate({ entry, run }: Replay) {
     const end = player.end
     const source = byId('clock-source')
-    source.textContent = sourceLabel(entry.source)
+    source.textContent = replayLabel(entry.source)
     source.dataset.source = entry.source
     byId('clock-case').textContent = `${titles[run.case]} · planted defect`
     byId('start-day').textContent = `Day ${formatDay(0n)}`
