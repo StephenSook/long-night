@@ -192,7 +192,8 @@ std::string boot_id()
     char hex[17];
     for (int i = 0; i < 8; i++) std::snprintf(hex + 2 * i, 3, "%02x", raw[i]);
     id = std::string("guest-") + hex;
-    // Written once per boot; a restarted lnbridge reads the same id back.
+    // Written once per bench (the bench makes its folder fresh); a restarted
+    // lnbridge in the same bench reads the same id back.
     std::ofstream(path) << id << "\n";
     return id;
 }
