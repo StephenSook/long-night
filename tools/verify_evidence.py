@@ -37,9 +37,12 @@ COUNTED_MEMBERS = frozenset({0})
 # receipt binds the exact log bytes (SHA-256 of the whole file, header
 # included) to what the runner saw: the guest, the code and the run id.
 RECEIPT_FORMAT = "longnight-receipt/2"
-# Format 1 (evidence/counted-2/) has no ventd_argv; it is still read, and the
-# verifier says which checks it could not make.
+# Format 1 has no ventd_argv or guest_rc. It is read only for the one set
+# written in that format, evidence/counted-2/runs.json, pinned by its SHA-256,
+# so relabelling any other receipt file as format 1 cannot skip those checks.
 RECEIPT_FORMATS = {"longnight-receipt/1": 1, RECEIPT_FORMAT: 2}
+LEGACY_RECEIPTS = {"evidence/counted-2/runs.json":
+                   "61d42227289fe26cb0d744c1ce26666a353243bec9c8f107786c94bf3f5b2821"}
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
 # Every run of a case must come from one build on one guest.
@@ -233,6 +236,11 @@ def load_receipts(path: Path) -> dict[Path, dict]:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     version = RECEIPT_FORMATS.get(data.get("format")) if isinstance(data, dict) else None
     _require(version is not None, f"{path} is not a receipt file ({', '.join(RECEIPT_FORMATS)})")
+    if version == 1:
+        rel = path.resolve().relative_to(ROOT).as_posix() if path.resolve().is_relative_to(ROOT) else None
+        _require(rel in LEGACY_RECEIPTS and hashlib.sha256(path.read_bytes()).hexdigest() == LEGACY_RECEIPTS[rel],
+                 f"{path}: format 1 receipts are accepted only for the pinned "
+                 f"{', '.join(LEGACY_RECEIPTS)}; new receipts must be {RECEIPT_FORMAT}")
     _require(isinstance(data.get("runs"), list), f"{path} has no runs list")
     receipts: dict[Path, dict] = {}
     for record in data["runs"]:

@@ -127,7 +127,9 @@ A format 2 receipt also records ventd's whole command line, which must equal
 the one `scenarios/runs/counted.json` defines (`--defect` and `--period-ms`
 once each, then the case's own options). The runner builds it the same way
 and refuses a run definition that sets either option twice. Format 1
-receipts (`evidence/counted-2/`) do not record it, and the verifier says so. The
+receipts (`evidence/counted-2/`) do not record it, and the verifier says so.
+Format 1 is accepted only for that one file, pinned by its SHA-256 in
+`tools/verify_evidence.py`; any other receipt file labelled format 1 fails. The
 first set, `evidence/counted/`, was made before receipts existed: verify it
 with `--no-receipts`, which checks the logs alone and says so.
 

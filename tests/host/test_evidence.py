@@ -217,14 +217,22 @@ class EvidenceTest(unittest.TestCase):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1, result.stdout)
 
-    def test_format_1_receipts_are_read_and_say_what_they_lack(self):
+    def test_format_1_is_refused_outside_the_pinned_counted_2_set(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
-        runs = self.receipts_for(logs, drop=("ventd_argv",))
-        runs.write_text(runs.read_text().replace("longnight-receipt/2", "longnight-receipt/1"))
-        result = self.cli("--counted", "--runs", runs, *logs)
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("ventd_argv is not checked", result.stdout)
+        bad = self.receipts_for(logs, guest_rc=1, ventd_argv=["--defect", "table", "--period-ms", "120000"])
+        self.assertEqual(self.cli("--counted", "--runs", bad, *logs).returncode, 1)
+        bad.write_text(bad.read_text().replace("longnight-receipt/2", "longnight-receipt/1"))
+        result = self.cli("--counted", "--runs", bad, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("format 1 receipts are accepted only for the pinned", result.stdout)
+
+    def test_the_pinned_counted_2_set_still_verifies_as_format_1(self):
+        for case in ("table", "wrap", "none"):
+            logs = sorted((ROOT / "evidence/counted-2" / case).glob("*.jsonl"))
+            result = self.cli("--counted", "--runs", ROOT / "evidence/counted-2/runs.json", *logs)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("ventd_argv is not checked", result.stdout)
 
     def test_every_recorded_attempt_of_a_case_must_be_given(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
