@@ -480,8 +480,17 @@ def _git(root: Path, *args: str) -> str:
 def verify_prereg(root: Path) -> bool:
     _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
              "prereg verification requires full git history")
-    prereg = _git(root, "log", "-1", "--format=%H", "--", "docs/PREREG.md")
-    _require(bool(prereg), "no prereg commit in git history")
+    # The rules count from the commit that created docs/PREREG.md. Later commits
+    # may only append (a dated section recording a change); none may change or
+    # remove a line that was there.
+    created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
+    _require(bool(created), "no prereg commit in git history")
+    prereg = created[-1]
+    for commit in _git(root, "log", "--no-merges", "--format=%H", f"{prereg}..HEAD", "--",
+                       "docs/PREREG.md").splitlines():
+        counts = _git(root, "diff", "--numstat", f"{commit}^", commit, "--", "docs/PREREG.md").split()
+        _require(len(counts) >= 2 and counts[1] == "0",
+                 f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
     additions = set(_git(root, "log", "--full-history", "-m", "--no-renames", "--diff-filter=A",
                          "--format=%H", "--", "evidence/").splitlines())
     if not additions:

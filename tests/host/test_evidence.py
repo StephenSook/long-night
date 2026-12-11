@@ -513,7 +513,20 @@ class EvidenceTest(unittest.TestCase):
             self.add_commit("evidence/fixture.jsonl", "fixture")
             self.assertTrue(verify_prereg(self.root))
         self.add_commit("docs/PREREG.md", "edited after evidence")
-        with self.assertRaisesRegex(ValueError, "does not precede"):
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
+            verify_prereg(self.root)
+
+    def test_a_dated_section_may_be_appended_after_evidence(self):
+        # The rules stated before the runs stay as they were; a later change is
+        # recorded by appending a dated section, never by editing a line.
+        self.git("init", "-q")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.add_commit("docs/PREREG.md", "rule one\nrule two\n\n## 2026-12-11: a recorded change\nwhat changed\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(verify_prereg(self.root))
+        self.add_commit("docs/PREREG.md", "rule one\nrule 2\n\n## 2026-12-11: a recorded change\nwhat changed\n")
+        with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
 
     def test_prereg_rejects_evidence_in_the_same_commit(self):
