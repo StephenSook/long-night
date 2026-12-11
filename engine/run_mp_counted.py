@@ -13,11 +13,15 @@ longnight-mp-receipt/1). Every run is kept, whatever its outcome; a log without
 a result footer is closed here as VOID, with a void event that says the runner
 wrote it. After the runs, tools/verify_evidence.py --counted-mp checks them.
 
-The batch folder is /tmp/ln/batch-mp-<commit>-<random> (mkdir -m 700): the
-binaries and run_mp.sh are pushed there, pulled back and re-hashed, and their
-hashes written to SUMS; run_mp.sh re-hashes them before each launch. The
-binaries must come from a full engine/build.py at the pinned commit
-(build-qnx/build-record.json), and code paths must be committed.
+The binaries are first copied to a private staging folder and hashed once;
+those hashes are checked against build-qnx/build-record.json (a full
+engine/build.py at the pinned commit), and the staged copies, never build-qnx/,
+are what is pushed, so a rebuild during the runs cannot swap them. The batch
+folder is /tmp/ln/batch-mp-<commit>-<random> (mkdir -m 700): the binaries and
+run_mp.sh are pushed there, pulled back and re-hashed, and their hashes
+written to SUMS; run_mp.sh re-hashes them before each launch. Code paths must
+be committed. An attempt that leaves no log still gets a receipt (outcome
+NO_LOG), so no attempt disappears.
 
 Real durations are not written anywhere in evidence (QNX licence 4.6(i)); the
 pass rules use virtual time only.
@@ -33,6 +37,7 @@ import json
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -114,15 +119,22 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_ro
         raise SystemExit(f"run_mp_counted: could not push the header for {run_id}")
     command = shlex.join([f"{batch}/run_mp.sh", batch, remote_log, remote_hdr, spec["mode"], str(spec["rounds"])])
     res = guest("run", "--timeout", "1800", "--", command, timeout=1800)
+    (ROOT / ".private" / "runs-mp" / f"{run_id}.out").write_text(f"guest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
     note = ""
     if res.returncode == 124:
-        note = "guest command timed out; warpd stopped with SIGTERM"
-        guest("run", "--timeout", "30", "--", "sudo -n slay -f warpd; sleep 2")
+        slay = guest("run", "--timeout", "30", "--", "sudo -n slay -f warpd; sleep 2; if [ -e /dev/warp ]; then exit 1; fi")
+        note = ("guest command timed out; warpd stopped with SIGTERM" if slay.returncode == 0 else
+                "guest command timed out; warpd could not be stopped")
     out_dir = out_root / case
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
-    if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists():
-        raise SystemExit(f"run_mp_counted: could not pull the log for {run_id}; nothing was written")
+    if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists() or log.stat().st_size == 0:
+        log.unlink(missing_ok=True)
+        # No log: the attempt is still recorded, so it counts against its case.
+        return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
+                "outcome": "NO_LOG", "guest_uname": uname, "guest_rc": res.returncode,
+                "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
+                "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, "no log was written"]))}
     if not has_footer(log):
         close_as_void(log, note or "warpd exited without a result footer")
     footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
@@ -133,7 +145,6 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_ro
         verify_ok = False
     parsed = parse_guest_output(res.stdout, remote_log, batch)
     verdict, why = runner_verdict(parsed, res.returncode, verify_ok, note, smoke)
-    (ROOT / ".private" / "runs-mp" / f"{run_id}.out").write_text(f"guest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
     return {
         "run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
         "outcome": footer["outcome"], "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
@@ -166,9 +177,17 @@ def main(argv: list[str]) -> int:
     if not args.skip_build:
         if subprocess.run(["python3", "-I", str(ROOT / "engine" / "build.py")]).returncode != 0:
             return 2
+    # Stage the binaries once: everything after this uses the staged copies.
+    stage = ROOT / ".private" / "runs-mp" / f"stage-{code_sha[:12]}-{secrets.token_hex(4)}"
+    stage.mkdir(parents=True)
+    staged = {}
+    for name, rel in BINARIES.items():
+        staged[name] = stage / name
+        shutil.copy2(ROOT / rel, staged[name])
+    binaries = {name: sha256(path) for name, path in staged.items()}
     built = ROOT / "build-qnx" / "build-record.json"
     problem = build_record_problem(json.loads(built.read_text()) if built.exists() else None, code_sha,
-                                   {name: sha256(ROOT / rel) for name, rel in BINARIES.items()}, BINARIES)
+                                   binaries, BINARIES)
     if problem and not args.smoke:
         print(f"run_mp_counted: {problem}")
         return 2
@@ -176,8 +195,8 @@ def main(argv: list[str]) -> int:
     if guest("run", "--timeout", "30", "--", f"mkdir -p {GUEST_DIR} && mkdir -m 700 {batch}").returncode != 0:
         print(f"run_mp_counted: could not make the batch folder {batch}")
         return 2
-    for name, rel in BINARIES.items():
-        if guest("push", str(ROOT / rel), f"{batch}/{name}", "--exec").returncode != 0:
+    for name, path in staged.items():
+        if guest("push", str(path), f"{batch}/{name}", "--exec").returncode != 0:
             print(f"run_mp_counted: push of {name} failed")
             return 2
     if guest("push", str(ROOT / SCRIPT), f"{batch}/run_mp.sh", "--exec").returncode != 0:
@@ -188,7 +207,6 @@ def main(argv: list[str]) -> int:
         print("run_mp_counted: could not read the guest uname")
         return 2
     qemu_cmd = qemu_command()
-    binaries = {name: sha256(ROOT / rel) for name, rel in BINARIES.items()}
     back = ROOT / ".private" / "runs-mp" / "pulled-back"
     back.mkdir(parents=True, exist_ok=True)
     for name in BINARIES:
@@ -228,13 +246,14 @@ def main(argv: list[str]) -> int:
             manifest["runs"].append(rec)
             manifest_path.parent.mkdir(parents=True, exist_ok=True)
             manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
-            print(f"{rec['run_id']}: {rec['outcome']} hash={rec['normalized_sha256'][:16]} "
-                  f"exits={rec['member_exits']} warpd={rec['warpd_exit']} verdict={rec['runner_verdict']} "
+            print(f"{rec['run_id']}: {rec['outcome']} hash={str(rec.get('normalized_sha256'))[:16]} "
+                  f"exits={rec.get('member_exits')} warpd={rec.get('warpd_exit')} verdict={rec['runner_verdict']} "
                   f"{rec['runner_note']}", flush=True)
     if args.smoke:
         return 0
+    # The logs are not committed yet; commit them, then check again without --uncommitted.
     check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted-mp",
-                            str(manifest_path)], capture_output=True, text=True)
+                            str(manifest_path), "--uncommitted"], capture_output=True, text=True)
     print(f"verify_evidence --counted-mp: rc={check.returncode}\n{check.stdout.strip()}")
     return check.returncode
 
