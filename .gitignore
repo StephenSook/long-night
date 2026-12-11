@@ -67,3 +67,5 @@ local.properties
 .idea/
 *.swp
 *.log
+# Serial transcripts and other logs under evidence/ are evidence; keep them.
+!evidence/**/*.log
