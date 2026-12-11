@@ -68,7 +68,7 @@ d31dadbda438bb33 f14f2cf802083fa5 405da438a39e8064 c4fea708156e0c84 031e50fe7bbd
 
 ```sh
 python3 host/refmodel.py ward-quiet
-python3 host/refmodel.py ward-seeded --seed 1 --events > /tmp/ward-model.jsonl
+python3 host/refmodel.py ward-seeded --seed 10000 --events > /tmp/ward-model.jsonl
 python3 host/forecast.py /tmp/ward-model.jsonl
 python3 host/forecast.py --calibrate
 ```
@@ -77,17 +77,17 @@ Each ward time is an exact multiple of a virtual hour. Each wrap time is
 an exact multiple of a tick. The reference CLI prints a failure day to six
 decimal places or `NO_FAILURE`.
 
-The forecaster fits a straight line to occupancy through the cutoff day.
-It samples overlapping residual blocks with replacement, refits the line,
-and takes the 2.5th and 97.5th percentiles of the capacity crossing from
-10,000 draws. The block duration is 48 virtual hours at the observed sample
-rate. Calibration walks scenario seeds 0 through 199 with a cutoff of day 20.
-The bootstrap RNG starts at the CLI seed plus the scenario seed. The iid
-control draws individual residuals and uses the same fit and seed rule.
-The default block calibration fell below the pre-registered band. The
-forecast CLI labels its interval uncalibrated. Run calibration again to
-see the measured coverage and the iid control. An out-of-band block
-calibration prints `UNCALIBRATED` and exits with status 1.
+The forecaster fits a straight line to occupancy through the cutoff day
+and refits the line on 10,000 draws of 48-hour residual blocks. It scales
+each refit's error by its estimated uncertainty and adds a future residual
+before converting the result to time. See [FORECAST.md](FORECAST.md) for
+the measured coverage and its scope.
+
+Calibration walks scenario seeds 0 through 199 with a cutoff of day 20
+by default. The bootstrap RNG starts at the CLI seed plus the scenario
+seed. The iid control draws individual residuals and uses the same
+point fit and seed rule. An out-of-band block calibration prints
+`UNCALIBRATED` and exits with status 1.
 
 Run `python3 tools/numbers.py --list` for the available publication values.
 To guard a number, surround it with the opening comment `&lt;!-- n:key --&gt;`
