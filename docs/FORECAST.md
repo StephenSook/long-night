@@ -42,7 +42,9 @@ after 12 hours. The measurements give little reason to lengthen the block.
 The mean within-seed residual variance was 1.187 alarms squared in hours
 0 through 11, 2.147 in hours 12 through 245, and 2.053 in hours 246 through
 480. Dropping startup moved the mean point error to 0.0335 days late and
-balanced the two miss counts (12 early and 13 late), with one extra hit.
+balanced the two miss counts (13 intervals ended early and 12 started
+late), with one extra hit. That change affects startup bias and spread
+together.
 The crossing approximation and the extra future residual changed
 coverage little. The main gap was the spread of the refitted crossings:
 the original mean half-width was 1.61 times the observed point error
@@ -76,3 +78,20 @@ The development run used
 `python3 -c 'from host.forecast import _calibration; print(_calibration(start_seed=10000))'`.
 Run the small development regression with
 `LONGNIGHT_SLOW_TESTS=1 python3 -m unittest discover -s tests/host`.
+
+## Final host calibration
+
+Ran `python3 host/forecast.py --calibrate` once at
+`ecffdf1af0056e7638fb216a2bb67c7989c90870`, after selecting the method.
+The command exited with status 0.
+
+```text
+moving-block: 187/200 (93.5%), PASS
+Wilson 95% interval: [89.20%, 96.16%]
+mean interval width: 1.325637 days
+iid: 82/200 (41.0%), planted under-coverage reproduced
+```
+
+The observed coverage passed the 93% to 97% gate. The Wilson interval
+extends below 93%. This result applies to the planted host model.
+Individual log forecasts carry an uncalibrated label.
