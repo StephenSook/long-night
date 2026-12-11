@@ -13,14 +13,20 @@ The recording never starts at the aged copy's start, so no real duration
 from start to failure can be read off it. The panel's guest date (a real
 clock) is hidden in every frame. Nothing on screen shows a timing.
 
-After recording, while the bench still runs, it reads LN-T3 on the guest:
-uname -a and pidin for lnwatch, ventd and warpd.
+After recording, while the bench still runs, it records LN-T3 as a real
+terminal session (macOS `script -r`): the guest wrapper runs uname -a and
+pidin for lnwatch, both ventd copies, warpd and lnbridge on the guest's serial
+console, and tools/script_rec.py renders the recording at 2x with the times it
+was recorded with, under the label "Serial console of the QNX guest, through
+the guest wrapper".
 
 Writes to <out> (private, git-ignored media): frames/*.png, take.mkv
-(lossless FFV1), marks.json (capture offsets, private). Writes the
-evidence for the repo to evidence/film/<take_id>/: the bridge's state frames
-in order and the other frame kinds seen (as bench.py commits them), SLM's
-log, the start and exit records, and both pidin listings.
+(lossless FFV1), marks.json (capture offsets, private), ln-t3.script (the raw
+recording, whose record times are a wall clock) and ln-t3-terminal/ (its
+frames and take.mkv). Writes the evidence for the repo to
+evidence/film/<take_id>/: the bridge's state frames in order and the other
+frame kinds seen (as bench.py commits them), SLM's log, the start and exit
+records, both pidin listings, the LN-T3 output and the recording's SHA-256.
 
 Needs Python Playwright (run with a venv that has it) and ffmpeg.
 Usage: <venv>/bin/python tests/guest/film_take_ln.py <site-dist> <out> [--hold S]
@@ -28,6 +34,7 @@ Usage: <venv>/bin/python tests/guest/film_take_ln.py <site-dist> <out> [--hold S
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -39,12 +46,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 import bench as B  # noqa: E402
+import script_rec as SR  # noqa: E402
 from engine.run_counted import git, guest  # noqa: E402
 
 WEB_PORT = 4193
 PIDIN = "sudo -n pidin -p ventd -F '%a %b %N %p'"
+T3 = "uname -a; sudo -n pidin -F '%a %b %N %p %J' | grep -E '^ +pid |lnwatch|ventd|warpd|lnbridge'"
+T3_ARGV = ["python3", "-I", "tools/guest.py", "run", "--", T3]
+assert '"' not in T3
+T3_LINE = f'python3 -I tools/guest.py run -- "{T3}"'  # the same command as a shell line
+T3_LABEL = "Serial console of the QNX guest, through the guest wrapper"
 
 
 def aged_running(frames) -> bool:
@@ -136,9 +150,20 @@ def main(argv: list[str]) -> int:
                 t_after.join()
                 listings = before
                 browser.close()
-            # LN-T3 while the bench still runs: uname and the placement in pidin.
-            rc, t3 = B.sh("uname -a; for n in lnwatch ventd warpd; do sudo -n pidin -p $n -F '%a %b %N %p'; done")
-            listings["t3"] = t3
+            # LN-T3 while the bench still runs, as a recorded terminal session:
+            # `script -r` runs the guest wrapper in a pseudo-terminal and keeps each
+            # output chunk with its time. stdin stays an open pipe, so no EOF (^D)
+            # reaches the session.
+            mark("LN-T3 terminal recording starts")
+            term = subprocess.Popen(["script", "-q", "-r", str(out / "ln-t3.script"), *T3_ARGV], cwd=ROOT,
+                                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                t3_rc = term.wait(timeout=240)
+            except subprocess.TimeoutExpired:
+                term.kill()
+                t3_rc = term.wait()
+            term.stdin.close()
+            mark("LN-T3 terminal recording ends", exit_status=t3_rc)
             done.set()
         finally:
             stream.close()
@@ -152,8 +177,20 @@ def main(argv: list[str]) -> int:
     (evidence / "snapshot.json").unlink(missing_ok=True)
     (evidence / "pidin-before.txt").write_text(listings.get("before", ""))
     (evidence / "pidin-after.txt").write_text(listings.get("after", ""))
-    (evidence / "ln-t3.txt").write_text(listings.get("t3", ""))
     (out / "marks.json").write_text(json.dumps(marks, indent=1) + "\n")
+
+    # LN-T3: the raw recording stays private (its record times are a wall clock);
+    # the repo gets its SHA-256, the argv, the exit status and the decoded output.
+    raw = (out / "ln-t3.script").read_bytes()
+    (evidence / "ln-t3.txt").write_text(SR.text(SR.parse(raw)))
+    (evidence / "ln-t3-terminal.json").write_text(json.dumps({
+        "recording": "macOS script -r, kept with the private captures",
+        "recording_sha256": hashlib.sha256(raw).hexdigest(),
+        "argv": T3_ARGV,
+        "exit_status": t3_rc,
+        "label": T3_LABEL,
+    }, indent=1) + "\n")
+    t3_enc = SR.render(out / "ln-t3.script", out / "ln-t3-terminal", T3_LINE, T3_LABEL, hold=4.0)
 
     # Lossless video from the frames, each shown for as long as it was on screen.
     frames = [m for m in marks if m["name"] == "frame"]
@@ -173,7 +210,8 @@ def main(argv: list[str]) -> int:
     print(f"evidence: {evidence.relative_to(ROOT)}")
     print("aged restarts seen:", sorted({d['restarts'] for d in aged}), "rt restarts seen:",
           sorted({d['restarts'] for d in rt}), "left running:", left)
-    return 0 if enc.returncode == 0 and not left else 1
+    print(f"LN-T3 terminal: exit {t3_rc}, render rc {t3_enc}")
+    return 0 if enc.returncode == 0 and t3_rc == 0 and t3_enc == 0 and not left else 1
 
 
 if __name__ == "__main__":
