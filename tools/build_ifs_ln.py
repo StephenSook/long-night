@@ -47,6 +47,7 @@ import argparse
 import hashlib
 import io
 import json
+import secrets
 import re
 import subprocess
 import sys
@@ -60,7 +61,9 @@ sys.path.insert(0, str(ROOT))
 from engine.run_counted import build_record_problem  # noqa: E402
 
 CONTAINER = "qnx-dev"
-WORK = "/tmp/ln-ifs"
+# A private folder in the container for each build, so two builds can never
+# mix their files or publish each other's image.
+WORK = f"/tmp/ln-ifs-{secrets.token_hex(6)}"
 QUICKSTART = "$HOME/qnx800/images/qemu/qemu/output"
 FILES = ROOT / "config" / "ifs" / "ln-files.txt"
 MAY_DIFFER = {"proc/boot/slm.cfg", "proc/boot/procnto-smp-instr"}
@@ -297,7 +300,7 @@ def main() -> int:
         bad = True
     if bad:
         return 1
-    data = sh(f"cat {WORK}/ifs-ln.bin").stdout
+    data = sh(f"cat {WORK}/ifs-ln.bin && rm -rf {WORK}").stdout
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     print(f"manifest: code_sha {commit} files {len(listed)}{' (trial)' if args.trial else ''}")
