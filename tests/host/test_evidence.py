@@ -245,9 +245,17 @@ class EvidenceTest(unittest.TestCase):
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
         good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
         self.assertEqual(good.returncode, 0, good.stdout)
-        for edits, why in [(dict(warpd_argv=["--runmask", "8", "--exit-when-empty"]), "--admit-only"),
-                           (dict(warp_run_argv=["--member", "0", "--events"]), "--one-thread"),
-                           (dict(warpd_selftest="missing"), "reader self-test")]:
+        good_wd = ["--runmask", "8", "--admit-only", "4242", "--exit-when-empty"]
+        good_wr = ["--lib", "/tmp/ln/b/libwarp.so", "--member", "0", "--events", "--one-thread"]
+        for edits, why in [(dict(warpd_argv=["--runmask", "8", "--exit-when-empty"]), "warpd"),
+                           (dict(warp_run_argv=["--member", "0", "--events"]), "warp-run"),
+                           (dict(warpd_selftest="missing"), "reader self-test"),
+                           # extra flags that would defeat the checks the receipt claims
+                           (dict(warpd_argv=good_wd + ["--no-quiescence-check", "--runmask", "1"]), "warpd"),
+                           (dict(warpd_argv=["--runmask", "8", "--runmask", "1", "--admit-only", "4242",
+                                             "--exit-when-empty"]), "warpd"),
+                           (dict(warp_run_argv=good_wr[:-1] + ["--", "--one-thread"]), "warp-run"),
+                           (dict(warp_run_argv=good_wr + ["--allow-threads"]), "warp-run")]:
             with self.subTest(why=why):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1, result.stdout)
@@ -301,7 +309,8 @@ class EvidenceTest(unittest.TestCase):
         # was off: a counted run must refuse it, and every other non-counted option.
         rundef = json.loads((ROOT / "scenarios/runs/counted.json").read_text())
         for extra in (["--breath-shm", "/ln-review-test"], ["--seed", "5"], ["--days"], ["--days", "x"],
-                      ["--days", "3652", "--days", "10"], ["--period-ms", "10"]):
+                      ["--days", "3652", "--days", "10"], ["--period-ms", "10"], ["--days", "281474976714308"],
+                      ["--days", "36526"]):
             with self.subTest(extra=extra):
                 bad = json.loads(json.dumps(rundef))
                 bad["cases"]["none"]["ventd_args"] = extra

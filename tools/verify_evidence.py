@@ -224,7 +224,8 @@ def passes_window(run: Run) -> bool:
 # page, a ward seed, ...) changes what ventd does without changing its event
 # log, so matching hashes could not show it was absent: it is refused.
 COUNTED_OPTIONS = {"--defect": re.compile(r"(table|wrap|none)"), "--period-ms": re.compile(r"[1-9][0-9]*"),
-                   "--days": re.compile(r"[1-9][0-9]*")}
+                   # at most 100 years (36,525 days): ventd's horizon in ns then fits 64 bits
+                   "--days": re.compile(r"[1-9][0-9]{0,3}|[1-2][0-9]{4}|3[0-5][0-9]{3}|36[0-4][0-9]{2}|365[01][0-9]|3652[0-5]")}
 
 
 def counted_argv_problem(argv: list) -> str | None:
@@ -244,35 +245,26 @@ def counted_argv_problem(argv: list) -> str | None:
     return None
 
 
-def _flag_value(argv: list, flag: str):
-    """The value after flag in argv, None if flag is absent or has no value."""
-    if flag not in argv:
-        return None
-    i = argv.index(flag)
-    return argv[i + 1] if i + 1 < len(argv) else None
-
-
 def launch_problem(warpd_argv, warp_run_argv, selftest) -> str | None:
     """Why the launch record does not show the guards a counted run relies on, or None.
 
     run1.sh prints the exact warpd and warp-run arguments it used and warpd's
-    reader self-test line; a counted run needs warpd admitting one pid
-    (--admit-only), on CPU 3 (--runmask 8), ending with its member
-    (--exit-when-empty), ventd as member 0 with events and one thread
-    (--one-thread), and the self-test passed.
+    reader self-test line. They must be exactly the counted launch, nothing
+    more: warpd --runmask 8 --admit-only <pid> --exit-when-empty, and
+    warp-run --lib <dir>/libwarp.so --member 0 --events --one-thread. Any extra
+    or repeated flag (one that turns a check off, or a second --runmask that
+    wins) makes the record fail, and so does a missing self-test line.
     """
     for name, argv in (("warpd", warpd_argv), ("warp-run", warp_run_argv)):
         if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
             return f"no {name} launch arguments"
-    admit = _flag_value(warpd_argv, "--admit-only")
-    if admit is None or not admit.isdigit() or int(admit) <= 0:
-        return "warpd was not started with --admit-only <pid>"
-    if _flag_value(warpd_argv, "--runmask") != "8" or "--exit-when-empty" not in warpd_argv:
-        return "warpd was not started with --runmask 8 and --exit-when-empty"
-    if "--one-thread" not in warp_run_argv:
-        return "warp-run was not started with --one-thread"
-    if _flag_value(warp_run_argv, "--member") != "0" or "--events" not in warp_run_argv:
-        return "warp-run was not started with --member 0 and --events"
+    if (len(warpd_argv) != 5 or warpd_argv[:3] != ["--runmask", "8", "--admit-only"]
+            or not warpd_argv[3].isdigit() or int(warpd_argv[3]) <= 0 or warpd_argv[4] != "--exit-when-empty"):
+        return f"warpd launch {warpd_argv} is not exactly --runmask 8 --admit-only <pid> --exit-when-empty"
+    if (len(warp_run_argv) != 6 or warp_run_argv[0] != "--lib" or not warp_run_argv[1].endswith("/libwarp.so")
+            or warp_run_argv[1].startswith("-") or warp_run_argv[2:] != ["--member", "0", "--events", "--one-thread"]):
+        return (f"warp-run launch {warp_run_argv} is not exactly "
+                "--lib <dir>/libwarp.so --member 0 --events --one-thread")
     if selftest != "passed":
         return "warpd's reader self-test did not pass"
     return None
