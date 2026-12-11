@@ -1,0 +1,13 @@
+{
+ "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+ "exit": 11,
+ "expect": "warp-missing",
+ "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+ "image_bytes": 18789076,
+ "image_sha256": "e36a822b6871d0d9f2ad10dedb910471f78b9994dfb882e162d73e6a488ff864",
+ "longnight_sha256": "7a703c49742b69f0becc3088d1a52388724f1323613c8168d15e9b5162474fc7",
+ "manifest": "longnight-image/1\ncode_sha 92eb9bb6404665565c9cf4d16943eef8c5a3f0e7\nprereg_sha 15ea1b574b282c9c5c3b14547004a5ba93fdfbb9\nfile forecast.py ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418\nfile libwarp.so f83a9b9ffc962ed63259d2ccbe306594fe42de4a66c0156b6ab6008a25948723\nfile ln-boot.sh dc0b0a903e6fa9341d316988a8e8efcf2480fc23a650d8e03d189796837827e2\nfile ln_forecast.py 90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b\nfile lnbridge a53df27c9b5f9c77e19dba20b9c7a3102793c45507868c0257cb79317e7f7cd5\nfile lnwatch d7b95b54730101ec041600cbaff4f0d6a81cc3c8a9740b982a555273df186016\nfile longnight 6305a0d46a04bf34d09da521808b58e8e1bb492e1542b8a7fa64fac634fac1a5\nfile longnight-boot.xml fe9b9cc266882c7368b246c49cc43770a10eaca67cd07695430a4457f61012ae\nfile refmodel.py f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0\nfile start-aged.sh 4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa\nfile start-lnbridge.sh be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f\nfile start-lnwatch.sh 2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b\nfile start-rt.sh c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992\nfile ventd e5a6c2622a895cb32e30397057c7acd059f56181dfc2f9497a61a9fdfc09a5d5\nfile ventd-fixed ec37a77f1fef77c3af41548ef2f7cbf292bd337b5de3302d9c92ac8f279c3794\nfile warp-run 7c512829d8629aa05737517fe5a1603fc336eca85ef2aa93619dcda5d8942e74\nfile warpctl add9bc8385a46408b8c7eb56651601b4531ad4f2c74148aea417d46c33d4b3e7\nfile warpd de542babd3703fe8871406a8ca26864ce6bd34220243f73bb98da05ac8d8026a",
+ "pass": true,
+ "run_id": "boot-warp-missing-20261211T191405Z",
+ "want_exit": 11
+}

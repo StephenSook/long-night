@@ -1,0 +1,25 @@
+{
+ "runs": [
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "exit": 0,
+   "expect": "pass",
+   "pass": true,
+   "run_id": "boot-pass-20261211T191403Z"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "exit": 11,
+   "expect": "warp-missing",
+   "pass": true,
+   "run_id": "boot-warp-missing-20261211T191405Z"
+  },
+  {
+   "code_sha": "92eb9bb6404665565c9cf4d16943eef8c5a3f0e7",
+   "exit": 10,
+   "expect": "not-our-image",
+   "pass": true,
+   "run_id": "boot-not-our-image-20261211T193832Z"
+  }
+ ]
+}
