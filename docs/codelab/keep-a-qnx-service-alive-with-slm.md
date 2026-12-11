@@ -152,7 +152,7 @@ qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o heartbe
 qcc -Vgcc_ntox86_64 -std=gnu11 -D_QNX_SOURCE -Wall -Wextra -fPIE -pie -o reporterd reporterd.c
 ```
 
-Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging directory on the guest. Open a root shell on the guest. Set `staging` to the absolute path of your staging directory, then run this block.
+Copy `heartbeatd`, `reporterd`, `slm.xml`, and `test-restart.sh` to a staging directory on the guest. Open a root shell on the guest, then type `sh` to start a child shell for the lab. Set `staging` to the absolute path of your staging directory, then run this block.
 
 ```sh
 umask u=rwx,go=
@@ -164,7 +164,7 @@ mkdir /tmp/qnx-slm-lab &&
 
 The `umask` keeps the new lab files private by removing permissions for the group and other users.
 
-If any command fails, stop and fix it. Keep the same root shell for the rest of the lab.
+If any command fails, stop and fix it. Keep the same child shell for the rest of the lab. Some checks below end with `exit 2` when they fail. That closes only the child shell, and your root shell stays open: run the cleanup step at the end of the lab, then start again from this step.
 
 ## Start the private SLM instance
 Duration: 5:00
