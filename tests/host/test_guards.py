@@ -38,12 +38,22 @@ class GuardsTest(unittest.TestCase):
         (self.root / "host").mkdir()
         shutil.copyfile(ROOT / "host/refmodel.py", self.root / "host/refmodel.py")
         shutil.copytree(ROOT / "scenarios", self.root / "scenarios")
+        evidence = ROOT / "evidence/forecast/calibration.json"
+        self.write("evidence/forecast/calibration.json", evidence.read_text(encoding="utf-8"))
         self.write("README.md", "Day <!-- n:table_day -->170.67<!-- /n -->.\n")
         self.write("docs/example.md", "<!-- n:table_capacity -->4,096<!-- /n -->")
         self.write("web/page.html", "<!-- n:wrap_day_6 -->248.551348<!-- /n -->")
+        forecast = "<!-- n:forecast_final_block_hits -->"
+        hits = published_values()["forecast_final_block_hits"]
+        self.write("docs/FORECAST.md", f"{forecast}{hits}<!-- /n -->")
         control = self.cli("numbers.py", "--check")
         self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
-        self.assertIn("checked 3 marker", control.stdout)
+        self.assertIn("checked 4 marker", control.stdout)
+        self.write("docs/FORECAST.md", f"{forecast}{int(hits) + 1}<!-- /n -->")
+        red = self.cli("numbers.py", "--check")
+        self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
+        self.assertIn(f"docs/FORECAST.md:1: forecast_final_block_hits expected {hits!r}", red.stdout)
+        self.write("docs/FORECAST.md", f"{forecast}{hits}<!-- /n -->")
         self.write("README.md", "Day <!-- n:table_day -->170.68<!-- /n -->.\n")
         red = self.cli("numbers.py", "--check")
         self.assertEqual(red.returncode, 1, red.stdout + red.stderr)

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "Message passing: a timed wait becomes a message (MsgSend parked at the server, MsgReply in deadline order)",
+    "sentence": "Months pass for the program under test, and its events happen in the same order on every run",
+    "status": "WIRED"
+  },
+  {
+    "name": "Event delivery for timers (MsgRegisterEvent, MsgDeliverEvent)",
+    "sentence": "The program's timers fire on the virtual clock",
+    "status": "WIRED"
+  },
+  {
+    "name": "Clock reads from a read-only clock page",
+    "sentence": "The program reads the virtual date. Trying to set the clock with ClockTime() is refused with EPERM",
+    "status": "WIRED"
+  },
+  {
+    "name": "Resource manager /dev/warp (resmgr_attach, iofunc_*)",
+    "sentence": "cat /dev/warp shows the current virtual instant",
+    "status": "WIRED"
+  },
+  {
+    "name": "Channel flags: fixed priority, disconnect, unblock",
+    "sentence": "If the clock server stops, the program under test prints WARP LOST and the run is marked VOID. It never falls back to real time. Fixed priority is deliberate: warpd runs at 30 and its clients are the aged group at 10, so priority inheritance could only lower warpd to 10 while it serves them; with the flag the clock authority stays at 30. The watchdog is planned at 50, above both. Nothing above 30 is meant to send to warpd (the panel bridge will read warpd's log file, not /dev/warp); any other process that opens /dev/warp is served at 30, and warpd refuses its hello unless it is the admitted member",
+    "status": "WIRED"
+  },
+  {
+    "name": "Thread state from the kernel (devctl with DCMD_PROC_TIDSTATUS)",
+    "sentence": "Time only jumps when every thread of the program is waiting",
+    "status": "WIRED"
+  },
+  {
+    "name": "Real-time priorities and CPU runmask",
+    "sentence": "The watchdog (50 FIFO, CPU 0), the real-time copy (45 FIFO, CPU 1) and the bridge (35 FIFO, CPU 2) each keep a CPU; warpd (30) and the aged copy (10) share CPU 3. QNX 8 takes a runmask of one CPU or of all CPUs. The priorities and runmasks match pidin",
+    "status": "WIRED"
+  },
+  {
+    "name": "Watchdog with a private pulse timer",
+    "sentence": "WATCHDOG DOWN if its heartbeat file stops changing or its process dies, UP otherwise. Its miss count stays on the guest",
+    "status": "WIRED"
+  },
+  {
+    "name": "Separate processes: two copies of the same program",
+    "sentence": "Two breath lines from one file: both copies report the same exe_sha256. The aged one stops on its failure day; the real-time one keeps going",
+    "status": "WIRED"
+  },
+  {
+    "name": "SLM restart of one component",
+    "sentence": "Only the aged copy restarts: its warpd run ends, SLM restarts warpd-aged, and the aged copy comes back through its dependency with restarts = 1 and a new warpd run header. The real-time copy never restarts, and both run the same file",
+    "status": "WIRED"
+  },
+  {
+    "name": "Boot image (mkifs buildfile)",
+    "sentence": "A cold boot brings up the clock server, the watchdog and both copies",
+    "status": "PLANNED"
+  },
+  {
+    "name": "Ability drop (procmgr_ability) for the aged group",
+    "sentence": "Nothing from outside can reach into the aged copy; a refused action is logged as EPERM",
+    "status": "PLANNED"
+  },
+  {
+    "name": "Library interposition (LD_PRELOAD of libwarp.so)",
+    "sentence": "The program is not rebuilt for Long Night. Known limits (static binaries, inline cycle-counter reads, waits with no public wrapper) are listed in docs/coverage.json",
+    "status": "WIRED"
+  },
+  {
+    "name": "slog2 logging",
+    "sentence": "Log lines keep real timestamps beside the virtual date, readable with slog2info",
+    "status": "PLANNED"
+  },
+  {
+    "name": "io-sock: event stream to the panel",
+    "sentence": "The stream the panel draws, per docs/PANEL-PROTOCOL.md v1: hello, twin, breath, fault, date (busybox date), watchdog and heartbeat frames on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac",
+    "status": "WIRED"
+  }
+]

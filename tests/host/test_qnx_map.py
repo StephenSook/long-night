@@ -1,8 +1,11 @@
-"""Every WIRED row in docs/QNX-MAP.md links a commit and a tracked, non-empty evidence log."""
+"""docs/QNX-MAP.md: every WIRED row links a commit and a tracked, non-empty evidence log,
+and the site's generated map (web/site/src/qnx-map.json) matches the markdown."""
 import re
 import subprocess
 import unittest
 from pathlib import Path
+
+from web.site.scripts.qnx_map import OUTPUT, SOURCE, render
 
 ROOT = Path(__file__).resolve().parents[2]
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -69,6 +72,12 @@ class QnxMapTest(unittest.TestCase):
         result = subprocess.run(["git", "check-ignore", "-q", "--no-index", "evidence/serial/boot.log"],
                                 cwd=ROOT, capture_output=True)
         self.assertEqual(result.returncode, 1, "evidence/**/*.log is gitignored")
+
+
+class SiteMapTest(unittest.TestCase):
+    def test_site_map_matches_markdown(self):
+        self.assertEqual(OUTPUT.read_bytes(), render(SOURCE.read_text(encoding="utf-8")),
+                         "Run python3 -m web.site.scripts.qnx_map from the repository root.")
 
 
 if __name__ == "__main__":
