@@ -97,5 +97,14 @@ class LibcChainsTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 2)
 
 
+class CommittedChainsTest(unittest.TestCase):
+    """libwarp/chains.mk is rendered from docs/coverage-chains.json."""
+
+    def test_chains_mk_is_rendered_from_the_json(self):
+        from tools.libc_chains import render_make
+        doc = json.loads((ROOT / "docs/coverage-chains.json").read_text())
+        self.assertEqual((ROOT / "libwarp/chains.mk").read_text(), render_make(doc))
+
+
 if __name__ == "__main__":
     unittest.main()
