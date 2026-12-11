@@ -63,16 +63,22 @@ BINARIES = {
     "warp-run": "build-qnx/engine/warp-run",
     "libwarp.so": "build-qnx/libwarp/libwarp.so",
     "ventd": "build-qnx/ventd/ventd",
+    "ventd-fixed": "build-qnx/ventd/ventd-fixed",
+    "warpctl": "build-qnx/engine/warpctl",
     "lnwatch": "build-qnx/engine/lnwatch",
     "lnbridge": "build-qnx/engine/lnbridge",
 }
+# Pushed to the guest exactly as the commit holds them: the start scripts, the
+# SLM config, and the bridge's forecast helper with the host forecast code.
 SCRIPTS = {
-    "start-warpd.sh": "config/bench/start-warpd.sh",
     "start-aged.sh": "config/bench/start-aged.sh",
     "start-rt.sh": "config/bench/start-rt.sh",
     "start-lnwatch.sh": "config/bench/start-lnwatch.sh",
     "start-lnbridge.sh": "config/bench/start-lnbridge.sh",
     "longnight.xml": "config/slm/longnight.xml",
+    "ln_forecast.py": "engine/lnbridge/ln_forecast.py",
+    "forecast.py": "host/forecast.py",
+    "refmodel.py": "host/refmodel.py",
 }
 EVIDENCE = ROOT / "evidence" / "bench"
 MANIFEST = EVIDENCE / "runs.json"
@@ -83,7 +89,7 @@ STOPPED_BY_BENCH = "STOPPED BY BENCH"
 def classify_aged_runs(run_ids: list[str], exits: str) -> list[tuple[str, str]]:
     """ENDED or STOPPED BY BENCH for each aged warpd run, from aged.exits.
 
-    start-warpd.sh writes `warpd run N exit S` when warpd ends on its own (its
+    start-aged.sh writes `warpd run N exit S` when warpd ends on its own (its
     member left) and `warpd run N stopped by bench` once the bench has begun
     its teardown. A run with no exit line is treated as stopped: nothing says
     it ended on its own, so its footer is not a result.
@@ -180,8 +186,9 @@ def bench_lock():
 
 
 def dirty_bench_files() -> list[str]:
-    """Bench inputs with uncommitted changes: the SLM config, the start scripts, this script."""
+    """Bench inputs with uncommitted changes: the SLM config, the start scripts, the helpers, this script."""
     out = subprocess.run(["git", "status", "--porcelain", "--", "config/slm", "config/bench",
+                          "engine/lnbridge/ln_forecast.py", "host/forecast.py", "host/refmodel.py",
                           "tests/guest/bench.py"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     return sorted(line[3:] for line in out.splitlines() if line.strip())
 
@@ -296,7 +303,7 @@ def placement(lines: list[str]) -> str:
 
 def stop() -> list[str]:
     """Stops SLM and returns the bench processes still running afterwards."""
-    # From here on, a warpd run that ends was stopped by the bench (start-warpd.sh).
+    # From here on, a warpd run that ends was stopped by the bench (start-aged.sh).
     sh(f"touch {B}/teardown")
     slm = [line.split()[0] for line in bench_processes() if f"slm -n {NODE}" in line]
     if slm:

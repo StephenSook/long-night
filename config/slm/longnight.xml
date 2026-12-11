@@ -1,14 +1,18 @@
-<!-- Long Night bench: the clock server, the twins, the watchdog and the bridge
-     under one private SLM instance (tests/guest/bench.py starts it with
-     slm -n /dev/slm_ln). The files live in /tmp/ln-bench, pushed by bench.py.
+<!-- Long Night bench: the watchdog, the aged copy with its clock server, the
+     real-time copy and the bridge under one private SLM instance
+     (tests/guest/bench.py starts it with slm -n /dev/slm_ln; our boot image
+     starts the same components from /proc/boot, tools/build_ifs_ln.py). The
+     files live in /tmp/ln-bench/bin, pushed by bench.py.
 
-     Only the aged copy is ever restarted. ventd-aged has no repair of its own;
-     it depends on warpd-aged, whose start script opens a fresh run (new header,
-     new log). warpd exits when its member leaves, the script then exits 1, and
-     SLM restarts warpd-aged and, through the dependency, ventd-aged with it.
-     SLM restarts a dependent only while it is still running, so ventd-aged's
-     script stays up after ventd exits. ventd-rt has no dependency and no
-     repair: it is never restarted.
+     aged runs config/bench/start-aged.sh, which starts warpd and the aged
+     ventd together as the counted runs do: warpd admits only that one process
+     (--admit-only), and warp-run drops the copy's abilities. Each start is a
+     fresh run. The planted failure (or WARP LOST) ends the script with status
+     1 and SLM restarts the component; the fixed build reaching its horizon is
+     a pass and is not restarted. The F key (warpctl swap-fixed) only chooses
+     the build of the next start.
+
+     lnwatch, lnbridge and ventd-rt are not restarted.
 
      Priorities and CPUs: lnwatch 50 on CPU 0, ventd-rt 45 on CPU 1, lnbridge
      35 on CPU 2, warpd 30 and ventd-aged 10 on CPU 3. QNX 8 takes a runmask of
@@ -21,15 +25,9 @@
         <SLM:command>/tmp/ln-bench/bin/start-lnwatch.sh</SLM:command>
         <SLM:repair>none</SLM:repair>
     </SLM:component>
-    <SLM:component name="warpd-aged">
-        <SLM:command>/tmp/ln-bench/bin/start-warpd.sh</SLM:command>
-        <SLM:waitfor wait="pathname">/dev/warp</SLM:waitfor>
-        <SLM:repair>restart</SLM:repair>
-    </SLM:component>
-    <SLM:component name="ventd-aged">
-        <SLM:depend>warpd-aged</SLM:depend>
+    <SLM:component name="aged">
         <SLM:command>/tmp/ln-bench/bin/start-aged.sh</SLM:command>
-        <SLM:repair>none</SLM:repair>
+        <SLM:repair>restart</SLM:repair>
     </SLM:component>
     <SLM:component name="ventd-rt">
         <SLM:command>/tmp/ln-bench/bin/start-rt.sh</SLM:command>

@@ -67,7 +67,7 @@ Runmask     : 0x00000002
 12509215   1 tmp/ln-bench/bin/lnbridge     35f SIGWAITINFO
 Runmask     : 0x00000004
 
-12689430 /bin/sh start-warpd.sh
+12689430 /bin/sh start-aged.sh
 12689430   1 bin/sh                        10r SIGSUSPEND
 Runmask     : 0x0000000f
 
