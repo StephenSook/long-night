@@ -183,6 +183,18 @@ inline bool valid_kind(std::string_view k)
     return std::all_of(k.begin(), k.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '_' || (c >= '0' && c <= '9'); });
 }
 
+// Kinds only warpd may write, plus record type names and the raw-text
+// wrapper. A member line that names one of these is logged as raw text, so a
+// program under test cannot void a run, fake an escape or forge a record.
+inline bool reserved_kind(std::string_view k)
+{
+    return k == "void" || k == "uncovered" || k == "out" || k == "result" || k == "header" || k == "event";
+}
+
+// Member slot that marks warpd's own events (void, uncovered). Members never
+// get this slot; tools/verify_evidence.py rejects a reserved kind on any other.
+constexpr std::uint32_t kWarpdMember = 0xFFFFFFFFu;
+
 class Log {
 public:
     ~Log() { close_file(); }
@@ -209,34 +221,33 @@ public:
     bool failed() const { return first_fail_.has_value(); }
     bool voided() const { return void_; }
 
-    // detail_canon must already be canonical (canon_flat_object or built by escape_into).
-    void event(std::uint64_t vns, std::uint32_t member, std::uint32_t tid, std::string_view kind,
-               const std::string &detail_canon)
+    // A line from a member. The kind must already be checked: valid_kind and
+    // not reserved_kind (warpd turns anything else into an `out` event). The
+    // first `fail` sets the failure time; nothing a member writes can void a run.
+    void member_event(std::uint64_t vns, std::uint32_t member, std::uint32_t tid, std::string_view kind,
+                      const std::string &detail_canon)
     {
-        if (!fd_ || finished_) return;
-        line_.clear();
-        line_ += "{\"detail\":";
-        line_ += detail_canon;
-        line_ += ",\"kind\":";
-        escape_into(line_, kind);
-        char nums[160];
-        std::snprintf(nums, sizeof nums,
-                      ",\"member\":%" PRIu32 ",\"seq\":%" PRIu64 ",\"tid\":%" PRIu32 ",\"type\":\"event\",\"vns\":%" PRIu64 "}",
-                      member, count_, tid, vns);
-        line_ += nums;
-        if (count_) hash_.update("\n", 1);
-        hash_.update(line_);
-        line_.push_back('\n');
-        std::fwrite(line_.data(), 1, line_.size(), fd_);
-        count_++;
+        if (reserved_kind(kind) && kind != "out") return; // refused: never written under a member slot
+        write(vns, member, tid, kind, detail_canon);
         if (kind == "fail" && !first_fail_) {
             first_fail_ = vns;
-            std::fflush(fd_);
+            if (fd_) std::fflush(fd_);
         }
-        if (kind == "void") {
-            void_ = true;
-            std::fflush(fd_);
-        }
+    }
+
+    // warpd's own observation (for example `uncovered`), under kWarpdMember.
+    void warpd_event(std::uint64_t vns, std::string_view kind, const std::string &detail_canon)
+    {
+        write(vns, kWarpdMember, 0, kind, detail_canon);
+    }
+
+    // Marks the run VOID. Only warpd's own code calls this.
+    void void_run(std::uint64_t vns, const std::string &detail_canon)
+    {
+        if (!fd_ || finished_) return;
+        write(vns, kWarpdMember, 0, "void", detail_canon);
+        void_ = true;
+        std::fflush(fd_);
     }
 
     // Writes the footer. Outcome: VOID if a void event was written, else
@@ -268,6 +279,28 @@ public:
     }
 
 private:
+    // detail_canon must already be canonical (canon_flat_object or built by escape_into).
+    void write(std::uint64_t vns, std::uint32_t member, std::uint32_t tid, std::string_view kind,
+               const std::string &detail_canon)
+    {
+        if (!fd_ || finished_) return;
+        line_.clear();
+        line_ += "{\"detail\":";
+        line_ += detail_canon;
+        line_ += ",\"kind\":";
+        escape_into(line_, kind);
+        char nums[160];
+        std::snprintf(nums, sizeof nums,
+                      ",\"member\":%" PRIu32 ",\"seq\":%" PRIu64 ",\"tid\":%" PRIu32 ",\"type\":\"event\",\"vns\":%" PRIu64 "}",
+                      member, count_, tid, vns);
+        line_ += nums;
+        if (count_) hash_.update("\n", 1);
+        hash_.update(line_);
+        line_.push_back('\n');
+        std::fwrite(line_.data(), 1, line_.size(), fd_);
+        count_++;
+    }
+
     std::FILE *fd_ = nullptr;
     Sha256 hash_;
     std::uint64_t count_ = 0;

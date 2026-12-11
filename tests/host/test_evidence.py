@@ -125,7 +125,10 @@ class EvidenceTest(unittest.TestCase):
             ([event(0, 0, "table_used", used=5, capacity=4), fail], {}, "table_used"),
             ([fail], {"events": 2}, "event count mismatch"),
             ([fail], {"failure_vns": TABLE_NS - 1}, "must match first fail"),
-            ([event(0, 0, "void"), fail], {}, "void event requires"),
+            ([dict(event(0, 0, "void"), member=0xFFFFFFFF), fail], {}, "void event requires"),
+            ([event(0, 0, "void"), fail], {}, "reserved kind and warpd member slot"),
+            ([event(0, 0, "uncovered", state="SEM"), fail], {}, "reserved kind and warpd member slot"),
+            ([dict(event(0, 0, "fail", reason="x"), member=0xFFFFFFFF)], {}, "reserved kind and warpd"),
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 read_run(self.write_log("invalid", records, **edits))

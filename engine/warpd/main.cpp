@@ -158,10 +158,6 @@ void set_elapsed(std::uint64_t ns)
     page->seq = page->seq + 1;
 }
 
-void log_event(std::uint32_t member, std::uint32_t tid, std::string_view kind, const std::string &detail)
-{
-    elog.event(elapsed(), member, tid, kind, detail);
-}
 
 const char *state_name(unsigned s)
 {
@@ -219,11 +215,13 @@ bool thread_quiet(const Member &m, const procfs_status &st)
         if (!timed) return true;
         // A real kernel timeout inside the group: the wait escaped libwarp.
         if (uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) {
-            std::string detail;
-            detail += "{\"state\":";
+            char who[80];
+            std::snprintf(who, sizeof who, "{\"member\":%" PRIu32 ",\"state\":", m.slot);
+            std::string detail = who;
             evlog::escape_into(detail, state_name(s));
-            detail += "}";
-            log_event(m.slot, static_cast<std::uint32_t>(st.tid - 1), "uncovered", detail);
+            std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
+            detail += who;
+            elog.warpd_event(elapsed(), "uncovered", detail);
         }
         return false;
     default:
@@ -368,7 +366,7 @@ void take_line(Member &m, std::int32_t tid, std::string line)
     std::string kind, detail;
     std::size_t sp = line.find(' ');
     std::string head = line.substr(0, sp);
-    if (evlog::valid_kind(head)) {
+    if (evlog::valid_kind(head) && !evlog::reserved_kind(head)) {
         std::string rest = sp == std::string::npos ? std::string("{}") : line.substr(sp + 1);
         if (evlog::canon_flat_object(rest, detail)) kind = head;
     }
@@ -378,7 +376,7 @@ void take_line(Member &m, std::int32_t tid, std::string line)
         evlog::escape_into(detail, line);
         detail += "}";
     }
-    log_event(m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
+    elog.member_event(elapsed(), m.slot, static_cast<std::uint32_t>(tid - 1), kind, detail);
 }
 
 // --- resource manager handlers --------------------------------------------
@@ -456,6 +454,10 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     }
     std::uint32_t slot = next_slot;
     if (in.hello.slot_hint >= 0) {
+        if (in.hello.slot_hint > 1023) {
+            close(ctl);
+            return EINVAL;
+        }
         slot = static_cast<std::uint32_t>(in.hello.slot_hint);
         for (auto &[p, m] : members)
             if (m.slot == slot) {
@@ -740,6 +742,6 @@ int main(int argc, char **argv)
     }
     // Stopped by a signal while the run was live: the run is VOID.
     if (had_members && !members.empty())
-        elog.event(elapsed(), 0, 0, "void", std::string("{\"reason\":\"warpd stopped\"}"));
+        elog.void_run(elapsed(), std::string("{\"reason\":\"warpd stopped\"}"));
     finish_and_exit(0);
 }

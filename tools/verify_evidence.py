@@ -27,6 +27,11 @@ RESULT = set("type outcome failure_vns events normalized_sha256".split())
 WINDOWS = {"table": (170_666, 170_667), "wrap": (248_551, 248_552)}
 CASES = {"table", "wrap", "none", "fixed"}
 RUNS_PER_CASE = 5
+# warpd writes its own events (void, uncovered) under this member slot; no
+# member ever gets it. A reserved kind under any other slot, or any other kind
+# under this slot, means a member or an editor tried to speak for warpd.
+WARPD_MEMBER = 0xFFFFFFFF
+WARPD_KINDS = {"void", "uncovered"}
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|\+00:00)")
 
@@ -96,6 +101,9 @@ def _event(event: dict) -> None:
         _require(_uint(event[key]), f"event {key} must be a nonnegative integer")
     detail = event["detail"]
     _require(_text(event["kind"]) and isinstance(detail, dict), "invalid event kind or detail")
+    _require((event["kind"] in WARPD_KINDS) == (event["member"] == WARPD_MEMBER),
+             f"reserved kind and warpd member slot must go together (kind {event['kind']!r}, "
+             f"member {event['member']})")
     if event["kind"] == "table_used":
         used, capacity = detail.get("used"), detail.get("capacity")
         _require(_uint(used) and _uint(capacity) and 0 <= used <= capacity and capacity > 0,

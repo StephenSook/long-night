@@ -41,6 +41,13 @@ ranges from zero through capacity. A `fail` detail has a nonempty string
 wall-clock times, host and guest process IDs, and private timing fields out
 of all events, including their details.
 
+Only warpd writes `void` and `uncovered`, and it writes them under member
+slot 4294967295, which no member ever gets. An `uncovered` detail names the
+member and thread slots it saw. A program under test cannot write a reserved
+kind: warpd logs such a line as `out` with the raw text. The verifier rejects
+a log where `void` or `uncovered` sits under any other slot, or where any
+other kind sits under slot 4294967295.
+
 ## Footer
 
 | Field | Value |
