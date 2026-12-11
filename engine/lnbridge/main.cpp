@@ -595,8 +595,8 @@ struct Bench {
     std::string hello;
     Twin twins[2] = {Twin("rt"), Twin("aged")};
     LogFollower logs;
-    std::string fault_sent; // the last fault payload sent; empty until the first fault
-    std::string fault_run;  // the log of the run that fault came from
+    std::string fault_sent; // the newest fault payload sent; empty until the first fault
+    std::map<std::string, std::string> fault_by_run; // each failed run's log -> its last payload sent
     Helper forecaster;
     std::string forecast_path; // the log the running forecast reads
     std::string date, watchdog;
@@ -626,22 +626,19 @@ struct Bench {
     // its forecast arrived).
     void refresh_fault()
     {
-        const RunLog *latest = nullptr;
-        std::string run;
+        // Each failed run's fault goes out once it is seen, in log order, even
+        // when it reads exactly like an earlier run's; it goes out again when
+        // its hash or forecast arrives. The newest is the one a new client gets.
         for (const std::string &path : logs.order) {
             auto it = logs.runs.find(path);
-            if (it != logs.runs.end() && it->second.failed) {
-                latest = &it->second;
-                run = path;
+            if (it == logs.runs.end() || !it->second.failed) continue;
+            std::string payload = fault_payload(it->second);
+            std::string &sent = fault_by_run[path];
+            if (payload != sent) {
+                sent = payload;
+                broadcast("fault", payload);
             }
-        }
-        if (latest == nullptr) return;
-        // A new run's fault goes out even when it reads exactly like the last.
-        std::string payload = fault_payload(*latest);
-        if (payload != fault_sent || run != fault_run) {
             fault_sent = payload;
-            fault_run = run;
-            broadcast("fault", payload);
         }
     }
 
@@ -678,9 +675,15 @@ struct Bench {
         if (forecaster.running()) {
             int status = 0;
             if (!forecaster.service(now, kForecastLimitNs, &status)) return;
-            // That run's log, read through to its end now: was its fail line
-            // already there? If it cannot be read, the forecast stays off the card.
-            bool read = logs.follow(forecast_path);
+            // That run's log, read through to its end now and ending on a whole
+            // record: was its fail line already there? warpd may be in the middle
+            // of a line, so a few short reads are allowed; if the log cannot be
+            // read to a record boundary, the forecast stays off the card.
+            bool read = false;
+            for (int tries = 0; tries < 5 && !read; tries++) {
+                read = logs.follow(forecast_path) && logs.runs[forecast_path].partial.empty();
+                if (!read) usleep(20000);
+            }
             RunLog &r = logs.runs[forecast_path];
             bool ok = read && status == 0 && interval(forecaster.out, r.low, r.high);
             r.forecast = ok ? 2 : 3;

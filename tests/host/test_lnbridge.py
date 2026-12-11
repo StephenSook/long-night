@@ -579,6 +579,22 @@ class CardTest(BridgeTestCase):
         self.assertEqual(len(faults), 2, faults)  # the opening fault, then the second run's
         self.assertEqual(faults[0], faults[1])
 
+    def test_two_runs_that_fail_in_one_read_each_get_a_frame(self):
+        footer = (f'{{"events":9,"failure_vns":14745600000000000,"normalized_sha256":"{HASH}",'
+                  '"outcome":"FAIL_DETECTED","type":"result"}\n')
+        (self.bench / "aged.logs").write_text("")
+        self.start()
+        s = self.open_stream()
+        time.sleep(0.4)
+        logs = []
+        for n in (1, 2):
+            log = self.bench / f"bench-aged-{n}-X.jsonl"
+            log.write_text('{"seed":7,"type":"header"}\n' + FAIL + footer)
+            logs.append(log)
+        (self.bench / "aged.logs").write_text("".join(f"{log}\n" for log in logs))  # both at once
+        faults = [d for e, d in self.read_for(s, 1.0) if e == "fault"]
+        self.assertEqual(len(faults), 2, faults)
+
     def test_no_forecast_before_the_cutoff_day(self):
         helper = self.helper('{"low":1,"high":2}')
         self.aged_log(table_used(19, 1))
