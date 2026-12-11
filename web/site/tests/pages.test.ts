@@ -72,3 +72,9 @@ describe.each(pages)('%s', (file) => {
     expect(html).toContain('Prototype, not for real-world use')
   })
 })
+
+it('calls the panel binary hash what the protocol sends: a 12-character prefix', () => {
+  const panel = read('panel.html')
+  expect(panel).not.toMatch(/<dt>Binary SHA-256<\/dt>/)
+  expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(2)
+})
