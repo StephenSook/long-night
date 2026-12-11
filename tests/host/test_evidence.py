@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 from host.refmodel import DAY_NS, HOUR_NS
-from tools.verify_evidence import counted_ventd_argv, passes_window, read_run, verify_coverage, verify_prereg
+from tools.verify_evidence import (counted_argv_problem, counted_ventd_argv, passes_window, read_run, verify_coverage,
+                                   verify_prereg)
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE_NS = 4096 * HOUR_NS
@@ -246,6 +247,24 @@ class EvidenceTest(unittest.TestCase):
             result = self.cli("--counted", "--runs", ROOT / "evidence/counted-2/runs.json", *logs)
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("ventd_argv is not checked", result.stdout)
+
+    def test_a_counted_run_definition_may_not_add_a_non_counted_ventd_option(self):
+        # The breath page writes no events, so matching hashes could never show it
+        # was off: a counted run must refuse it, and every other non-counted option.
+        rundef = json.loads((ROOT / "scenarios/runs/counted.json").read_text())
+        for extra in (["--breath-shm", "/ln-review-test"], ["--seed", "5"], ["--days"], ["--days", "x"],
+                      ["--days", "3652", "--days", "10"], ["--period-ms", "10"]):
+            with self.subTest(extra=extra):
+                bad = json.loads(json.dumps(rundef))
+                bad["cases"]["none"]["ventd_args"] = extra
+                with self.assertRaises(ValueError):
+                    counted_ventd_argv("none", bad)
+        self.assertEqual(counted_ventd_argv("none", rundef), ["--defect", "none", "--period-ms", "60000", "--days", "3652"])
+
+    def test_a_receipt_whose_ventd_argv_has_a_non_counted_option_is_refused(self):
+        argv = ["--defect", "table", "--period-ms", "60000", "--breath-shm", "/ln-breath-aged"]
+        self.assertIn("not a counted ventd option", counted_argv_problem(argv))
+        self.assertIsNone(counted_argv_problem(["--defect", "none", "--period-ms", "60000", "--days", "3652"]))
 
     def test_ventd_with_the_breath_page_logs_what_counted_2_logged(self):
         # From 36ec565 ventd can write a breath page (--breath-shm, off by

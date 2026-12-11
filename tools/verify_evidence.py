@@ -220,6 +220,30 @@ def passes_window(run: Run) -> bool:
     return observed >= horizon
 
 
+# The only ventd options a counted run may carry. Anything else (the breath
+# page, a ward seed, ...) changes what ventd does without changing its event
+# log, so matching hashes could not show it was absent: it is refused.
+COUNTED_OPTIONS = {"--defect": re.compile(r"(table|wrap|none)"), "--period-ms": re.compile(r"[1-9][0-9]*"),
+                   "--days": re.compile(r"[1-9][0-9]*")}
+
+
+def counted_argv_problem(argv: list) -> str | None:
+    """Why argv is not a counted ventd command line, or None."""
+    if not isinstance(argv, list) or len(argv) % 2 or not all(isinstance(a, str) for a in argv):
+        return "ventd_argv must be option and value pairs of strings"
+    seen = set()
+    for option, value in zip(argv[::2], argv[1::2]):
+        pattern = COUNTED_OPTIONS.get(option)
+        if pattern is None:
+            return f"{option} is not a counted ventd option"
+        if option in seen:
+            return f"{option} is given twice"
+        if not pattern.fullmatch(value):
+            return f"{option} {value!r} is not a valid counted value"
+        seen.add(option)
+    return None
+
+
 def counted_ventd_argv(case: str, rundef: dict | None = None) -> list[str]:
     """The exact ventd arguments of a counted run, from scenarios/runs/counted.json."""
     rundef = rundef or json.loads(RUNDEF.read_text(encoding="utf-8"))
@@ -229,7 +253,10 @@ def counted_ventd_argv(case: str, rundef: dict | None = None) -> list[str]:
     _require(not {"--defect", "--period-ms"} & set(extra),
              f"counted.json ventd_args for {case} must not set --defect or --period-ms again")
     _require(period == COUNTED_PERIOD_MS, f"counted.json period {period} is not {COUNTED_PERIOD_MS}")
-    return ["--defect", spec["defect"], "--period-ms", str(period), *extra]
+    argv = ["--defect", spec["defect"], "--period-ms", str(period), *extra]
+    problem = counted_argv_problem(argv)
+    _require(problem is None, f"counted.json ventd_args for {case}: {problem}")
+    return argv
 
 
 def load_receipts(path: Path) -> dict[Path, dict]:
@@ -278,6 +305,8 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
     if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
         return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
                 f"{counted_ventd_argv(run.case)}")
+    if record["_format"] >= 2 and counted_argv_problem(record.get("ventd_argv")):
+        return f"receipt ventd_argv: {counted_argv_problem(record.get('ventd_argv'))}"
     expected = EXPECTED_VENTD_EXIT[run.case]  # run.case maps the fixed run to none
     warpd_exit, ventd_exit = record.get("warpd_exit"), record.get("ventd_exit")
     if type(warpd_exit) is not int or type(ventd_exit) is not int or warpd_exit != 0 or ventd_exit != expected:
