@@ -182,7 +182,14 @@ class EvidenceTest(unittest.TestCase):
         log = f"{batch}/table-1.jsonl"
         status = f"run1-status {log} ventd=3 warpd=0\n"
         ok = f"run1-hashes {batch} ok\n" + status
-        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0)["runner_verdict"], "COUNTED")
+        one = dict(members={0}, member_tids={0})
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, **one)["runner_verdict"], "COUNTED")
+        for members, tids, why in [({0, 1}, {0}, "member slots [0, 1]"), ({1}, {0}, "member slots [1]"),
+                                   ({0}, {0, 1}, "member thread indexes [0, 1]")]:
+            with self.subTest(why=why):
+                verdict = runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, members=members, member_tids=tids)
+                self.assertEqual(verdict["runner_verdict"], "VOID")
+                self.assertIn(why, verdict["runner_note"])
         for args, why in [((status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines for " + batch),
                           (("run1-hashes /tmp/ln ok\n" + status, 0, "FAIL_DETECTED", 0), "0 binary re-hash lines"),
                           (("run1: libwarp.so hash x differs\n", 3, "VOID", 0), "0 binary re-hash lines"),
@@ -195,10 +202,10 @@ class EvidenceTest(unittest.TestCase):
                             "FAIL_DETECTED", 0),
                            "0 status lines")]:
             with self.subTest(why=why):
-                verdict = runner_verdict("table", log, *args)
+                verdict = runner_verdict("table", log, *args, **one)
                 self.assertEqual(verdict["runner_verdict"], "VOID")
                 self.assertIn(why, verdict["runner_note"])
-        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True)["runner_verdict"],
+        self.assertEqual(runner_verdict("table", log, ok, 0, "FAIL_DETECTED", 0, smoke=True, **one)["runner_verdict"],
                          "SMOKE")
 
     def test_counted_binaries_need_a_clean_build_record_at_the_pinned_commit(self):

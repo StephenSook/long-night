@@ -52,7 +52,7 @@ sys.path.insert(0, str(ROOT))
 
 from host.refmodel import scenario  # noqa: E402
 from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT,  # noqa: E402
-                                   WARPD_MEMBER, canonical_event, counted_ventd_argv)
+                                   WARPD_MEMBER, canonical_event, counted_ventd_argv, read_run)
 
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -145,13 +145,16 @@ def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str,
 
 
 def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outcome: str, verify_rc: int,
-                   note: str = "", smoke: bool = False) -> dict:
+                   note: str = "", smoke: bool = False, *, members: set | frozenset, member_tids: set | frozenset) -> dict:
     """Decide whether one run counts, from run1.sh's status line and the pulled log.
 
     COUNTED needs exactly one line saying run1.sh re-hashed the binaries in
     the run's own batch folder, exactly one status line for this run's log, the guest
     command's exit 0, warpd exit 0, the ventd exit the case requires, a log
-    that verifies and is not VOID, and a counted (not smoke) run.
+    that verifies and is not VOID, a counted (not smoke) run, and a log whose
+    member events all come from member 0, thread 0. Quiescence is proven for
+    one single-thread member only (docs/ASSUMPTIONS.md), so a counted run with
+    a second member or thread is refused here, not only by the final check.
     """
     lines = re.findall(rf"^run1-status {re.escape(remote_log)} ventd=(\d+) warpd=(\d+)$", stdout, re.M)
     batch = posixpath.dirname(remote_log)
@@ -166,6 +169,10 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
         f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
         f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}" if ventd_exit != EXPECTED_VENTD_EXIT[case] else "",
         "the log is VOID" if outcome == "VOID" else "",
+        f"member slots {sorted(members)} in the log; a counted run has one member, slot 0"
+        if not set(members) <= {0} else "",
+        f"member thread indexes {sorted(member_tids)} in the log; a counted member has one thread"
+        if not set(member_tids) <= {0} else "",
         f"the log does not verify (rc {verify_rc})" if verify_rc != 0 else "",
     ) if w]
     verdict = "SMOKE" if smoke else ("VOID" if why else "COUNTED")
@@ -216,8 +223,14 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
     footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(log)],
                             capture_output=True, text=True)
+    try:
+        run = read_run(log)
+        members, member_tids = run.members, run.member_tids
+    except (OSError, ValueError) as error:
+        note = "; ".join(filter(None, [note, f"log unreadable: {error}"]))
+        members, member_tids = frozenset({-1}), frozenset()
     status = runner_verdict(case, remote_log, res.stdout, res.returncode, footer["outcome"], verify.returncode,
-                            note, smoke)
+                            note, smoke, members=members, member_tids=member_tids)
     return {
         "run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(),
         "outcome": footer["outcome"], "failure_vns": footer["failure_vns"],
