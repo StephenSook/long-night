@@ -600,7 +600,9 @@ html.booting .shutter {
 @media (max-width: 480px) {
   .block { border-width: 2px; font-size: .62rem; }
   .stack-state { min-height: 4.6em; }
-  .clock-actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.5fr; gap: 8px; }
-  .clock-actions .button { min-width: 0; padding-inline: .3em; font-size: .92rem; }
+  /* Three buttons to a row, so "← Week" keeps its padding. Jump to end takes the row below. */
+  .clock-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .clock-actions .button { min-width: 0; padding-inline: .5em; font-size: .95rem; }
+  #jump { grid-column: 1 / -1; }
   .stamp { font-size: 1.2rem; }
 }
