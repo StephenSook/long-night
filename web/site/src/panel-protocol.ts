@@ -25,6 +25,27 @@ export type Fault = ReplayMode & {
   receipt_sha256: string | null; forecast_interval?: [number, number]
 }
 
+/**
+ * The hash row on the fault card. A replay carries the log's normalized event hash.
+ * The live bench sends no receipt hash, and the row says so instead of "Pending".
+ */
+export function faultHashRow(fault: Fault): { label: string; value: string } {
+  if (fault.mode === 'REPLAY') return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'Unavailable' }
+  return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'No receipt hash for this live bench' }
+}
+
+const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * The guest's real date may sit beside a virtual day only on the bench machine itself:
+ * in LIVE mode, on a page served from that machine. Replay mode and the deployed site
+ * render no guest date at all.
+ */
+export function guestDateView(state: LinkState, hostname: string, guestDate: string | undefined):
+  { show: false } | { show: true; text: string } {
+  return state === 'LIVE' && localHosts.has(hostname) && guestDate ? { show: true, text: guestDate } : { show: false }
+}
+
 export type PanelEvent = Hello | Breath | Twin | Fault |
   (ReplayMode & ({ type: 'date'; guest_date: string } | { type: 'watchdog'; state: 'UP' | 'DOWN' } | { type: 'heartbeat' }))
 

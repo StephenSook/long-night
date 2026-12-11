@@ -1,6 +1,6 @@
 import './styles/panel.css'
 import { formatDay, loadEvidence, sourceLabel } from './evidence'
-import { bridgeAddress, defaultBridge, PanelLink, type Fault, type Hello, type LinkState,
+import { bridgeAddress, defaultBridge, faultHashRow, guestDateView, PanelLink, type Fault, type Hello, type LinkState,
   type PanelEvent, type Twin, type TwinName } from './panel-protocol'
 import { byId } from './shared'
 
@@ -12,11 +12,13 @@ const replayButton = byId<HTMLButtonElement>('panel-replay')
 const reconnectButton = byId<HTMLButtonElement>('panel-reconnect')
 const replayFile = byId('replay-file')
 const faultCard = byId('panel-fault')
-const guestDate = byId('guest-date')
+const footer = byId('panel-footer')
 const watchdog = byId('panel-watchdog')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const windowSamples = 48
 let selectedBridge = bridgeAddress(defaultBridge)
+let linkState: LinkState = 'CONNECTING'
+let lastGuestDate: string | undefined
 
 class Trace {
   private points: { seq: number; value: number }[] = []
@@ -106,7 +108,32 @@ function drawSoon() {
   }, reducedMotion.matches ? 400 : 100)
 }
 
+/** Builds the guest date block only while guestDateView allows it, and removes it otherwise. */
+function drawGuestDate() {
+  const view = guestDateView(linkState, location.hostname, lastGuestDate)
+  let block = document.getElementById('guest-date-block')
+  if (!view.show) {
+    block?.remove()
+    return
+  }
+  if (!block) {
+    block = document.createElement('div')
+    block.id = 'guest-date-block'
+    const heading = document.createElement('h2')
+    heading.textContent = 'Guest date'
+    const value = document.createElement('p')
+    value.id = 'guest-date'
+    value.className = 'mono'
+    block.append(heading, value)
+    footer.prepend(block)
+  }
+  const value = byId('guest-date')
+  if (value.textContent !== view.text) value.textContent = view.text
+}
+
 function showLink(state: LinkState, note: string, finished = false) {
+  linkState = state
+  drawGuestDate()
   if (stateChip.textContent !== state) stateChip.textContent = state
   stateChip.dataset.state = state
   if (streamNote.textContent !== note) streamNote.textContent = note
@@ -118,11 +145,12 @@ function showLink(state: LinkState, note: string, finished = false) {
 function reset() {
   cancel()
   hello = undefined
-  replayButton.textContent = 'Replay the recorded run'
+  replayButton.textContent = 'Replay the reference model'
   replayFile.hidden = true
   faultCard.hidden = true
   byId('fault-announcement').textContent = ''
-  guestDate.textContent = 'Unavailable'
+  lastGuestDate = undefined
+  drawGuestDate()
   watchdog.textContent = 'Watchdog unavailable'
   delete watchdog.dataset.state
   traces.rt.reset()
@@ -135,8 +163,9 @@ function showFault(fault: Fault) {
   const day = fault.virtual_day.toFixed(6)
   byId('fault-title').textContent = title
   byId('fault-day').textContent = day
-  byId('fault-hash-label').textContent = fault.mode ? 'Log SHA-256' : 'Receipt SHA-256'
-  byId('fault-hash').textContent = fault.receipt_sha256 ?? 'Pending'
+  const hash = faultHashRow(fault)
+  byId('fault-hash-label').textContent = hash.label
+  byId('fault-hash').textContent = hash.value
   byId('fault-forecast-row').hidden = !fault.forecast_interval
   byId('fault-forecast').textContent = fault.forecast_interval?.join(' to ') ?? ''
   const announcement = `Planted defect. ${title}. Virtual day ${day}.`
@@ -169,7 +198,8 @@ function applyEvent(event: PanelEvent) {
       showFault(event)
       break
     case 'date':
-      guestDate.textContent = event.guest_date
+      lastGuestDate = event.mode === 'REPLAY' ? undefined : event.guest_date
+      drawGuestDate()
       break
     case 'watchdog':
       watchdog.dataset.state = event.state
@@ -298,7 +328,7 @@ async function replay() {
     }, 100)
   } catch {
     if (controller.signal.aborted) return
-    showLink('REPLAY', 'The recorded run could not be loaded.', true)
+    showLink('REPLAY', 'The reference model log could not be loaded.', true)
     replayButton.hidden = false
   }
 }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e1a">
-  <meta name="description" content="Check each Long Night run log in your browser: the file, its event hash and the rule written before the run. Prototype, not for real-world use. Not a medical device.">
+  <meta name="description" content="Check each Long Night run log: the browser recomputes the normalized event hash and checks the day rule. Prototype, not for real-world use. Not a medical device.">
   <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
   <title>Evidence | Long Night</title>
 </head>
@@ -24,11 +24,11 @@
     <section class="doc-hero frame" aria-labelledby="evidence-heading">
       <p class="pill pill-lamp">Run verification</p>
       <h1 id="evidence-heading">Check the evidence</h1>
-      <p class="lede">Your browser reads each log, recomputes its event hash and applies the rule written down before the run.</p>
+      <p class="lede">The browser recomputes the normalized event hash and checks the displayed day rule. Use the Python verifier for the full check.</p>
       <ol class="checks" aria-label="What each verdict checks">
         <li><span aria-hidden="true">1</span>The file loads</li>
-        <li><span aria-hidden="true">2</span>The SHA-256 matches</li>
-        <li><span aria-hidden="true">3</span>The pre-registered rule holds</li>
+        <li><span aria-hidden="true">2</span>The normalized event hash matches</li>
+        <li><span aria-hidden="true">3</span>The displayed day rule holds</li>
       </ol>
     </section>
     <section class="doc-body frame" aria-label="Run logs">
