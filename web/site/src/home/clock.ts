@@ -7,7 +7,6 @@ import { fill, milestoneTitle, reading, titles } from './words'
 interface Marker {
   at: bigint
   item: HTMLElement
-  check: HTMLElement
 }
 
 const states = {
@@ -64,12 +63,11 @@ export function clockView(player: Player): View {
       const text = node('span', '', 'milestone-text')
       text.append(node('strong', milestoneTitle(run, milestone)), node('span', reading(milestone.sample)))
       const check = node('span', '✓ Reached', 'milestone-check')
-      check.hidden = true
       button.append(node('span', `Day ${formatDay(milestone.at)}`, 'mono milestone-day'), text, check)
       button.addEventListener('click', () => player.seek(milestone.at))
       if (index === all.length - 1 && run.failure !== null) item.classList.add('last-failed')
       item.append(button)
-      return { at: milestone.at, item, check }
+      return { at: milestone.at, item }
     })
     list.replaceChildren(...markers.map((marker) => marker.item))
 
@@ -111,7 +109,6 @@ export function clockView(player: Player): View {
           { duration: 450, easing: 'cubic-bezier(.34, 1.56, .64, 1)' })
       }
       marker.item.classList.toggle('reached', hit)
-      marker.check.hidden = !hit
     }
     if (announce) announcement.textContent = `Virtual day ${day}. ${states[key].word}. ${value}.`
   }

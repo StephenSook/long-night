@@ -285,7 +285,8 @@ html.booting .shutter {
   width: 100%;
   min-height: 48px;
   padding: 7px 12px;
-  border: 2px dashed rgba(245, 236, 215, .6);
+  /* One border width in both states, so reaching a card never moves the layout. */
+  border: var(--stroke) dashed rgba(245, 236, 215, .6);
   border-radius: var(--radius);
   background: transparent;
   color: var(--paper);
@@ -296,9 +297,11 @@ html.booting .shutter {
 .milestone-text { display: grid; line-height: 1.25; }
 .milestone-text strong { font-size: .98rem; }
 .milestone-text span { font-size: .82rem; }
-.milestone-check { font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.milestone-check { visibility: hidden; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.reached .milestone-check { visibility: visible; }
 .reached .milestone {
-  border: var(--stroke) solid var(--ink);
+  border-style: solid;
+  border-color: var(--ink);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
