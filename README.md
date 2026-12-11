@@ -1,5 +1,7 @@
 # Long Night
 
+**Judges:** start with [JUDGES.md](JUDGES.md), three minutes with no QNX setup.
+
 A ventilator engineer sees today the day their machine would break after months without a restart, long before any patient is on it.
 
 Built on QNX 8.0. A development and test tool, prototype, not for real-world use: it runs on QNX in QEMU on a Mac. The real long soak still runs for sign-off.

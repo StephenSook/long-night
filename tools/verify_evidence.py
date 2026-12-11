@@ -45,6 +45,7 @@ RECEIPT_FORMATS = {"longnight-receipt/1": 1, "longnight-receipt/2": 2, RECEIPT_F
 LEGACY_RECEIPTS = {"evidence/counted-2/runs.json":
                    "61d42227289fe26cb0d744c1ce26666a353243bec9c8f107786c94bf3f5b2821"}
 RUNDEF = ROOT / "scenarios" / "runs" / "counted.json"
+FORECAST_PLAN = ROOT / "scenarios" / "runs" / "forecast.json"
 RECEIPT_BINARIES = ("warp-run", "warpd", "libwarp.so", "ventd")
 # Every run of a case must come from one build on one guest.
 SHARED_IN_CASE = ("binary_sha256", "code_sha", "guest_uname", "qemu_cmd_sha256", "warp_run_argv")
@@ -327,8 +328,13 @@ def load_receipts(path: Path) -> dict[Path, dict]:
     return receipts
 
 
-def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | None:
-    """Why the runner's receipt does not back this log as a counted run, or None."""
+def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict],
+                    ventd_argv: list[str] | None = None) -> str | None:
+    """Why the runner's receipt does not back this log as a counted run, or None.
+
+    ventd_argv, when given, is the exact planned command line (the forecast
+    runs add --seed); otherwise it comes from scenarios/runs/counted.json.
+    """
     record = receipts.get(path.resolve())
     if record is None:
         return "no runner receipt names this log"
@@ -363,10 +369,13 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
         if not re.fullmatch(rf"/tmp/ln/batch-{re.escape(str(record.get('code_sha'))[:12])}-[0-9a-f]{{12}}/libwarp\.so",
                             lib):
             return f"receipt launch: warp-run --lib {lib} is not this commit's hashed batch library"
-    if record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
+    if ventd_argv is not None:
+        if record.get("ventd_argv") != ventd_argv:
+            return f"receipt ventd_argv {record.get('ventd_argv')} differs from the planned {ventd_argv}"
+    elif record["_format"] >= 2 and record.get("ventd_argv") != counted_ventd_argv(run.case):
         return (f"receipt ventd_argv {record.get('ventd_argv')} differs from scenarios/runs/counted.json "
                 f"{counted_ventd_argv(run.case)}")
-    if record["_format"] >= 2 and counted_argv_problem(record.get("ventd_argv")):
+    if ventd_argv is None and record["_format"] >= 2 and counted_argv_problem(record.get("ventd_argv")):
         return f"receipt ventd_argv: {counted_argv_problem(record.get('ventd_argv'))}"
     expected = EXPECTED_VENTD_EXIT[run.case]  # run.case maps the fixed run to none
     warpd_exit, ventd_exit = record.get("warpd_exit"), record.get("ventd_exit")
@@ -673,6 +682,54 @@ def verify_coverage(path: Path, root: Path) -> bool:
     return ok
 
 
+def verify_forecast(path: Path) -> bool:
+    """The on-target forecast runs of docs/PREREG.md (scenarios/runs/forecast.json).
+
+    Each planned seed has exactly one run, in plan order. Each run's log must
+    be bound to its receipt (log bytes, header, launch, exits), must be exactly
+    the host model's run for its seed, and the forecast recomputed from the
+    log's own samples up to the cutoff day must equal the receipt and put the
+    log's own failure day inside the 95% interval.
+    """
+    from host.forecast import forecast_of_log
+
+    plan = json.loads(FORECAST_PLAN.read_text(encoding="utf-8"))
+    receipts = load_receipts(path)
+    runs = [(target, r) for target, r in receipts.items() if r.get("run_kind") == "forecast"]
+    seeds = [r.get("seed") for _, r in runs]
+    if seeds != plan["seeds"] or len(runs) != len(receipts):
+        print(f"forecast: the runs' seeds {seeds} are not the planned seeds {plan['seeds']}: FAIL")
+        return False
+    hits = 0
+    for target, record in runs:
+        seed = record["seed"]
+        try:
+            run = read_run(target)
+        except (OSError, ValueError) as error:
+            print(f"seed {seed}: the log does not read ({error}): FAIL")
+            continue
+        problem = receipt_problem(target, run, receipts,
+                                  ventd_argv=[*counted_ventd_argv(plan["case"]), "--seed", str(seed)])
+        if problem is None and (run.scenario, run.seed, run.case) != (plan["scenario"], seed, plan["case"]):
+            problem = f"the log is {run.scenario} seed {run.seed} case {run.case}"
+        if problem is None and not passes_window(run):
+            problem = "the log is not the host model's run for its seed"
+        if problem is None:
+            again = forecast_of_log(target, seed, plan["cutoff_day"], plan["resamples"])
+            if again != record.get("forecast"):
+                problem = "the forecast recomputed from the log differs from the receipt"
+            elif not again["hit"]:
+                problem = f"failure day {again['failure_day']} is outside [{again['low']}, {again['high']}]"
+        if problem:
+            print(f"seed {seed}: {problem}: FAIL")
+            continue
+        hits += 1
+        print(f"seed {seed}: failure day {again['failure_day']} inside [{again['low']}, {again['high']}]: PASS")
+    ok = hits == len(plan["seeds"])
+    print(f"forecast {hits}/{len(plan['seeds'])} failure days inside their 95% interval: {'PASS' if ok else 'FAIL'}")
+    return ok
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs="*", type=Path)
@@ -682,9 +739,11 @@ def main() -> int:
                         help="with --counted, check the logs alone (for evidence/counted/, made before receipts)")
     parser.add_argument("--prereg", action="store_true")
     parser.add_argument("--coverage", type=Path)
+    parser.add_argument("--forecast", type=Path, metavar="RUNS_JSON",
+                        help="check the on-target forecast runs (evidence/forecast-on-target/runs.json)")
     args = parser.parse_args()
-    if not (args.logs or args.prereg or args.coverage) or (args.counted and not args.logs):
-        parser.error("provide logs, --prereg or --coverage")
+    if not (args.logs or args.prereg or args.coverage or args.forecast) or (args.counted and not args.logs):
+        parser.error("provide logs, --prereg, --coverage or --forecast")
     if args.counted and bool(args.runs) == args.no_receipts:
         parser.error("--counted needs --runs RUNS_JSON, or --no-receipts to check the logs alone")
     ok = True
@@ -706,6 +765,7 @@ def main() -> int:
     for label, check in (
         ("prereg", (lambda: verify_prereg(ROOT)) if args.prereg else None),
         ("coverage", (lambda: verify_coverage(args.coverage, ROOT)) if args.coverage else None),
+        ("forecast", (lambda: verify_forecast(args.forecast)) if args.forecast else None),
     ):
         if check is None:
             continue

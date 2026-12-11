@@ -78,5 +78,89 @@ class CommittedForecastTest(unittest.TestCase):
                 self.assertTrue(again["hit"])
 
 
+def FIRST_TICK_LATER(text: str) -> str:
+    """Move the first virtual hour's two events (an alarm_add and a table_used) 1 ns later."""
+    return text.replace(":3600000000000}", ":3600000000001}")
+
+
+def REHASH_FOOTER(text: str) -> str:
+    """Rewrite the log's own footer hash to match its (edited) events."""
+    import hashlib
+    from tools.verify_evidence import canonical_event
+    lines = text.splitlines()
+    records = [json.loads(line) for line in lines]
+    events = [r for r in records if r.get("type") == "event"]
+    footer = dict(records[-1], normalized_sha256=hashlib.sha256(b"\n".join(map(canonical_event, events))).hexdigest())
+    lines[-1] = json.dumps(footer, sort_keys=True, separators=(",", ":"))
+    return "\n".join(lines) + "\n"
+
+
+class VerifyForecastTest(unittest.TestCase):
+    """tools/verify_evidence.py --forecast: the judge's check of the on-target forecast runs."""
+
+    RUNS = ROOT / "evidence" / "forecast-on-target" / "runs.json"
+
+    def verify(self, runs: Path):
+        import subprocess
+        return subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "verify_evidence.py"), "--forecast", str(runs)],
+                              capture_output=True, text=True, cwd=ROOT)
+
+    def copy(self, *edits, resign=False) -> Path:
+        """A copy of the forecast receipts and logs, with the edits applied to the first log.
+
+        resign also rewrites that receipt's log and event hashes, as an editor
+        with write access to runs.json would.
+        """
+        import hashlib
+        from tools.verify_evidence import read_run
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        manifest = json.loads(self.RUNS.read_text())
+        for i, record in enumerate(manifest["runs"]):
+            text = (ROOT / record["log"]).read_text()
+            for edit in edits if i == 0 else ():
+                changed = edit(text)
+                self.assertNotEqual(changed, text)
+                text = changed
+            log = tmp / Path(record["log"]).name
+            log.write_text(text)
+            record["log"] = str(log)  # absolute: ROOT / an absolute path is that path
+            if i == 0 and resign:
+                record["log_sha256"] = hashlib.sha256(log.read_bytes()).hexdigest()
+                record["normalized_sha256"] = read_run(log).digest
+        runs = tmp / "runs.json"
+        runs.write_text(json.dumps(manifest))
+        return runs
+
+    def test_the_committed_runs_pass_5_of_5(self):
+        res = self.verify(self.RUNS)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("forecast 5/5 failure days inside their 95% interval: PASS", res.stdout)
+        self.assertEqual(res.stdout.splitlines()[-1], "verdict: PASS")
+
+    def test_one_tick_moved_fails_on_the_logs_own_hash(self):
+        res = self.verify(self.copy(FIRST_TICK_LATER))
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("seed 20000: the log does not read (normalized_sha256 mismatch): FAIL", res.stdout)
+        self.assertIn("forecast 4/5", res.stdout)
+
+    def test_with_the_footer_rehashed_it_fails_on_the_receipt(self):
+        res = self.verify(self.copy(FIRST_TICK_LATER, REHASH_FOOTER))
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("seed 20000: log bytes differ from the runner receipt (log_sha256): FAIL", res.stdout)
+
+    def test_with_the_receipt_rehashed_too_it_fails_on_the_model(self):
+        res = self.verify(self.copy(FIRST_TICK_LATER, REHASH_FOOTER, resign=True))
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("seed 20000: the log is not the host model's run for its seed: FAIL", res.stdout)
+
+    def test_a_missing_seed_fails(self):
+        runs = self.copy()
+        manifest = json.loads(runs.read_text())
+        manifest["runs"] = manifest["runs"][1:]
+        runs.write_text(json.dumps(manifest))
+        res = self.verify(runs)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("are not the planned seeds", res.stdout)
+
 if __name__ == "__main__":
     unittest.main()
