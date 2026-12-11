@@ -4,16 +4,16 @@
 
 Engineers who keep ventilators running can watch a ventilator-style program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. The engine runs our own single-threaded test program, `ventd`, and supports only the calls marked COVERED in `docs/coverage.json`. This demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
 
-We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs; the release with the upstream fix ran to day 100 in 5 of 5. Our glue gives it a clock, a loopback broker and a link that takes one byte per write, our choice: the bug needs a partial write, which a TCP socket gives when its send buffer is full.
+We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs; the release with the upstream fix ran to day 100 in 5 of 5. Our glue gives it a clock, an in-process broker and a transport that accepts at most one byte per send call. That is our choice: it makes each send incomplete after its first call, which the bug needs.
 
 ## 2. Watch (1 minute)
 
 - Film: [FILM]
-- Site: https://long-night-web.vercel.app (the logs at `/evidence`, checked in your browser; the twin panel at `/panel`, a recorded bench from the QNX guest).
+- Site: https://long-night-web.vercel.app (on `/evidence` your browser checks the 15 counted `ventd` logs and the page lists the Python checks for the other sets; the twin panel at `/panel` replays a recorded bench from the QNX guest).
 
 ## 3. Check it without QNX (1 minute)
 
-You need Python 3 and git, nothing else. Use a full clone: several checks read the git history. On 2026-12-11 we ran every command below from a fresh clone on a Mac (Python 3.14.7) and on Linux (the `python:3.12` Docker image, Python 3.12.16, aarch64). Both printed exactly the output shown. The number of evidence commits in the PREREG line grows as evidence is added; the line must end in PASS.
+You need Python 3.11 or later and git, nothing else. The system Python 3.9 on a Mac fails these checks. Use a full clone: several checks read the git history. On 2026-12-11 we ran every command below from a fresh clone on a Mac (Python 3.14.7) and on Linux (the `python:3.12` and `python:3.11` Docker images, Python 3.12.16 and 3.11.18, aarch64). Each printed exactly the output shown. The number of evidence commits in the PREREG line grows as evidence is added; the line must end in PASS.
 
 ```sh
 git clone https://github.com/StephenSook/long-night.git
@@ -34,7 +34,7 @@ verdict: PASS
 exit 0
 ```
 
-**Several processes and threads.** With `warpd --hold`, warpd stops every member process before it reads any thread, so each scan reads the whole group at one moment. 25 counted runs, 5 per case, under their own PREREG section written before them: two processes whose deadlines tie (mp-ties), one process with two threads (mp-threads), two processes passing QNX messages (mp-msg), a real timed wait that must make the run VOID (mp-refuse), and a deadlock that must be reported as a stall (mp-stall). The check binds each log to its receipt and its exact launch, and checks that the PREREG section came before each run's code in git history.
+**Several processes and threads.** With `warpd --hold`, warpd stops every member process before it reads any thread, so a scan in which each thread reads as quiet shows the whole group was quiet together when the last member stopped. 25 counted runs, 5 per case, under their own PREREG section, committed before the code they ran: two processes whose deadlines tie (mp-ties), one process with two threads (mp-threads), two processes passing QNX messages (mp-msg), a real timed wait that must make the run VOID (mp-refuse), and a deadlock that must be reported as a stall (mp-stall). The check binds each log to its receipt and its exact launch, and checks in git history that the PREREG section was committed before each run's code.
 
 ```sh
 python3 -I tools/verify_evidence.py --counted-mp evidence/counted-mp/runs.json; echo "exit $?"
@@ -50,7 +50,7 @@ verdict: PASS
 exit 0
 ```
 
-**A real program.** coreMQTT `v2.2.0` and `v2.3.0`, upstream source pinned file by file (`realprog/coremqtt/pins.json`), 5 runs each to virtual day 100. The rule, written before the runs: `v2.2.0` fails inside the bug's span of day 49.710038 to 49.710270, `v2.3.0` reaches day 100 with no failure, one hash per release. The check also reads each run's launch transcript and the surface check of both binaries.
+**A real program.** coreMQTT `v2.2.0` and `v2.3.0`, upstream source pinned file by file (`realprog/coremqtt/pins.json`), 5 runs each, each set to run to virtual day 100. The rule, committed before the logs: `v2.2.0` fails inside the bug's span of day 49.710038 to 49.710270, `v2.3.0` reaches day 100 with no failure, one hash per release. The check also reads each run's launch transcript and the surface check of both binaries.
 
 ```sh
 python3 -I tools/verify_realprog.py; echo "exit $?"
@@ -65,7 +65,7 @@ verdict: PASS
 exit 0
 ```
 
-**The coverage register.** 49 rows. Each of the 33 COVERED rows needs a green run on the guest, a red run with a mutant library that leaves the wrapper out, and a static check of both libraries. The other 16 rows are UNCOVERED, each with its reason.
+**The coverage register.** 49 rows. Each of the 33 COVERED rows needs a green run on the guest, a red run with a mutant library that leaves out the wrapper and the libc call chain it reaches, and a static check of both libraries. The other 16 rows are UNCOVERED, each with its reason.
 
 ```sh
 python3 -I tools/verify_evidence.py --coverage docs/coverage.json; echo "exit $?"
@@ -94,7 +94,7 @@ verdict: PASS
 exit 0
 ```
 
-**The rules came first.** `docs/PREREG.md` is append-only. This walks the git history and fails if any commit changed or removed one of its lines, or if any evidence file was added before its first commit.
+**The rules came first.** `docs/PREREG.md` is append-only. This walks the git history and fails if any commit changed or removed one of its lines, or if any evidence file was added in a commit that does not come after its first commit. It checks commit order, not clock time.
 
 ```sh
 python3 -I tools/verify_evidence.py --prereg; echo "exit $?"
@@ -152,7 +152,7 @@ Each row names the code and a log from the QNX 8.0 guest. `docs/QNX-MAP.md` has 
 - **Not a medical device, and a prototype.** `ventd` is a ventilator-style test program with planted defects. Long Night is not for real-world use. It runs on QNX 8.0 in QEMU on a Mac and has not been run on hardware.
 - **Groups with several processes or threads.** The counted `ventd` runs have one process with one thread. The multi-process counted runs cover the five cases above, run with `warpd --hold`. A group that a process outside it acts on is not covered: an outside post or message can wake a member after the scan. Without `--hold`, runs with more processes or threads are development runs and are never counted (`docs/ASSUMPTIONS.md`, "Engine limits").
 - **Uncovered calls.** 16 of the 49 rows in `docs/coverage.json` are UNCOVERED, for example `TimerTimeout` with a future deadline on another kernel call, `pthread_mutex_timedlock`, `sigtimedwait`, `ClockCycles`, `alarm`, `setitimer` and direct reads of the system page. A program that uses them is outside what we show. A wait under a real kernel timeout is found by sampling, so a short one can be missed.
-- **One real program, one bug.** coreMQTT ran with our glue: its link takes one byte per write, which the bug needs. That is one documented bug in one library, not a claim about other programs.
+- **One real program, one bug.** coreMQTT ran with our glue: its in-process transport accepts at most one byte per send call, which makes the incomplete send the bug needs. That is one documented bug in one library, not a claim about other programs.
 - **Recorded before the last merges.** The coverage register and the coreMQTT runs were recorded at code `4cda82c`, before the multi-process warpd changes were merged. The counted `ventd` runs are at `3b3932f` and the multi-process runs at `370457d`. Each set's receipts name the code it ran at.
 - **The forecast is not calibrated by these runs.** 5 of 5 is the pass rule written in `docs/PREREG.md` before the runs. Five runs do not calibrate a 95% interval. A fresh host calibration met the coverage band for one workload and fell below it for the other (`docs/FORECAST.md`), so the interval stays labelled uncalibrated.
 - **The benches are not counted.** The twin bench under SLM, the boot check and the planted failures are development runs.
