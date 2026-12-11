@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e1a">
+  <meta name="description" content="Watch the real-time and virtual-time Long Night test daemons side by side.">
+  <link rel="icon" href="/art/mark.svg" type="image/svg+xml">
+  <title>Twin panel | Long Night</title>
+</head>
+<body class="ground-ink panel">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-row">
+      <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="/evidence">Evidence</a>
+        <a href="/judge">Judge guide</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="frame panel-main" tabindex="-1">
+    <div class="panel-heading">
+      <h1>Twin panel</h1>
+      <details id="panel-setup">
+        <summary class="button button-small">Setup</summary>
+        <form id="bridge-form">
+          <label for="bridge-address">Bridge address</label>
+          <input id="bridge-address" type="text" inputmode="url" spellcheck="false" autocomplete="off"
+            aria-describedby="setup-error" value="http://127.0.0.1:8091">
+          <button class="button button-lamp button-small" type="submit">Connect</button>
+          <p id="setup-error" role="alert"></p>
+        </form>
+      </details>
+    </div>
+
+    <section class="panel-link" aria-label="Stream">
+      <div id="stream-status" class="panel-link-status" role="status">
+        <strong id="stream-state" class="pill pill-lamp" data-state="CONNECTING">CONNECTING</strong>
+        <span id="stream-note">Waiting for the guest.</span>
+      </div>
+      <div class="panel-actions">
+        <button id="panel-replay" class="button button-lamp button-small" type="button" hidden>Replay the recorded run</button>
+        <button id="panel-reconnect" class="button button-small" type="button" hidden>Reconnect</button>
+      </div>
+      <p id="replay-file" class="mono" hidden></p>
+    </section>
+
+    <div class="panel-twins">
+      <section id="rt-twin" class="panel-twin" aria-labelledby="rt-title">
+        <div class="panel-twin-header">
+          <div><p class="panel-clock mono">Real time</p><h2 id="rt-title">ventd-rt</h2></div>
+          <strong id="rt-state" class="pill pill-ink">NO DATA</strong>
+        </div>
+        <div class="panel-trace">
+          <svg viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true">
+            <path id="rt-line"></path>
+          </svg>
+          <p id="rt-empty">Waiting for breaths</p>
+        </div>
+        <dl class="panel-meta mono">
+          <div><dt>PID</dt><dd id="rt-pid">Unavailable</dd></div>
+          <div><dt>Restarts</dt><dd id="rt-restarts">Unavailable</dd></div>
+          <div id="rt-exe-row" hidden><dt>Binary SHA-256</dt><dd id="rt-exe"></dd></div>
+        </dl>
+      </section>
+      <section id="aged-twin" class="panel-twin" aria-labelledby="aged-title">
+        <div class="panel-twin-header">
+          <div><p class="panel-clock mono">Virtual time</p><h2 id="aged-title">ventd-aged</h2></div>
+          <strong id="aged-state" class="pill pill-ink">NO DATA</strong>
+        </div>
+        <div class="panel-trace">
+          <svg viewBox="0 0 600 180" preserveAspectRatio="none" aria-hidden="true">
+            <path id="aged-line"></path>
+          </svg>
+          <p id="aged-empty">Waiting for breaths</p>
+        </div>
+        <dl class="panel-meta mono">
+          <div><dt>PID</dt><dd id="aged-pid">Unavailable</dd></div>
+          <div><dt>Restarts</dt><dd id="aged-restarts">Unavailable</dd></div>
+          <div id="aged-exe-row" hidden><dt>Binary SHA-256</dt><dd id="aged-exe"></dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <section id="panel-fault" class="panel-fault" aria-labelledby="fault-title" hidden>
+      <div>
+        <p class="pill pill-ink">Planted defect</p>
+        <h2 id="fault-title"></h2>
+      </div>
+      <dl class="panel-fault-facts">
+        <div><dt>Virtual day</dt><dd id="fault-day" class="mono"></dd></div>
+        <div id="fault-forecast-row" hidden><dt>Forecast interval</dt><dd id="fault-forecast" class="mono"></dd></div>
+        <div><dt id="fault-hash-label">Receipt SHA-256</dt><dd id="fault-hash" class="mono"></dd></div>
+      </dl>
+    </section>
+    <p id="fault-announcement" class="sr-only" role="status"></p>
+
+    <footer class="panel-footer">
+      <div>
+        <h2>Guest date</h2>
+        <p id="guest-date" class="mono">Unavailable</p>
+      </div>
+      <p id="panel-watchdog" class="pill pill-ink">Watchdog unavailable</p>
+    </footer>
+    <p class="panel-prototype">Development prototype. Not for real-world use.</p>
+    <noscript><p>This panel needs JavaScript to receive events or replay the log.</p></noscript>
+  </main>
+  <script type="module" src="/src/panel.ts"></script>
+</body>
+</html>

@@ -11,11 +11,25 @@ npm run build
 npm run preview
 ```
 
-Vite builds separate HTML entries for Home, Evidence and Judge guide. The
-preview resolves `/`, `/evidence` and `/judge` directly. For Vercel, set the
+Vite builds separate HTML entries for Home, Evidence, Judge guide and Twin
+panel. The preview resolves `/`, `/evidence`, `/judge` and `/panel`. For Vercel, set the
 project root to `web/site`. The Vercel config serves `dist` with clean URLs.
 The verifier needs a secure browser context such as HTTPS or localhost for
 WebCrypto.
+
+## Twin panel
+
+Run `npm ci` and `npm run dev` here. Open `/panel` on the local site.
+
+- Mock. From the repo root, run `python3 -I host/mock_lnbridge.py`.
+  Use `--kill-stream-at 3` to test STREAM LOST or `--garbage-at 3` to
+  test STREAM ERROR. Restart the mock to replay from the start.
+- Guest. Start `lnbridge` on guest port 8080 when it is available. Forward
+  that port to `127.0.0.1:8091` in QEMU. Use Setup to change the bridge address.
+
+If the guest is unavailable, select **Replay the recorded run**. The
+panel loads a verified model log and labels it REFERENCE MODEL.
+See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
 
 ## Evidence files
 
