@@ -7,6 +7,7 @@ Use the disposable QNX 8.0 x86_64 QEMU quickstart guest and the local SDP 8.0 co
 Run on the host. The two generated scripts contain the command blocks from the article in the order shown below. Each output marker names one placeholder to fill.
 
 ```bash
+set -e
 work=$(mktemp -d "${TMPDIR:-/tmp}/qnx-slm-lab.XXXXXX")
 cp docs/codelab/src/heartbeatd.c docs/codelab/src/reporterd.c docs/codelab/src/slm.xml docs/codelab/src/test-restart.sh "$work/"
 
@@ -27,7 +28,8 @@ expected = [
     b"red", b"restored-green", b"cleanup",
 ]
 assert [name for name, _ in blocks] == expected
-assert article.count(b"PASTE REAL OUTPUT FROM THE GUEST DRY RUN") == 6
+# 6 placeholders before the first recorded run, 0 once its output is pasted in.
+assert article.count(b"PASTE REAL OUTPUT FROM THE GUEST DRY RUN") in (0, 6)
 (work / "build.sh").write_bytes(b"set -e\n" + blocks[0][1])
 with (work / "guest-run.sh").open("wb") as script:
     script.write(b"set -e\nstaging=$1\n")
@@ -86,7 +88,9 @@ Check every success signal before you fill the placeholders. Copy each section's
 | 7 | `restored-green` | The original XML yields a fresh PASS and exit 0. Paste at the test after restoring the rule. |
 | 8 | `cleanup` | Both lab PIDs are gone, the private node is gone, and the original system SLM PID is still present. Paste in **Clean up and try the next step**. |
 
-If the runner aborts before cleanup, read the lab log and inspect the guest's process list. Stop only the SLM process whose arguments include `-n /dev/slm_codelab`. Confirm the original system process is still present. Use a fresh guest snapshot before repeating. Keep the local capture private.
+If the runner aborts before cleanup, read the lab log and inspect the guest's process list. Stop only the SLM process whose arguments include `-n /dev/slm_codelab`. Confirm the original system process is still present. Keep the local capture private.
+
+On this image `/tmp` is on the guest disk and survives a reboot. Before repeating, remove `/tmp/qnx-slm-lab` and `/tmp/qnx-slm-lab-inbox` as root, or use a fresh guest disk; the preflight refuses to start while either exists.
 
 ## VERIFY items
 
@@ -96,6 +100,19 @@ If the runner aborts before cleanup, read the lab log and inspect the guest's pr
 4. **V4** Confirm the active query with a PID and `listall` return the expected component names on this image. Check the slog2 buffer filter and the timestamp-free tick lines on startup and after repair.
 5. **V5** Confirm `slay -9 -m pid` targets the saved lab heartbeat PID. Check its disappearance, the new active PID, the new ticks, and the unchanged reporter PID.
 6. **V6** Run the shell test against all three fresh instances. Confirm it checks for recovery up to 20 times and prints the check count when the heartbeat stays down. The test prints PIDs and restart counts without elapsed times. Require exit statuses 0, 1, and 0. The negative control passes the lab only when the test itself fails with status 1 for the missing restart.
+
+## Recorded run (2026-12-11)
+
+On a fresh boot of the ln QEMU guest (QNX 8.0 x86_64), with the article at `c70ad18`, every block ran as written and the runner printed `[complete]`. The article's six output blocks are that run's output, with trailing spaces removed; the PIDs belong to that run.
+
+- **V1** The XML loaded; `heartbeatd` started first (its start line comes first), `reporterd` after the ready file, and `reporterd` kept its PID through every repair.
+- **V2** `-r none` was accepted, the heartbeat's repair rule restarted it (green), and the copy without that line left it down (red, exit status 1), then green again with the original file. The lab checks recovery only; it does not measure the backoff delay.
+- **V3** The private node answered queries; stopping the saved instance removed the node and both lab PIDs, and the system SLM PID stayed the same.
+- **V4** `slmctl active -p` and `listall` returned the two component names; the filtered slog2 lines carry no timestamps.
+- **V5** `slay -9 -m pid` stopped only the saved heartbeat PID; a new PID started and logged ticks, and the reporter PID did not change.
+- **V6** The shell test gave exit statuses 0, 1 and 0, and the red run reported 20 checks.
+
+Two defects were found and fixed on the way (`c70ad18`): `stop_lab` checked for the stopped components before SLM had finished stopping them, and the green blocks skipped the test silently when the lab could not restart.
 
 ## Source notes
 

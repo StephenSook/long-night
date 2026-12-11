@@ -293,7 +293,12 @@ show_ticks "$(last_pid heartbeatd)"
 Check that both components are listed and that the heartbeat start record comes first. Look for ticks from that PID.
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+reporterd
+heartbeatd
+heartbeatd 1069086
+reporterd 1069087
+heartbeatd pid=1069086 tick=0
+heartbeatd pid=1069086 tick=1
 ```
 
 ## Kill the heartbeat and observe recovery
@@ -330,7 +335,11 @@ show_ticks "$new_pid"
 Look for a new heartbeat PID and a counter that starts over. Check that the reporter has kept its original PID.
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+heartbeatd 1069086
+reporterd 1069087
+heartbeatd 1286174
+heartbeatd pid=1286174 tick=0
+heartbeatd pid=1286174 tick=1
 ```
 
 ## Test the repair rule
@@ -424,7 +433,7 @@ sh test-restart.sh
 ```
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+PASS: heartbeatd PID 1482782 -> 1679392, restarts 0 -> 1, reporterd PID 1482783
 ```
 
 Make a copy of the config with only the heartbeat repair rule removed. Run the same test with that copy. The heartbeat must stay down, the reporter must stay active, and the test must exit with status 1.
@@ -442,7 +451,8 @@ printf 'Negative control exit status %s\n' "$red_status"
 ```
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID 1822751
+Negative control exit status 1
 ```
 
 Start with the original config again. Run the same test and check that it passes.
@@ -454,7 +464,7 @@ sh test-restart.sh
 ```
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+PASS: heartbeatd PID 2756638 -> 2953248, restarts 0 -> 1, reporterd PID 2756639
 ```
 
 ## Clean up and try the next step
@@ -469,7 +479,7 @@ printf 'System SLM PID %s still running; lab services stopped\n' "$system_pid"
 ```
 
 ```console
-PASTE REAL OUTPUT FROM THE GUEST DRY RUN
+System SLM PID 16386 still running; lab services stopped
 ```
 
 You used a dependency to set launch order, a file to check readiness, and a repair rule to bring back a stopped service. You also checked that your test catches a missing repair rule.
