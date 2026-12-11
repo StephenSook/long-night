@@ -12,6 +12,9 @@ records which binary each run used.
            the signalled thread as not quiet and waited for the unblock
            pulse, so the explicit _NTO_MI_UNBLOCK_REQ check is a guard.
   thread   a member starts a second thread: the run is VOID (planted_thread.c)
+  timedreply the member parks on warpd under a TimerTimeout for SEND and
+           REPLY: warpd must see the armed timeout and void the run with an
+           uncovered REPLY wait (planted_timed_reply.c)
   shortthread a second thread logs one line and exits before any scan:
            the request from a thread other than the first makes the run
            VOID (planted_short_thread.c)
@@ -182,6 +185,18 @@ def t_shortthread(args) -> int:
     return finish(p, "shortthread", args.label, checks)
 
 
+def t_timedreply(args) -> int:
+    p = run_planted("planted_timed_reply", "planted-timed-reply", warpd=args.warpd)
+    events, footer = load(p)
+    uncovered = [e["detail"] for e in events if e["kind"] == "uncovered" and e["member"] == WARPD_MEMBER]
+    checks = [
+        ("member exited 0", "member exit 0" in p.stdout),
+        ("warpd logged an uncovered REPLY wait", any(d.get("state") == "REPLY" for d in uncovered)),
+        ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p) == "VOID"),
+    ]
+    return finish(p, "timedreply", args.label, checks)
+
+
 ADMIT_CASES = [("12abc", 2), ("-5", 2), ("0", 2), ("99999999999", 2), ("", 2), (" 7", 2),
                ("$D", 1), ("$S", None)]
 
@@ -224,7 +239,7 @@ def t_admitarg(args) -> int:
 
 
 TESTS = {"signal": t_signal, "thread": t_thread, "deadtimer": t_deadtimer, "admit": t_admit, "utf8": t_utf8,
-         "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread}
+         "spawn": t_spawn, "admitarg": t_admitarg, "shortthread": t_shortthread, "timedreply": t_timedreply}
 
 
 def main(argv: list[str]) -> int:

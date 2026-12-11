@@ -240,20 +240,33 @@ const Park *park_of(pid_t pid, std::int32_t tid)
 // --- quiescence -----------------------------------------------------------
 
 // One thread: true if it cannot run until warpd or another member acts.
+// A member thread blocked with a real kernel timeout: the wait runs on real
+// time while virtual time stands still, so nothing after it can be trusted
+// and the run is VOID. Logged once per thread and state.
+void uncovered_wait(const Member &m, const procfs_status &st)
+{
+    unsigned s = st.state;
+    if (!uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) return;
+    char who[80];
+    std::snprintf(who, sizeof who, "{\"member\":%" PRIu32 ",\"state\":", m.slot);
+    std::string detail = who;
+    evlog::escape_into(detail, state_name(s));
+    std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
+    detail += who;
+    elog.warpd_event(elapsed(), "uncovered", detail);
+    if (!elog.voided())
+        elog.void_run(elapsed(), "{\"reason\":\"a member thread waited with a real kernel timeout "
+                                 "(uncovered)\"}");
+}
+
 bool thread_quiet(const Member &m, const procfs_status &st)
 {
     unsigned s = st.state;
     if (s == STATE_DEAD) return true;
-    if (s == STATE_REPLY) {
-        if (st.blocked.connect.pid != self_pid) return false;
-        const Park *p = park_of(m.pid, st.tid);
-        return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
-    }
-    bool timed = (st.timeout & _NTO_TIMEOUT_ACTIVE) != 0;
     switch (s) {
+    case STATE_SEND:
+    case STATE_REPLY:
     case STATE_NANOSLEEP:
-        timed = true;
-        [[fallthrough]];
     case STATE_RECEIVE:
     case STATE_MQ_SEND:
     case STATE_MQ_RECEIVE:
@@ -267,26 +280,23 @@ bool thread_quiet(const Member &m, const procfs_status &st)
     case STATE_RWLOCK_READ:
     case STATE_RWLOCK_WRITE:
     case STATE_BARRIER:
-        if (!timed) return true;
-        // A real kernel timeout inside the group: the wait escaped libwarp.
-        if (uncovered_seen.insert({m.slot, static_cast<std::uint32_t>(st.tid - 1), s}).second) {
-            char who[80];
-            std::snprintf(who, sizeof who, "{\"member\":%" PRIu32 ",\"state\":", m.slot);
-            std::string detail = who;
-            evlog::escape_into(detail, state_name(s));
-            std::snprintf(who, sizeof who, ",\"tid\":%d}", st.tid - 1);
-            detail += who;
-            elog.warpd_event(elapsed(), "uncovered", detail);
-            // The wait runs on real time while virtual time stands still, so
-            // nothing after it can be trusted: the run is VOID.
-            if (!elog.voided())
-                elog.void_run(elapsed(), "{\"reason\":\"a member thread waited with a real kernel timeout "
-                                         "(uncovered)\"}");
-        }
-        return false;
+        break;
     default:
-        return false; // RUNNING, READY, SEND, REPLY elsewhere, STOPPED, WAITPAGE, WAITCTX
+        return false; // RUNNING, READY, STOPPED, WAITPAGE, WAITCTX, PIPE
     }
+    // Checked before any state counts as quiet, a park on warpd included: a
+    // wait with a kernel timeout ends on real time.
+    if (s == STATE_NANOSLEEP || (st.timeout & _NTO_TIMEOUT_ACTIVE) != 0) {
+        uncovered_wait(m, st);
+        return false;
+    }
+    if (s == STATE_SEND) return false; // still on its way to a server
+    if (s == STATE_REPLY) {
+        if (st.blocked.connect.pid != self_pid) return false;
+        const Park *p = park_of(m.pid, st.tid);
+        return p != nullptr && !unblock_requested(p->rcvid); // a pending unblock is not quiet
+    }
+    return true;
 }
 
 // The scan reads one thread at a time. With one thread per member nothing in
