@@ -22,6 +22,9 @@ def event(seq, vns, kind="read", **detail):
 
 class EvidenceTest(unittest.TestCase):
     def setUp(self):
+        self.reset_root()
+
+    def reset_root(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -594,6 +597,55 @@ class EvidenceTest(unittest.TestCase):
         self.git("commit", "-qm", "merge, rule rewritten")
         with self.assertRaisesRegex(ValueError, "changes or removes"):
             verify_prereg(self.root)
+
+    def _parallel_sections(self):
+        # Two branches each append their own dated section to the same rules.
+        self.git("init", "-q", "-b", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n")
+        self.add_commit("evidence/fixture.jsonl", "fixture")
+        self.git("checkout", "-q", "-b", "side")
+        self.add_commit("docs/PREREG.md", "rule one\n\n## 2026-12-11: side change\nside line\n")
+        self.git("checkout", "-q", "main")
+        self.add_commit("docs/PREREG.md", "rule one\n\n## 2026-12-11: main change\nmain line\n")
+        try:
+            self.git("merge", "-q", "--no-commit", "side")
+        except subprocess.CalledProcessError:
+            pass  # both appended to the same place: a conflict, resolved by _commit_merge
+
+    def _commit_merge(self, contents):
+        (self.root / "docs/PREREG.md").write_text(contents)
+        self.git("add", "--", "docs/PREREG.md")
+        self.git("commit", "-qm", "merge")
+
+    def test_a_merge_of_two_appended_sections_passes_in_either_order(self):
+        for first, second in (("main", "side"), ("side", "main")):
+            with self.subTest(first=first):
+                self.reset_root()
+                self._parallel_sections()
+                self._commit_merge(f"rule one\n\n## 2026-12-11: {first} change\n{first} line\n\n"
+                                   f"## 2026-12-11: {second} change\n{second} line\n")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertTrue(verify_prereg(self.root))
+
+    def test_a_merge_that_drops_edits_or_adds_a_line_is_refused(self):
+        cases = {
+            "drops a section line": "rule one\n\n## 2026-12-11: main change\nmain line\n\n## 2026-12-11: side change\n",
+            "edits a section line": ("rule one\n\n## 2026-12-11: main change\nmain line\n\n"
+                                     "## 2026-12-11: side change\nside line, edited\n"),
+            "adds a line": ("rule one\n\n## 2026-12-11: main change\nmain line\n\n"
+                            "## 2026-12-11: side change\nside line\nan undated exception\n"),
+            "splits a section": ("rule one\n\n## 2026-12-11: main change\n\n## 2026-12-11: side change\n"
+                                 "side line\nmain line\n"),
+            "edits a base rule": ("rule 1\n\n## 2026-12-11: main change\nmain line\n\n"
+                                  "## 2026-12-11: side change\nside line\n"),
+        }
+        for name, contents in cases.items():
+            with self.subTest(name=name):
+                self.reset_root()
+                self._parallel_sections()
+                self._commit_merge(contents)
+                with self.assertRaisesRegex(ValueError, "changes or removes"):
+                    verify_prereg(self.root)
 
     def test_prereg_rejects_evidence_in_the_same_commit(self):
         self.git("init", "-q")

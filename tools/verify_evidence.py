@@ -12,6 +12,7 @@ import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import permutations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -526,6 +527,30 @@ def _git_bytes(root: Path, *args: str) -> bytes:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, check=True).stdout
 
 
+def _nonblank_lines(data: bytes) -> list[bytes]:
+    return [line for line in data.split(b"\n") if line.strip()]
+
+
+def _merge_is_append_only(base: bytes, parents: list[bytes], merged: bytes) -> bool:
+    """A merge keeps every pre-registered line: the merge base's docs/PREREG.md
+    is an exact prefix of every parent and of the result, and what the result
+    adds after the base is exactly the parents' appended parts, each whole and
+    in its own order, in some order, with only blank lines between them."""
+    if not merged.startswith(base):
+        return False
+    tails: list[list[bytes]] = []
+    for parent in parents:
+        if not parent:
+            continue
+        if not parent.startswith(base):
+            return False
+        tail = _nonblank_lines(parent[len(base):])
+        if tail and tail not in tails:
+            tails.append(tail)
+    rest = _nonblank_lines(merged[len(base):])
+    return any(rest == [line for tail in order for line in tail] for order in permutations(tails))
+
+
 def verify_prereg(root: Path) -> bool:
     _require(_git(root, "rev-parse", "--is-shallow-repository") == "false",
              "prereg verification requires full git history")
@@ -535,8 +560,12 @@ def verify_prereg(root: Path) -> bool:
     created = _git(root, "log", "--diff-filter=A", "--format=%H", "--", "docs/PREREG.md").splitlines()
     _require(bool(created), "no prereg commit in git history")
     prereg = created[-1]
-    # Append-only by content: at every commit, merges included, each parent's
-    # docs/PREREG.md must be an exact prefix of the commit's own.
+    # Append-only by content. At an ordinary commit, the parent's docs/PREREG.md
+    # must be an exact prefix of the commit's own. At a merge, two branches may
+    # each have appended a dated section to the same base, so neither parent
+    # can be a prefix of the result; there the base must stay a prefix, each
+    # parent's appended part must appear whole with every non-blank line
+    # unchanged, and nothing else may be added (see _merge_is_append_only).
     blobs: dict[str, str] = {}
 
     def blob(commit: str) -> str:
@@ -545,9 +574,20 @@ def verify_prereg(root: Path) -> bool:
             blobs[commit] = listed[2] if len(listed) >= 3 else ""
         return blobs[commit]
 
+    def text(blob_id: str) -> bytes:
+        return _git_bytes(root, "cat-file", "blob", blob_id) if blob_id else b""
+
     for line in _git(root, "rev-list", "--parents", "HEAD").splitlines():
         commit, *parents = line.split()
         mine = blob(commit)
+        if len(parents) > 1:
+            changed = [p for p in parents if blob(p) and blob(p) != mine]
+            if changed:
+                base_commit = _git(root, "merge-base", "--octopus", *parents)
+                _require(_merge_is_append_only(text(blob(base_commit)) if base_commit else b"",
+                                               [text(blob(p)) for p in parents], text(mine)),
+                         f"commit {commit} changes or removes a docs/PREREG.md line; append a dated section instead")
+            continue
         for parent in parents:
             theirs = blob(parent)
             if not theirs or theirs == mine:
