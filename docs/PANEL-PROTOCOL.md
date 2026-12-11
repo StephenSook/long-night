@@ -86,10 +86,19 @@ A request with no body (`Content-Length` absent or 0). The bridge runs
 `warpctl swap-fixed`, which asks warpd, from outside the aged group, to start
 the aged copy's next run on the fixed build (ventd-fixed). Nothing reaches the
 running aged copy: warpd records the choice and the bench's start script
-reads it at the next start, whose one process warpd admits. A request with an
-`Origin` header is taken only from `http://127.0.0.1`, `http://localhost`
-(any port) or `https://long-night-web.vercel.app`; any other origin gets 403.
-One request runs at a time (another gets 409). The answer is JSON:
+reads it at the next start, whose one process warpd admits.
+
+The request is refused with 403 unless both hold: it arrives through the
+host's forward (QEMU user networking presents it from `10.0.2.2`), and its
+`X-Swap-Token` header carries the bench's secret token. The bench makes a
+fresh token for each run, keeps it on the Mac in a gitignored file and on the
+guest in a root-only state folder (`/root/.ln-<bench folder name>`), and
+removes both at teardown. The public site never sends F: live control stays on
+the operator's Mac. A request with an `Origin` header is taken only from
+`http://127.0.0.1` or `http://localhost` (any port); any other origin gets
+403. The 403 body names the reason: `only the host's forward may press F` or
+`a missing or wrong swap token`. One request runs at a time (another gets
+409). The answer is JSON:
 `{"v":1,"swap":"fixed","warpctl_exit":N,"message":"..."}` with HTTP 200 when
 warpd recorded it (exit 0), 409 when warpd refused it (exit 1), and 503 when
 no aged run is open to ask (exit 86). The stream keeps flowing meanwhile, and
