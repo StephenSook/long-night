@@ -48,6 +48,14 @@ UNCOVERED = [
                           "see real time; log lines carry virtual time only in their text."),
     ("static binaries", "LD_PRELOAD cannot reach a statically linked program."),
 ]
+# Why a mutant can pass when its wrapper is left out: the libc call it falls
+# back to reaches another wrapper. The row still stays UNCOVERED (the rule
+# needs a red run), with this as the reason.
+NOT_RED = {
+    "usleep": "QNX 8.0 libc's usleep calls nanosleep through its PLT (objdump -R and -d of the SDP libc.so), "
+              "so with the usleep wrapper left out the call still lands in libwarp's nanosleep and the "
+              "exact-value test passes. The red run cannot show that this wrapper is needed.",
+}
 COV = ROOT / "evidence" / "coverage"
 
 
@@ -123,6 +131,8 @@ def main(argv: list[str]) -> int:
         if not covered:
             row["note"] = f"green {'ok' if g_ok else 'failed'}, red {'ok' if r_ok else 'did not fail'}, " \
                           f"static hit {'yes' if hit else 'no'}"
+            if g_ok and hit and not r_ok and w in NOT_RED:
+                row["note"] += ". " + NOT_RED[w]
         rows.append(row)
         print(f"{w}: green {'PASS' if g_ok else 'FAIL'}, red {'FAIL as expected' if r_ok else 'NOT red'}, "
               f"static {'yes' if hit else 'no'} -> {row['status']}", flush=True)
