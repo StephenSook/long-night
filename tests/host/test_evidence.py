@@ -234,6 +234,44 @@ class EvidenceTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("ventd_argv is not checked", result.stdout)
 
+    def verdict_matches_exit(self, result):
+        last = result.stdout.strip().splitlines()[-1]
+        self.assertEqual(last, "verdict: PASS" if result.returncode == 0 else "verdict: FAIL", result.stdout)
+
+    def test_an_omitted_void_attempt_fails_its_case_line_too(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        result = self.cli("--counted", "--runs", self.receipts_for([*logs, void]), *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        table = [line for line in result.stdout.splitlines() if line.startswith("table ")]
+        self.assertEqual(len(table), 1, result.stdout)
+        self.assertTrue(table[0].endswith("1 recorded but not given: FAIL"), table[0])
+        self.verdict_matches_exit(result)
+
+    def test_relabelling_an_omitted_receipt_case_does_not_hide_it(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        void = self.write_log("run-void", [event(0, 0)], when=None, outcome="VOID")
+        runs = self.receipts_for([*logs, void])
+        data = json.loads(runs.read_text())
+        data["runs"][-1]["case"] = "wrap"
+        runs.write_text(json.dumps(data))
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("receipt case 'wrap' differs from the log header case 'table'", result.stdout)
+        self.assertNotIn(": PASS", result.stdout)
+        self.verdict_matches_exit(result)
+
+    def test_a_rejected_log_fails_its_case_line(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(6)]
+        logs[5] = self.write_log("run-5", [event(0, 0), dict(fail, member=1)])
+        result = self.cli("--counted", "--no-receipts", *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("1 rejected: FAIL", result.stdout)
+        self.verdict_matches_exit(result)
+
     def test_every_recorded_attempt_of_a_case_must_be_given(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]

@@ -93,6 +93,13 @@ python3 tools/verify_evidence.py --prereg
 python3 tools/verify_evidence.py --coverage docs/coverage.json
 ```
 
+Every check ends with one line, `verdict: PASS` or `verdict: FAIL`, which
+always matches the exit status. Each case line counts every attempt for that
+case: a log that fails a check is `rejected`, and an attempt the receipts
+record but the command line leaves out is `recorded but not given`; either
+makes the case line FAIL. Before any of that, every receipt must name a log
+whose own header has the receipt's case.
+
 A single log can pass its individual rule. A multi-log set, or any command
 with `--counted`, needs five runs for each case it includes. Each run must
 pass its window or duration check. Each case must have one shared hash.

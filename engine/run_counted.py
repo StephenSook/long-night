@@ -210,7 +210,9 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
         "log_sha256": sha256(log), "guest_uname": uname, "ventd_argv": ventd_argv,
         "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
         **status,
-        "verify": verify.stdout.strip().splitlines()[-1] if verify.stdout.strip() else verify.stderr.strip(),
+        # The case line, not the closing verdict line, says what was checked.
+        "verify": next((line for line in verify.stdout.splitlines() if line.startswith(f"{case} ")),
+                       verify.stdout.strip() or verify.stderr.strip()),
         "verify_rc": verify.returncode,
     }
 

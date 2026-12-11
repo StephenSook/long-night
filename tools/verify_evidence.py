@@ -290,34 +290,68 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict]) -> str | N
     return None
 
 
+def _case(value: object) -> str:
+    return "none" if value == "fixed" else str(value)
+
+
+def _header_case(path: Path) -> str | None:
+    try:
+        with path.open("rb") as stream:
+            header = json.loads(stream.readline())
+    except (OSError, ValueError):
+        return None
+    return _case(header["case"]) if isinstance(header, dict) and isinstance(header.get("case"), str) else None
+
+
 def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path, dict] | None = None) -> bool:
+    """Check logs (and their receipts); every failure shows in its case's verdict line."""
     groups = defaultdict(list)
     ids = Counter()
+    rejected: dict[str, set[Path]] = defaultdict(set)  # given logs that failed a check, by case
+    missing: dict[str, set[Path]] = defaultdict(set)   # recorded attempts not given, by case
     ok = True
+    given = {path.resolve() for path in paths}
+    if receipts is not None:
+        # Before anything is filtered by case: every receipt must name a log
+        # whose own header has the receipt's case, so relabelling a receipt
+        # cannot move an attempt out of the case being checked.
+        for target, record in sorted(receipts.items()):
+            header_case = _header_case(target)
+            if header_case is None:
+                print(f"{record['log']}: FAIL (the log this receipt names cannot be read)")
+                rejected[_case(record.get("case"))].add(target)
+                ok = False
+            elif header_case != _case(record.get("case")):
+                print(f"{record['log']}: FAIL (receipt case {record.get('case')!r} differs from the log "
+                      f"header case {header_case!r})")
+                rejected[header_case].add(target)
+                ok = False
     for path in paths:
+        case = _header_case(path)
+        if case is None and receipts is not None and path.resolve() in receipts:
+            case = _case(receipts[path.resolve()].get("case"))
+        case = case or "unknown"
         try:
             run = read_run(path)
         except (OSError, ValueError, RecursionError) as error:
             print(f"{path}: FAIL ({error})")
+            rejected[case].add(path.resolve())
             ok = False
             continue
         problem = None if receipts is None else receipt_problem(path, run, receipts)
-        if problem:
-            print(f"{path}: FAIL ({problem})")
-            ok = False
-            continue
-        if counted and not run.members <= COUNTED_MEMBERS:
+        if not problem and counted and not run.members <= COUNTED_MEMBERS:
             # A counted run has one target, member 0; any other slot is a
             # process the run did not launch speaking into the verdict.
-            print(f"{path}: FAIL (events from member slots {sorted(run.members - COUNTED_MEMBERS)}; "
-                  f"a counted run has only member 0)")
-            ok = False
-            continue
-        if counted and not run.member_tids <= {0}:
+            problem = (f"events from member slots {sorted(run.members - COUNTED_MEMBERS)}; "
+                       f"a counted run has only member 0")
+        if not problem and counted and not run.member_tids <= {0}:
             # The counted target is single-threaded; an event from another
             # thread means a thread the engine's quiescence proof does not cover.
-            print(f"{path}: FAIL (member events from thread indexes {sorted(run.member_tids - {0})}; "
-                  f"a counted run's member is single-threaded)")
+            problem = (f"member events from thread indexes {sorted(run.member_tids - {0})}; "
+                       f"a counted run's member is single-threaded")
+        if problem:
+            print(f"{path}: FAIL ({problem})")
+            rejected[case].add(path.resolve())
             ok = False
             continue
         ids[run.run_id] += 1
@@ -333,22 +367,23 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
     if receipts is not None:
         # Every attempt the runner recorded for a case being checked must be
         # given, VOID ones included, so leaving a file out cannot raise the score.
-        def case_of(record: dict) -> str:
-            return "none" if record.get("case") == "fixed" else str(record.get("case"))
-        given = {path.resolve() for path in paths}
-        cases = {case_of(receipts[path]) for path in given if path in receipts}
+        cases = {_header_case(path) or "unknown" for path in given}
         for target, record in sorted(receipts.items()):
-            if case_of(record) in cases and target not in given:
+            case = _header_case(target) or _case(record.get("case"))
+            if case in cases and target not in given:
                 print(f"{record['log']}: FAIL (recorded in the receipts but not given)")
+                missing[case].add(target)
                 ok = False
-    for case, items in sorted(groups.items()):
+    for case in sorted(set(groups) | set(rejected) | set(missing)):
+        items = groups.get(case, [])
         runs = [run for _, run in items]
         passed = sum(map(passes_window, runs))
         voids = sum(run.outcome == "VOID" for run in runs)
         identical = len({run.digest for run in runs}) == 1
         count_ok = len(runs) == RUNS_PER_CASE if counted or len(paths) > 1 else True
         unique = all(ids[run.run_id] == 1 for run in runs)
-        group_ok = count_ok and passed == len(runs) and identical and unique
+        group_ok = (bool(runs) and count_ok and passed == len(runs) and identical and unique
+                    and not rejected[case] and not missing[case])
         if receipts is not None:
             records = [receipts[path.resolve()] for path, _ in items]
             for key in SHARED_IN_CASE:
@@ -356,12 +391,14 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
                     print(f"{case}: FAIL (the runs differ in {key})")
                     group_ok = False
         window = "in window" if case in WINDOWS else "meet duration rule"
-        hashes = ("one hash" if len(runs) == 1 else
+        hashes = ("no accepted runs" if not runs else "one hash" if len(runs) == 1 else
                   "hashes identical" if identical else "hashes differ")
         void_text = f", {voids} VOID" if voids else ""
         count_text = f", expected {RUNS_PER_CASE} runs" if not count_ok else ""
-        print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}: "
-              f"{'PASS' if group_ok else 'FAIL'}")
+        rejected_text = f", {len(rejected[case])} rejected" if rejected[case] else ""
+        missing_text = f", {len(missing[case])} recorded but not given" if missing[case] else ""
+        print(f"{case} {passed}/{len(runs)} {window}; {hashes}{void_text}{count_text}{rejected_text}"
+              f"{missing_text}: {'PASS' if group_ok else 'FAIL'}")
         ok &= group_ok
     return ok and bool(groups)
 
@@ -432,6 +469,7 @@ def main() -> int:
                 receipts = load_receipts(args.runs)
             except (OSError, ValueError) as error:
                 print(f"receipts: FAIL ({error})")
+                print("verdict: FAIL")
                 return 1
             if any(r["_format"] == 1 for r in receipts.values()):
                 print("receipts: format 1 (made before the ventd command line was recorded); "
@@ -450,6 +488,8 @@ def main() -> int:
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"{label}: FAIL ({error})", file=sys.stderr)
             ok = False
+    # One closing line, always the same verdict as the exit status.
+    print(f"verdict: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 
 
