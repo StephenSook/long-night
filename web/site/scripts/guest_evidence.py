@@ -10,9 +10,10 @@ the SHA-256 of those bytes against `log_sha256` from the runner's receipt
 and recomputes the normalized event hash, the same hash the Python
 verifier checks.
 
-Before writing, this script checks every log: its SHA-256 equals the
-receipt, the Python verifier reads it and its day rule passes, and its
-body equals the case body byte for byte. With --check it writes nothing
+Before writing, this script runs the full counted check (the command in
+JUDGES.md) and then checks every log: its SHA-256 equals the receipt, the
+Python verifier reads it and its day rule passes, and its body equals the
+case body byte for byte. With --check it writes nothing
 and fails if the committed pack differs from what it would write.
 
 Run from the repository root:
@@ -22,12 +23,15 @@ Run from the repository root:
 """
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import sys
 from pathlib import Path
 
-from tools.verify_evidence import RUNS_PER_CASE, passes_window, read_run
+from tools import verify_evidence
+from tools.verify_evidence import RUNS_PER_CASE, load_receipts, passes_window, read_run, verify_logs
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "evidence/counted-3"
@@ -45,6 +49,14 @@ def build(source: Path = SOURCE, root: Path = ROOT) -> dict[str, bytes]:
     receipts_path = source / "runs.json"
     receipts_bytes = receipts_path.read_bytes()
     receipts = json.loads(receipts_bytes)["runs"]
+    if root.resolve() == verify_evidence.ROOT.resolve():
+        # The same check a judge runs: all logs, five per case, each against its receipt.
+        report = io.StringIO()
+        with contextlib.redirect_stdout(report):
+            counted = verify_logs([root / row["log"] for row in receipts], counted=True,
+                                  receipts=load_receipts(receipts_path))
+        if not counted:
+            raise ValueError("the counted check does not pass:\n" + report.getvalue().strip())
     files: dict[str, bytes] = {}
     cases = []
     for case in CASES:
