@@ -1,0 +1,1033 @@
+{
+ "binaries": [
+  {
+   "binary": "warpd",
+   "checks": [
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 153,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/warpd",
+   "libraries_not_found": [
+    "libslog2.so.1"
+   ],
+   "load_set": [
+    "libslog2.so.1",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libslog2.so.1",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+  },
+  {
+   "binary": "warp-run",
+   "checks": [
+    {
+     "imports": 35,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 35,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 35,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 35,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 35,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/warp-run",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e"
+  },
+  {
+   "binary": "warpctl",
+   "checks": [
+    {
+     "imports": 21,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 21,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 21,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 21,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 21,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/warpctl",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "a1ffeb107e0134c9d1c1a6fa142136366d0cc46cdbedc873c2b5f314c66163e9"
+  },
+  {
+   "binary": "lnwatch",
+   "checks": [
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 54,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [
+      "slog2_register",
+      "vslog2f"
+     ],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/lnwatch",
+   "libraries_not_found": [
+    "libslog2.so.1"
+   ],
+   "load_set": [
+    "libslog2.so.1",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libslog2.so.1",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "35b837aa64dab8680086573b2d1cd7e1e4588eab65a2de3dc61e3c5ee3ca04db"
+  },
+  {
+   "binary": "lnbridge",
+   "checks": [
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libsocket.so.4": "906b06576c370e42f75e598d4313dea3ae818ca644eaa8f86876d0bb1c909117",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libsocket.so.4": "906b06576c370e42f75e598d4313dea3ae818ca644eaa8f86876d0bb1c909117"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db",
+      "/usr/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 135,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/lnbridge",
+   "libraries_not_found": [],
+   "load_set": [
+    "libsocket.so.4",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libsocket.so.4",
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "112c525b7fcf3d1296708eb6d59ce90a7b405b2e59b1c93e566f7ebfe3cf3422"
+  },
+  {
+   "binary": "longnight",
+   "checks": [
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 112,
+     "libraries": {
+      "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/engine/longnight",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc++.so.2",
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "7a703c49742b69f0becc3088d1a52388724f1323613c8168d15e9b5162474fc7"
+  },
+  {
+   "binary": "libwarp.so",
+   "checks": [
+    {
+     "imports": 33,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 33,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 33,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 33,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 33,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/libwarp/libwarp.so",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b"
+  },
+  {
+   "binary": "ventd",
+   "checks": [
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/ventd/ventd",
+   "libraries_not_found": [],
+   "load_set": [
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "874e24e4a154e512eaa8ced1678d79f4bb5e26a3cb9644d5118c6bcc492cbcff"
+  },
+  {
+   "binary": "ventd-fixed",
+   "checks": [
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 31,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/ventd/ventd-fixed",
+   "libraries_not_found": [],
+   "load_set": [
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libm.so.3",
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "bef66bcd220dc99e5c56d1deb667fc447cf8bd2ccca195a5f5461f9cd9e4e90d"
+  },
+  {
+   "binary": "mqtt-uptime-v2.2.0",
+   "checks": [
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/realprog/mqtt-uptime-v2.2.0",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547"
+  },
+  {
+   "binary": "mqtt-uptime-v2.3.0",
+   "checks": [
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+      "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    },
+    {
+     "imports": 25,
+     "libraries": {
+      "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+      "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a"
+     },
+     "missing_global": [],
+     "missing_weak_count": 0
+    }
+   ],
+   "file": "build-qnx/realprog/mqtt-uptime-v2.3.0",
+   "libraries_not_found": [],
+   "load_set": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "needed": [
+    "libc.so.6",
+    "libgcc_s.so.1"
+   ],
+   "sha256": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d"
+  }
+ ],
+ "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+ "dropped_library": "libslog2.so.1",
+ "guest_libraries_sha256": {
+  "/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+  "/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+  "/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+  "/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+  "/lib/libsocket.so.4": "906b06576c370e42f75e598d4313dea3ae818ca644eaa8f86876d0bb1c909117",
+  "/proc/boot/libc.so.6": "284b439942620a8124d4c1164fd1a50801b198a9fb0aec7c4871ee36bfa3e889",
+  "/proc/boot/libgcc_s.so.1": "303edf299691e0055968e95c16e169c9b9eb1f9e179b927998246151b62e6a91",
+  "/proc/boot/libm.so.3": "45446130e1d4bb2a8cd0f7957701bb5ec0ac9b0d1fb56185f66e5e24268c442f",
+  "/proc/boot/libsocket.so.4": "1e164d681ffe8011d2780e0c7f7d1143eb41fadcdc366d6041185405410187db",
+  "/usr/lib/libc++.so.2": "d613d241eb36c666e291116a480441a0b8b301ad413219cd52cd2f9d677912b6",
+  "/usr/lib/libc.so.6": "45462065828552373a22cbbe31bb2909c8b79358c19c82386224ba6e35ff97b0",
+  "/usr/lib/libgcc_s.so.1": "1714e97493c6327b2ca2d4435e238a5b58ed31b1769211b79daf0a029a55f65a",
+  "/usr/lib/libm.so.3": "bc5e34708c6c9fdd8b8ea06f63ef6443f290194020b9f64e4a2a26e3757cbd41",
+  "/usr/lib/libsocket.so.4": "906b06576c370e42f75e598d4313dea3ae818ca644eaa8f86876d0bb1c909117"
+ },
+ "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+ "rc": 1,
+ "search": [
+  "/proc/boot",
+  "/lib",
+  "/usr/lib",
+  "/lib/dll"
+ ]
+}
