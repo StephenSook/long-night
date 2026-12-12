@@ -1,0 +1,14 @@
+Copy of 37d2981271e6. First an untracked file that starts with the ELF magic bytes,
+web/site/public/planted.bin. Then, with that file gone, a log line
+evidence/planted-field.jsonl that carries a private timing field (its name is
+shown here as <private field>). Each guard must fail.
+
+$ python3 -B -I tools/check_repo.py
+FAIL web/site/public/planted.bin: ELF binary
+check_repo: walked 998 files, 1 violations
+exit 1
+
+$ python3 -B -I tools/check_banned_api.py
+FAIL evidence/planted-field.jsonl:1: private timing field <private field>
+check_banned_api: 1 violation(s), 51 C/C++ file(s) scanned
+exit 1

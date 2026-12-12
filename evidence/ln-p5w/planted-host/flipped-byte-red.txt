@@ -1,0 +1,10 @@
+Copy of 37d2981271e6. One byte changed in evidence/counted-3/table/table-1-20261211T053400Z.jsonl
+(byte 1120: the first virtual hour, 3600000000000 ns, now ends in 1).
+
+$ python3 -B -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/none/none-1-20261211T054107Z.jsonl evidence/counted-3/none/none-2-20261211T054645Z.jsonl evidence/counted-3/none/none-3-20261211T055222Z.jsonl evidence/counted-3/none/none-4-20261211T055750Z.jsonl evidence/counted-3/none/none-5-20261211T060324Z.jsonl evidence/counted-3/table/table-1-20261211T053400Z.jsonl evidence/counted-3/table/table-2-20261211T053436Z.jsonl evidence/counted-3/table/table-3-20261211T053501Z.jsonl evidence/counted-3/table/table-4-20261211T053524Z.jsonl evidence/counted-3/table/table-5-20261211T053546Z.jsonl evidence/counted-3/wrap/wrap-1-20261211T053616Z.jsonl evidence/counted-3/wrap/wrap-2-20261211T053719Z.jsonl evidence/counted-3/wrap/wrap-3-20261211T053929Z.jsonl evidence/counted-3/wrap/wrap-4-20261211T054005Z.jsonl evidence/counted-3/wrap/wrap-5-20261211T054038Z.jsonl
+evidence/counted-3/table/table-1-20261211T053400Z.jsonl: FAIL (line 4: vns must be non-decreasing)
+none 5/5 meet duration rule; hashes identical: PASS
+table 4/4 in window; hashes identical, expected 5 runs, 1 rejected: FAIL
+wrap 5/5 in window; hashes identical: PASS
+verdict: FAIL
+exit 1

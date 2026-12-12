@@ -1,0 +1,8 @@
+Copy of 37d2981271e6. Three small ELF files built with tests/host/test_elf.py make_elf:
+binary imports one and two, libone.so exports one, libtwo.so exports two.
+libtwo.so left out, so the export of two is missing.
+
+$ python3 -B tools/symdiff.py binary libone.so
+MISSING two
+symdiff: 1 missing export(s)
+exit 1
