@@ -266,6 +266,9 @@ def probe_field(line: str, key: str) -> str | None:
 def t_admitexec(args, out: Path) -> int:
     rc = 0
     probe = ROOT / "build-qnx" / "tests" / "admit_exec"
+    # A fresh boot has no /tmp/ln yet (the other tests push there after an earlier one made it).
+    if guest("run", "--timeout", "30", "--", "mkdir -p /tmp/ln").returncode != 0:
+        raise SystemExit("admitexec: could not make /tmp/ln on the guest")
     if guest("push", str(probe), "/tmp/ln/admit_exec", "--exec").returncode != 0:
         raise SystemExit("admitexec: push of admit_exec failed")
     n = args.probe_rounds
