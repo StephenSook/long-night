@@ -1,0 +1,2 @@
+admit-exec rounds=300 execs=600 transient_rounds=275 longest_wrong_run=1 wrong=EINVAL:530 exited=EINVAL:2 reaped=EINVAL:294,ESRCH:6
+admit-exec-hello rounds=300 hellos=600 wrong=none

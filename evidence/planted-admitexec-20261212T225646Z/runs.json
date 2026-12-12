@@ -1,0 +1,321 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c"
+   },
+   "checks": [
+    {
+     "name": "poll: 300 rounds ran (600 execs)",
+     "pass": true
+    },
+    {
+     "name": "poll: the handle answered wrong while the child was alive, in an exec",
+     "pass": true
+    },
+    {
+     "name": "poll: each of those answers was EINVAL (EINVAL:530)",
+     "pass": true
+    },
+    {
+     "name": "hello: 600 hellos, the handle right at each",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "probe",
+   "log": "evidence/planted-admitexec-20261212T225646Z/admit-exec-probe.txt",
+   "rc": 0,
+   "run_id": "admit-exec-probe-20261212T225735Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "warpd voided the run: no admitted process joined",
+     "pass": true
+    },
+    {
+     "name": "warp-run found /dev/warp gone, printed WARP LOST and exited 86",
+     "pass": true
+    },
+    {
+     "name": "the member never joined",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "red",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-red-20261212T225747Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-red-20261212T225747Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "warpd voided the run: no admitted process joined",
+     "pass": true
+    },
+    {
+     "name": "warp-run found /dev/warp gone, printed WARP LOST and exited 86",
+     "pass": true
+    },
+    {
+     "name": "the member never joined",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "red",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-red-20261212T225823Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-red-20261212T225823Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "warpd voided the run: no admitted process joined",
+     "pass": true
+    },
+    {
+     "name": "warp-run found /dev/warp gone, printed WARP LOST and exited 86",
+     "pass": true
+    },
+    {
+     "name": "the member never joined",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "red",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-red-20261212T225859Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-red-20261212T225859Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "837d2a3a6130307f7e8b365e7dbc98f968a99dc2f321c4909c172dff225d1636"
+   },
+   "checks": [
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd met a wrong answer during the launcher's execs and kept admission",
+     "pass": true
+    },
+    {
+     "name": "the member joined and logged its lines",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "green",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-green-20261212T225935Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-green-20261212T225935Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "837d2a3a6130307f7e8b365e7dbc98f968a99dc2f321c4909c172dff225d1636"
+   },
+   "checks": [
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd met a wrong answer during the launcher's execs and kept admission",
+     "pass": true
+    },
+    {
+     "name": "the member joined and logged its lines",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "green",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-green-20261212T230011Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-green-20261212T230011Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "837d2a3a6130307f7e8b365e7dbc98f968a99dc2f321c4909c172dff225d1636"
+   },
+   "checks": [
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd met a wrong answer during the launcher's execs and kept admission",
+     "pass": true
+    },
+    {
+     "name": "the member joined and logged its lines",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "green",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-green-20261212T230047Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-green-20261212T230047Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "837d2a3a6130307f7e8b365e7dbc98f968a99dc2f321c4909c172dff225d1636"
+   },
+   "checks": [
+    {
+     "name": "the admitted process exited 127 before it joined",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run: no admitted process joined",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "gone",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-gone-20261212T230123Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-gone-20261212T230123Z",
+   "test": "admitexec"
+  },
+  {
+   "binary_sha256": {
+    "admit_exec": "5327d98fe03b5bd1fe6b137773d9247a703aa99e666036a7db65d2a782ddf68c",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_utf8": "b4a7a98742639633e2ece535885cf300ec343aefe98f5a25223ad4141736620f",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "837d2a3a6130307f7e8b365e7dbc98f968a99dc2f321c4909c172dff225d1636"
+   },
+   "checks": [
+    {
+     "name": "SIGTERM sent to this run's warpd only",
+     "pass": true
+    },
+    {
+     "name": "no member joined",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run: stopped before an admitted process joined",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "1af5003f797d1fdcf88a62981477579728aa6e15",
+   "label": "stopped",
+   "log": "evidence/planted-admitexec-20261212T225646Z/planted-admitexec-stopped-20261212T230146Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-admitexec-stopped-20261212T230146Z",
+   "test": "admitexec"
+  }
+ ]
+}
