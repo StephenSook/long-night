@@ -1,0 +1,9 @@
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+file: build-qnx/realprog/mqtt-uptime-v2.2.0 sha256 68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547
+file: build-qnx/realprog/mqtt-uptime-v2.3.0 sha256 dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d
+command: python3 -I tools/surface_check.py <both files>
+exit: 0
+--- output ---
+build-qnx/realprog/mqtt-uptime-v2.2.0: PASS
+build-qnx/realprog/mqtt-uptime-v2.3.0: PASS
+--- end ---
