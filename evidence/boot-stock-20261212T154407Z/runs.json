@@ -1,0 +1,12 @@
+{
+ "runs": [
+  {
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "exit": 10,
+   "expect": "not-our-image",
+   "guest_rc": 10,
+   "pass": true,
+   "run_id": "boot-not-our-image-20261212T154412Z"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+ "exit": 10,
+ "expect": "not-our-image",
+ "guest_rc": 10,
+ "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+ "longnight_sha256": "7a703c49742b69f0becc3088d1a52388724f1323613c8168d15e9b5162474fc7",
+ "pass": true,
+ "run_id": "boot-not-our-image-20261212T154412Z",
+ "want_exit": 10
+}
