@@ -39,8 +39,15 @@ async function press(page: Page, label: string, sent: string, act: () => Promise
     panel: (await page.locator('#fkey-answer').textContent()) ?? '' }
 }
 
+/** A live panel on this Mac shows the guest's date. Screenshots also show virtual days, so the
+ * date block is hidden in them: nothing public pairs a real clock with the virtual one (4.6(i)). */
+async function hideGuestDate(page: Page) {
+  await page.addStyleTag({ content: '#guest-date-block { visibility: hidden !important; }' })
+}
+
 async function connectTo(page: Page, bridge: string) {
   await page.goto('/panel?source=replay')
+  await hideGuestDate(page)
   await page.locator('#panel-setup summary').click()
   await page.locator('#bridge-address').fill(bridge)
   await page.locator('#bridge-form button').click()
@@ -107,6 +114,7 @@ test('bench: F pressed in the panel reaches warpd and the restart runs the fixed
   const token = readFileSync(must('LN_TOKEN_FILE'), 'utf8').trim()
 
   await page.goto('/panel')
+  await hideGuestDate(page)
   await expect(page.locator('#stream-state')).toHaveText('LIVE', { timeout: 30_000 })
   await expect(page.locator('#aged-state')).toHaveText('ALIVE')
   await expect(page.locator('#fkey-press')).toBeEnabled()
@@ -140,7 +148,8 @@ test('bench: F pressed in the panel reaches warpd and the restart runs the fixed
     fault_day: await page.locator('#fault-day').textContent(),
     fixed_prefix: fixed, faulty_prefix: faulty,
   }
-  saveJson('answers.json', { page_origin: new URL(page.url()).origin, before, presses, restart })
+  saveJson('answers.json', { page_origin: new URL(page.url()).origin, guest_date_hidden_in_screenshots: true,
+    before, presses, restart })
   expect(presses.map((p) => p.status)).toEqual([403, 403, 200])
   expect(before.aged_exe).toBe(faulty)
   expect(restart.aged_exe).toBe(fixed)
