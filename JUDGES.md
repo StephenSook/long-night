@@ -110,16 +110,16 @@ verdict: PASS
 exit 0
 ```
 
-**Tamper with one tick.** This moves the first virtual hour of one table log 1 ns later. The log no longer matches its own event hash, so that run is rejected and the verdict is FAIL. A log whose hash was also rewritten would still fail against its receipt (`log_sha256` in `runs.json`).
+**Tamper with one tick.** This moves the 2 records stamped at the first virtual hour (an `alarm_add` and a `table_used`) in one table log 1 ns later. The log no longer matches its own event hash, so that run is rejected and the verdict is FAIL. A log whose hash was also rewritten would still fail against its receipt (`log_sha256` in `runs.json`).
 
 ```sh
-python3 -I -c 'import pathlib; p = sorted(pathlib.Path("evidence/counted-3/table").glob("*.jsonl"))[0]; s = p.read_text(); p.write_text(s.replace(":3600000000000}", ":3600000000001}")); print("moved the first virtual hour 1 ns later in", p)'
+python3 -I -c 'import pathlib; p = sorted(pathlib.Path("evidence/counted-3/table").glob("*.jsonl"))[0]; s = p.read_text(); n = s.count(":3600000000000}"); p.write_text(s.replace(":3600000000000}", ":3600000000001}")); print("moved", n, "records at the first virtual hour 1 ns later in", p)'
 python3 -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl; echo "exit $?"
 git checkout -- evidence/counted-3
 ```
 
 ```text
-moved the first virtual hour 1 ns later in evidence/counted-3/table/table-1-20261211T053400Z.jsonl
+moved 2 records at the first virtual hour 1 ns later in evidence/counted-3/table/table-1-20261211T053400Z.jsonl
 evidence/counted-3/table/table-1-20261211T053400Z.jsonl: FAIL (normalized_sha256 mismatch)
 none 5/5 meet duration rule; hashes identical: PASS
 table 4/4 in window; hashes identical, expected 5 runs, 1 rejected: FAIL
