@@ -57,9 +57,10 @@
             exits 0, NO_FAILURE. Gone (this commit's warpd): the launcher execs
             a path that does not exist and exits 127 before it joins; warpd
             still voids the run "no admitted process joined". Stopped (this
-            commit's warpd): the same launcher, and warpd is stopped (slay) as
-            soon as /dev/warp exists; the run is VOID ("warpd stopped before an
-            admitted process joined"), not NO_FAILURE.
+            commit's warpd): the launcher is sh running sleep 5, alive and never
+            joining, and this run's warpd gets SIGTERM once it is ready; the
+            run is VOID ("warpd stopped before an admitted process joined"),
+            not NO_FAILURE.
 
 The binaries must come from engine/build.py at this commit
 (build-qnx/build-record.json). Each test writes its logs and a runs.json to a
@@ -288,9 +289,15 @@ def t_admitexec(args, out: Path) -> int:
 
     chain = f"/tmp/ln/admit_exec --chain {args.chain} -- "
     gone = "/tmp/ln/admit_exec --chain 3 -- /tmp/ln/no-such-program "
-    stop = "sudo -n slay -f warpd >/dev/null 2>&1;"
+    # The stopped arm: a launcher that stays alive (sh running sleep 5) and never joins, and a
+    # SIGTERM to this run's own warpd only (its pid from its ready line), not every warpd.
+    waiting = "/bin/sh -c 'sleep 5' "
+    stop = ("E=$(ls -t /tmp/ln/planted-admitexec-stopped-*.err | head -n 1); j=0; "
+            "while ! grep -q 'warpd: ready' $E && [ $j -lt 50 ]; do sleep 0.1; j=$((j+1)); done; "
+            "P=$(sed -n 's/^warpd: ready .* pid=\\([0-9]*\\) .*/\\1/p' $E); "
+            "sudo -n sh -c \"kill -TERM $P\"; echo \"stop sent to warpd pid $P exit $?\";")
     arms = [("red", args.old_warpd, chain, "")] * args.repeat + [("green", None, chain, "")] * args.repeat + \
-           [("gone", None, gone, ""), ("stopped", None, gone, stop)]
+           [("gone", None, gone, ""), ("stopped", None, waiting, stop)]
     for arm, warpd, pre, extra in arms:
         p = run_planted("planted_utf8", f"planted-admitexec-{arm}", timeout=900, warpd=warpd, admit="--admit-only",
                         pre=pre, prog_args="2>&1", also=("admit_exec",), out_dir=out, extra=extra)
@@ -323,8 +330,10 @@ def t_admitexec(args, out: Path) -> int:
                       ("warpd exited 0", "warpd exit 0" in p.stdout),
                       ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
         else:
-            # Stopped (slay) as soon as /dev/warp exists, before anything joined.
-            checks = [("no member joined", not joined),
+            # Stopped (SIGTERM to its pid) while the admitted launcher is alive and has not joined.
+            checks = [("SIGTERM sent to this run's warpd only", re.search(r"stop sent to warpd pid \d+ exit 0", p.stdout)
+                       is not None),
+                      ("no member joined", not joined),
                       ("warpd voided the run: stopped before an admitted process joined",
                        voids == ["warpd stopped before an admitted process joined"]),
                       ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
