@@ -1,6 +1,7 @@
 # Lane FILM-LN: the LN-T6 film take (F pressed in the live panel)
 
-Branch `lane/film-ln`, from `origin/main` at `ec9ef57`. Prototype, not for real-world use.
+Branch `lane/film-ln`, written on `origin/main` at `ec9ef57`, rebased onto `067699e` (LN-P5W's
+panel changes). Prototype, not for real-world use.
 
 LN-T6 is the film's spine take: the live panel, F, the aged copy's planted fault, and SLM's
 restart into the fixed build. Before this lane `tests/guest/film_take_ln.py` recorded the
@@ -12,7 +13,7 @@ kept stills only. Now `film_take_ln.py --take ln-t6` records it as lossless 2x f
 
 | File | Change |
 | --- | --- |
-| `tests/guest/film_take_ln.py` | New mode `--take ln-t6 --plan a\|b` (`ln_t6()`). The LN-T1 mode is unchanged. |
+| `tests/guest/film_take_ln.py` | New mode `--take ln-t6 --plan a\|b` (`ln_t6()`). The LN-T1 mode is unchanged. Each recorded page state also lists every "virtual day <number>" in the page's running text (`day_text`), for rule 7. |
 
 How `ln_t6()` works, in order:
 
@@ -62,29 +63,38 @@ dark background of the Chromium window (not in the token field), press F once. P
 after READY: the bench stops waiting at the aged copy's fault, so a late press fails the
 take. The take notes then add: "F was pressed by hand on the keyboard, by me".
 
-## Dry run, 2026-12-12 (plan B, harness pressed F)
+## Dry runs, 2026-12-12 (plan B, harness pressed F)
 
-Guest `ln-c` (its own ports), cold-booted on an IFS built at `ec9ef57`, with this lane's
-`film_take_ln.py` change not yet committed (that file is not a bench input, so the bench's
-clean-tree check passed). Take `ln-t6-20261212T153810Z`, 245 lossless frames, encode exit 0,
-bench exit 0, LN-T3b exit 0. The footage, the bench's evidence folder and the `runs.json`
-line the bench appended all stay private in
-`~/dev/qnx-films/captures/long-night/live/ln-t6-20261212T153810Z/`; `runs.json` was restored
-in the repo. Checked against Step 2 of the capture plan by a script over the recorded page
-states and the bench files, and by eye on frames 0, 215 and 244 at full size and on a strip
-of 22 frames across the window (no gap, no jump):
+Guest `ln-c` (its own ports), cold-booted each time on an IFS built at the commit checked out,
+with this lane's `film_take_ln.py` change not yet committed (that file is not a bench input,
+so the bench's clean-tree check passed). The footage, each bench evidence folder and the
+`runs.json` line each bench appended stay private under
+`~/dev/qnx-films/captures/long-night/live/`; `runs.json` was restored in the repo each time.
+Each take was checked against Step 2 of the capture plan by a script over the recorded page
+states and the bench files, and by eye on three frames at full size (start, fault, last) and a
+strip of 22 frames across the window (no gap, no jump in either).
 
-| Rule (capture plan, LN-T6) | Result | What was seen |
-| --- | --- | --- |
-| 1. LIVE and "Guest connected." from the first frame | PASS | frame 0 on |
-| 2. Both lines moving, both ALIVE, Restarts 0, same hash prefix | PASS | `874e24e4a154` on both, frame 0 |
-| 3. Request line with "day hidden"; exactly one accepted request | PASS | frame 16; `fkey.json`: 1 accepted, pressed by "outside the bench" |
-| 4. Red card: PLANTED DEFECT, alarm table full, day 170.666667, receipt, "(uncalibrated)" | PASS | frame 213 |
-| 5. Aged ALIVE, new PID, Restarts 1, new prefix, "Restarted on the fixed build" line | PASS | frame 217, prefix `bef66bcd220d`, was `874e24e4a154` |
-| 6. Real-time card same PID, Restarts 0, same frame as 5 | PASS | frame 217 |
-| 7. No guest date, no second day figure, no frozen left line | PASS | page rules in place on every frame; the left line never held still for more than 2 frames |
-| 8. Bench exit 0; second aged run exit 0; `NO_FAILURE` in `slog2.txt` | PASS | `aged.exits`: second ventd-aged exit 0 |
-| LN-T3b: `uname` and the pidin rows | PASS | `QNX qnxqemu 8.0.0 ... x86pc x86_64`; lnwatch 50f, ventd 45f, lnbridge 35f, warpd 30f; the aged copy shows as `ventd-fixed` at 10r after the restart |
+- `ln-t6-20261212T153810Z`, on `ec9ef57` (before LN-P5W's panel merge): 245 frames, encode,
+  bench and LN-T3b all exit 0. All rules PASS.
+- `ln-t6-20261212T155517Z`, on `067699e` rebased (after it): 236 frames, encode, bench and
+  LN-T3b all exit 0. All rules PASS except rule 7, see below.
+
+| Rule (capture plan, LN-T6) | `...153810Z` | `...155517Z` | What was seen |
+| --- | --- | --- | --- |
+| 1. LIVE and "Guest connected." from the first frame | PASS | PASS | frame 0 on |
+| 2. Both lines moving, both ALIVE, Restarts 0, same hash prefix | PASS | PASS | `874e24e4a154` on both at frame 0 |
+| 3. Request line with "day hidden"; exactly one accepted request | PASS | PASS | frame 16 in both; `fkey.json`: 1 accepted, pressed by "outside the bench" |
+| 4. Red card: PLANTED DEFECT, alarm table full, day 170.666667, a 64-hex hash, "(uncalibrated)" | PASS | PASS | frames 213 and 204; the label now reads "Event SHA-256" |
+| 5. Aged ALIVE, new PID, Restarts 1, new prefix, "Restarted on the fixed build" line | PASS | PASS | frames 217 and 207, prefix `bef66bcd220d`, was `874e24e4a154` |
+| 6. Real-time card same PID, Restarts 0, same frame as 5 | PASS | PASS | frames 217 and 207 |
+| 7. No guest date, no second day figure, no frozen left line | PASS | FAIL | the page rules held on every frame and the left line never held still for more than 2 frames, but after the panel merge the page lede reads "... ran to virtual day 3,652." in every frame of the live take |
+| 8. Bench exit 0; second aged run exit 0; `NO_FAILURE` in `slog2.txt` | PASS | PASS | `aged.exits`: second ventd-aged exit 0 |
+| LN-T3b: `uname` and the pidin rows | PASS | PASS | `QNX qnxqemu 8.0.0 ... x86pc x86_64`; lnwatch 50f, ventd 45f, lnbridge 35f, warpd 30f; the aged copy shows as `ventd-fixed` at 10r after the restart |
+
+Rule 7 on the second take was failed by eye, not by the script: the script then counted only
+decimal figures and the request line. The new `day_text` field closes that gap. Red and green
+on the built panel: removing the lede removes exactly its one "virtual day 3,652" from
+`day_text`, and the private checker fails rule 7 on any `day_text` entry.
 
 Earlier tries the same day, both kept private:
 
@@ -101,6 +111,12 @@ Earlier tries the same day, both kept private:
 
 ## Findings for the edit and the plan
 
+- Since LN-P5W's merge the panel lede says "In the default replay, F was pressed first, so
+  the aged copy came back on the fixed build and ran to virtual day 3,652." It shows in live
+  mode too, so the live take carries a replay sentence and a second virtual-day figure in
+  every frame. Two ways out, for the coordinator: show that sentence only when the source is
+  the replay (a panel change, LN-P5W's files), or a page rule in the recorder that hides it.
+  This lane did neither.
 - The forecast row reads "170.666667 to 170.666667": the same value as the fault's day, in
   a second place inside the window. Rule 7's check counts distinct figures, so it passed;
   the editor should decide whether that row is shown or cropped.
@@ -120,10 +136,11 @@ Earlier tries the same day, both kept private:
 | `python3 tools/check_repo.py` | 0 |
 | `python3 tools/check_banned_api.py` | 0 |
 | `python3 tools/check_trailers.py` | 0 |
-| `python3 -m unittest discover -s tests/host` (303 tests, 2 skipped) | 0 |
+| `python3 -m unittest discover -s tests/host` (331 tests on the rebased branch, 2 skipped) | 0 |
 | `python3 tools/numbers.py --check` | 0 |
 | `tools/verify_evidence.py` `--prereg`, `--counted`, `--counted-mp`, `--forecast`, `--coverage` (CI's arguments) | 0 each |
 | `python3 -B -I tools/verify_realprog.py` | 0 |
 | `python3 -B -m py_compile tests/guest/film_take_ln.py` | 0 |
+| `day_text` red and green on the built panel (Playwright, replay mode, no guest) | 0 |
 
 The web job was not run: nothing under `web/` changed.
