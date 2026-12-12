@@ -59,7 +59,7 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 | coreMQTT day 49.710069 and day 100 | `evidence/real-program/coremqtt/runs.json`. My test transport accepts one byte per call to force the partial write this bug needs. |
 | 15 of 15, 25 of 25 and 10 expected VOID outcomes | `evidence/counted-3/runs.json`, `evidence/counted-mp/runs.json` |
 | 33 of 49 coverage cases passed. The other 16 are outside the supported scope. | `docs/coverage.json` |
-| PIDs and restart counts on slide 6 | the recorded bench the twin panel replays, `bench-20261211T065311Z` |
+| PIDs and restart counts on slide 6 | the recorded bench `bench-20261211T065311Z` ([frames](../../evidence/bench/bench-20261211T065311Z/frames.jsonl)), one of the three benches the twin panel can replay. The panel opens on the F key bench by default. |
 | Live panel request and restart on slide 7 | [Browser answers](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json), [guest log](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/slog2.txt) and [builds](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/aged.builds) |
 | 21,429 devices, 80 complaints, more than 91 days, Class I | the FDA recall notice linked in the write-up, read again word for word on 2026-12-11 20:24 EST |
 
