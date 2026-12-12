@@ -19,7 +19,13 @@ The binaries must come from engine/build.py at the commit checked out now
 (build-qnx/build-record.json). With --image, the image's SHA-256 and its
 manifest (/proc/boot/ln-image.txt, our own files' hashes) are recorded too,
 and the manifest's code_sha must be this commit. Evidence goes to
-evidence/boot/<run_id>/ and evidence/boot/runs.json.
+evidence/boot/<run_id>/ and evidence/boot/runs.json, or with --evidence-dir DIR
+(a new folder directly under evidence/) to DIR/<run_id>/ and DIR/runs.json.
+
+The check's status is read twice: the guest echoes it, and the same status is
+the last command's, so tools/guest.py returns it as its own exit code. The
+result records both (exit, guest_rc), and with --evidence-dir both must equal
+the wanted status.
 
 Exit status: 0 when the check ended as expected, 1 otherwise, 2 when the run
 could not be set up.
@@ -68,7 +74,14 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--expect", choices=sorted(EXPECT), required=True)
     ap.add_argument("--image", type=Path, help="the ifs-ln.bin the guest booted")
+    ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
+                    help="a new folder directly under evidence/ for this repeat")
     args = ap.parse_args(argv)
+    evidence = EVIDENCE
+    if args.evidence_dir is not None:
+        evidence = args.evidence_dir.resolve()
+        if evidence.parent != (ROOT / "evidence").resolve() or evidence == EVIDENCE.resolve():
+            ap.error("--evidence-dir must be a new folder directly under evidence/")
     code_sha = git("rev-parse", "HEAD")
     record = json.loads((ROOT / "build-qnx" / "build-record.json").read_text()) \
         if (ROOT / "build-qnx" / "build-record.json").exists() else None
@@ -137,7 +150,10 @@ def main(argv: list[str]) -> int:
     # The guest echoes the exit status itself: on this console the status the
     # driver read back was sometimes 1 for another nonzero status.
     # Longer than the check's own 120 s alarm, so the check reports a timeout itself.
-    res = guest("run", "--timeout", "200", "--", f"{command}; echo longnight-exit=$?", timeout=200)
+    # The subshell's exit leaves the check's status as the last command's, so
+    # guest.py's own exit code is the guest's status too.
+    res = guest("run", "--timeout", "200", "--", f"{command}; s=$?; echo longnight-exit=$s; (exit $s)", timeout=200)
+    guest_rc = res.returncode
     lines = [ln for ln in res.stdout.splitlines() if ln.startswith("longnight check: ")]
     status = re.findall(r"^longnight-exit=(\d+)$", res.stdout, re.M)
     exit_status = int(status[0]) if len(status) == 1 else None
@@ -147,23 +163,25 @@ def main(argv: list[str]) -> int:
         info["slog2_dropped_lines"] = dropped
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"boot-{args.expect}-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    folder = EVIDENCE / run_id
+    folder = evidence / run_id
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "check.txt").write_text(f"$ {command.replace('sudo -n ', '')}\n" + "\n".join(lines) +
                                       f"\nexit status {exit_status}\n")
     ok = exit_status == EXPECT[args.expect] and bool(lines)
+    if args.evidence_dir is not None:
+        ok = ok and guest_rc == EXPECT[args.expect]
     if args.expect == "pass":
         ok = ok and lines[-1] == "longnight check: PASS" and info.get("slog2_dropped_lines") == 0
     result = {"run_id": run_id, "code_sha": code_sha, "expect": args.expect, "want_exit": EXPECT[args.expect],
-              "exit": exit_status, "pass": ok, "longnight_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+              "exit": exit_status, "guest_rc": guest_rc, "pass": ok, "longnight_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               **info}
     (folder / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
-    manifest = json.loads((EVIDENCE / "runs.json").read_text()) if (EVIDENCE / "runs.json").exists() else {"runs": []}
+    manifest = json.loads((evidence / "runs.json").read_text()) if (evidence / "runs.json").exists() else {"runs": []}
     manifest["runs"].append({"run_id": run_id, "code_sha": code_sha, "expect": args.expect,
-                             "exit": exit_status, "pass": ok})
-    (EVIDENCE / "runs.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+                             "exit": exit_status, "guest_rc": guest_rc, "pass": ok})
+    (evidence / "runs.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print("\n".join(lines))
-    print(f"exit {exit_status}, want {EXPECT[args.expect]}: {'PASS' if ok else 'FAIL'}")
+    print(f"exit {exit_status}, guest.py rc {guest_rc}, want {EXPECT[args.expect]}: {'PASS' if ok else 'FAIL'}")
     print(f"evidence: {folder.relative_to(ROOT).as_posix()}")
     return 0 if ok else 1
 
