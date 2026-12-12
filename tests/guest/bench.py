@@ -33,7 +33,9 @@ The twin bench (the default):
 With --wait-for-f SECONDS the bench does not press F itself. Once both copies
 are ALIVE it waits, up to SECONDS, for F from outside: a person pressing F in
 the live panel on this Mac, which POSTs /swap-fixed through the same forward
-with the token from .private/bench/swap-token. The bench reads the bridge's
+with the token from .private/bench/swap-token. The bench cannot tell who
+pressed: fkey.json says "outside the bench", and the panel's own record
+(tests/guest/fkey_panel.py) says it was the panel. The bench reads the bridge's
 own log line for each warpctl it ran and stops waiting at an F that warpd
 recorded (warpctl exit 0), at the aged copy's fault, or at the bound. With an
 F the run continues as the F-key bench; without one it continues as the red
@@ -601,12 +603,18 @@ def wait_for_f(stream: "Stream", seconds: float) -> None:
     """Reads the stream until warpd recorded an F from outside, the aged copy's fault, or the bound.
 
     The bench never presses F here. It reads the bridge's log at most once a
-    second; the stream keeps being read in between.
+    second; the stream keeps being read in between. The answer changes only
+    when a new frame has arrived: Stream.until() checks done() after every line,
+    and ending between a frame's lines would drop that frame.
     """
-    seen = {"next": 0.0, "pressed": False}
+    seen = {"next": 0.0, "pressed": False, "frames": -1}
 
     def done(frames) -> bool:
+        if len(frames) == seen["frames"]:
+            return seen["pressed"]
+        seen["frames"] = len(frames)
         if any(e == "fault" for e, _, _ in frames) or aged(frames, "STOPPED", 0) >= 0:
+            seen["pressed"] = True  # stop waiting; F is decided from the bridge's log after
             return True
         if time.monotonic() >= seen["next"]:
             seen["next"] = time.monotonic() + 1.0
@@ -879,15 +887,19 @@ def run_bench(args) -> int:
     (out / "placement.txt").write_text(placed)
     public_slog2, dropped = slog2_public(slog2)
     (out / "slog2.txt").write_text(public_slog2)
-    pressed_by = {"pressed_by": "panel" if fkey else None} if panel else {}
-    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **pressed_by, **swap, "planted_refusals": planted},
+    bridge_err = (private / "lnbridge.err").read_text() if (private / "lnbridge.err").exists() else ""
+    # With --wait-for-f the bench knows only that an F reached warpd from outside the bench; the
+    # browser's own record (fkey_panel.py) says it was the panel. Every warpctl the bridge ran,
+    # read again at the end, sits beside it, so a press after the wait ended is not hidden.
+    outside = {"pressed_by": "outside the bench" if fkey else None,
+               "bridge_swaps_at_end": bridge_swaps(bridge_err)} if panel else {}
+    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **outside, **swap, "planted_refusals": planted},
                                               indent=1, sort_keys=True) + "\n")
     (out / "heartbeat.json").write_text(json.dumps({k: v for k, v in heart.items() if k != "pid"}, indent=1,
                                                    sort_keys=True) + "\n")
     (out / "intruder.json").write_text(json.dumps(intruder, indent=1, sort_keys=True) + "\n")
     (out / "admit.txt").write_text(" ".join(admit_line.split()[1:]).replace(f"{B}/bin/", "") + "\n")
     exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
-    bridge_err = (private / "lnbridge.err").read_text() if (private / "lnbridge.err").exists() else ""
     builds = (out / "aged.builds").read_text() if (out / "aged.builds").exists() else ""
     statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
     (out / "teardown.txt").write_text(teardown_text(statuses))
@@ -971,7 +983,7 @@ def run_bench(args) -> int:
              and len(re.findall(r"(?m)^lnbridge: swap-fixed: warpctl exit ", bridge_err)) == 1
              and public_slog2.count("swap: the aged copy's next start runs the fixed build") == 1),
             ("F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)"
-             + (", as the bridge's own log records for the panel's press" if panel else ""),
+             + (", as the bridge's own log records for a press from outside the bench" if panel else ""),
              swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0),
             ("F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
              swapped_before_fault(swap, public_slog2)),
@@ -1011,7 +1023,7 @@ def run_bench(args) -> int:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
     record(evidence / "runs.json", {
-        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, **({"f_from": "panel"} if panel else {}),
+        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, **({"f_from": "outside the bench (--wait-for-f)"} if panel else {}),
         "binary_sha256": hashes, "config_sha256": config,
         "stopped_boot_bench": stopped_boot, "checks": [{"name": n, "pass": ok} for n, ok in checks],
         "aged_runs": [{"run_id": r, "status": st} for r, st in statuses], "rc": rc})

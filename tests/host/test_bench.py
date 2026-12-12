@@ -310,6 +310,51 @@ class PanelFTest(unittest.TestCase):
                 'warpd.1 logged fail {"reason":"table"}\n')
         self.assertTrue(swapped_before_fault(swap, slog))
 
+    def test_the_wait_ends_only_between_frames(self):
+        # Stream.until() calls done() after every line. If the F showed up in the bridge's log
+        # between a frame's event: and data: lines and the wait ended there, that frame would be
+        # lost (an aged STOPPED frame, say). A fake clock makes the log read land mid-frame.
+        import bench
+
+        frame = (b'event: twin\n', b'data: {"v":1,"twin":"aged","state":"ALIVE","pid":7,"restarts":0,'
+                 b'"exe_sha256":"aaaaaaaaaaaa"}\n', b'\n')
+
+        class Clock:
+            now = 0.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, seconds):
+                self.now += seconds
+
+        clock = Clock()
+
+        class Lines:
+            lines = list(frame) * 4
+
+            def readline(self):
+                clock.now += 0.3  # each line arrives 0.3 s after the last
+                return self.lines.pop(0) if self.lines else b""
+
+        reads = []
+
+        def bridge_log(command, timeout=120):
+            reads.append(clock.now)
+            return 0, self.LOG if len(reads) > 1 else ""  # no F at the first read, F after
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted, stream.broken, stream.silences = Lines(), [], False, False, 0
+        saved = bench.sh, bench.time
+        bench.sh, bench.time = bridge_log, clock
+        try:
+            bench.wait_for_f(stream, 60)
+            stream.until(lambda frames: len(frames) >= 4, 60)
+        finally:
+            bench.sh, bench.time = saved
+        self.assertGreaterEqual(len(reads), 2, "the bridge's log was read once only")
+        self.assertEqual([(e, d["twin"]) for e, d, _ in stream.frames], [("twin", "aged")] * 4)
+
     def test_wait_for_f_goes_with_neither_no_fkey_nor_fault(self):
         for argv in (["--wait-for-f", "60", "--no-fkey"], ["--wait-for-f", "60", "--fault", "rt"],
                      ["--wait-for-f", "0"], ["--wait-for-f", "-5"]):
