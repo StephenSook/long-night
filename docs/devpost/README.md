@@ -27,9 +27,9 @@ Prototype, not for real-world use.
 | `gallery-08-replay-check.png` | 2400x1600, 579 KB | Gallery 8 | The browser rebuilds and checks 15 logs from the QNX 8.0 guest in QEMU. | caps2/ev-guest.png |
 | `gallery-09-the-loop.png` | 2400x1600, 125 KB | Gallery 9 | Pick one of two planted defects in ventd. The separate restart replay shows the alarm-table case. | docs/diagrams/loop-slide.mmd |
 | `gallery-10-how-it-works.png` | 2400x1600, 163 KB | Gallery 10 | Supported waits that need to block can park through a QNX message to warpd. A scan checks each watched thread before the clock moves. | docs/diagrams/architecture.mmd |
-| `gallery-11-results.png` | 2400x1600, 120 KB | Gallery 11 | One shared clean control for ventd. coreMQTT. Our test transport accepts one byte per call to force the partial write this bug needs. | evidence/counted-3/runs.json, evidence/real-program/coremqtt/runs.json |
+| `gallery-11-results.png` | 2400x1600, 120 KB | Gallery 11 | One shared clean control for ventd. coreMQTT. My test transport accepts one byte per call to force the partial write this bug needs. | evidence/counted-3/runs.json, evidence/real-program/coremqtt/runs.json |
 | `gallery-12-scorecard.png` | 2400x1600, 135 KB | Gallery 12 | 33 of 49 coverage cases passed. The other 16 are outside the supported scope. | evidence/counted-3/runs.json, evidence/counted-mp/runs.json, docs/coverage.json |
-| `gallery-13-what-is-real.png` | 2400x1600, 127 KB | Gallery 13 | Planted ventd defects and a real coreMQTT bug. Our test transport accepts one byte per call to force the partial write this bug needs. | FACTS framing rows |
+| `gallery-13-what-is-real.png` | 2400x1600, 127 KB | Gallery 13 | Planted ventd defects and a real coreMQTT bug. My test transport accepts one byte per call to force the partial write this bug needs. | FACTS framing rows |
 
 ## In the write-up (wide strips, a different set)
 
@@ -41,7 +41,7 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 | `inline-2-key-moment.png` | 2400x660, 252 KB | Write-up, under The key moment | SLM restarts the aged copy after the planted fault. Recorded process states. Illustrative breath lines. | caps2/panel-step1.png, panel-step3.png, panel-step4.png |
 | `inline-3-loop.png` | 2400x600, 83 KB | Write-up, under What it does | Pick one of two planted defects in ventd. Check the recorded guest logs in your browser. | docs/diagrams/loop.mmd |
 | `inline-4-architecture.png` | 2400x1280, 139 KB | Write-up, under How I built it | Supported waits that need to block can park through a QNX message to warpd. | docs/diagrams/architecture.mmd |
-| `inline-5-results.png` | 2400x940, 103 KB | Write-up, under Accomplishments | Shared clean control (both defects off). coreMQTT. Our test transport accepts one byte per call to force the partial write this bug needs. | evidence/counted-3/runs.json, evidence/real-program/coremqtt/runs.json |
+| `inline-5-results.png` | 2400x940, 103 KB | Write-up, under Accomplishments | Shared clean control (both defects off). coreMQTT. My test transport accepts one byte per call to force the partial write this bug needs. | evidence/counted-3/runs.json, evidence/real-program/coremqtt/runs.json |
 | `inline-6-scorecard.png` | 2400x580, 64 KB | Write-up, under Accomplishments | 33 of 49 coverage cases passed. The other 16 are outside the supported scope. | evidence/counted-3/runs.json, evidence/counted-mp/runs.json, docs/coverage.json |
 
 ## Cover and video thumbnail
@@ -56,7 +56,7 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 | On the image | Read from |
 |---|---|
 | Day 170.666667, day 248.551389 and the shared clean control at day 3,652 | `evidence/counted-3/runs.json` |
-| coreMQTT day 49.710069 and day 100 | `evidence/real-program/coremqtt/runs.json`. Our test transport accepts one byte per call to force the partial write this bug needs. |
+| coreMQTT day 49.710069 and day 100 | `evidence/real-program/coremqtt/runs.json`. My test transport accepts one byte per call to force the partial write this bug needs. |
 | 15 of 15, 25 of 25 and 10 expected VOID outcomes | `evidence/counted-3/runs.json`, `evidence/counted-mp/runs.json` |
 | 33 of 49 coverage cases passed. The other 16 are outside the supported scope. | `docs/coverage.json` |
 | PIDs and restart counts on slide 6 | the recorded bench the twin panel replays, `bench-20261211T065311Z` |
