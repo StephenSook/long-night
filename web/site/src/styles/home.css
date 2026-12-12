@@ -508,6 +508,8 @@ html.booting .shutter {
 }
 [aria-pressed="false"] .stamp { display: none; }
 .after-pick { margin-top: clamp(24px, 3vw, 40px); }
+.real-bug { max-width: 78ch; margin-top: clamp(20px, 2.5vw, 32px); font-size: 1rem; line-height: 1.5; }
+.real-bug a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
 .load-note { margin-top: 18px; font-weight: 600; }
 
 /* Days stack up */

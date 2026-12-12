@@ -194,6 +194,7 @@
           <p class="lede">Each planted defect breaks on its own day.</p>
         </div>
         <div class="defect-grid" id="defect-grid"></div>
+        <p class="real-bug">Long Night also reproduces a real bug, not a planted one: coreMQTT v2.2.0, an open-source MQTT client library, failed on virtual day 49.710069 in 5 of 5 runs (its documented issue #286), and v2.3.0, with the upstream fix, ran to day 100 in 5 of 5. Our test transport accepts one byte per call to force the partial write this bug needs. <a href="/evidence#set-coremqtt">See the coreMQTT runs</a></p>
         <p class="after-pick" id="after-pick"><a class="button button-lamp" href="#stack">Watch it stack <span aria-hidden="true">&#x2193;</span></a></p>
         <p id="defect-status" class="sr-only" role="status"></p>
       </div>
