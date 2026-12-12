@@ -1,8 +1,8 @@
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, sans-serif","fontSize":"17px","primaryColor":"#ffffff","primaryBorderColor":"#d9dce3","primaryTextColor":"#0b0e1a","lineColor":"#9aa0ae"},"flowchart":{"htmlLabels":true,"nodeSpacing":28,"rankSpacing":36,"padding":16,"wrappingWidth":170},"themeCSS":".node rect{rx:12px;ry:12px;stroke-width:1.5px} .s{color:#6b7280;font-size:14px;font-weight:500} .accent rect{fill:#ffc247 !important;stroke:#ffc247 !important} .accent .s{color:#0b0e1a} .flowchart-link{stroke-width:1.5px}"}}%%
 flowchart LR
-  a("<b>Pick a program</b><br/><span class='s'>An engineer starts it under Long Night</span>")
-  b("<b>Months pass</b><br/><span class='s'>The virtual clock jumps from wait to wait</span>")
+  a("<b>Pick a defect</b><br/><span class='s'>Choose one of two planted defects in ventd</span>")
+  b("<b>Replay the log</b><br/><span class='s'>Follow virtual days in the QNX guest log</span>")
   c("<b>The card shows the day</b><br/><span class='s'>The virtual day it breaks, from the QNX log</span>"):::accent
-  d("<b>Only that copy restarts</b><br/><span class='s'>SLM brings it back. The real-time copy keeps going</span>")
-  e("<b>Anyone checks it</b><br/><span class='s'>One command re-checks the log from a clone</span>")
+  d("<b>Alarm table only</b><br/><span class='s'>In a separate bench, SLM restarts the aged copy</span>")
+  e("<b>Check the logs</b><br/><span class='s'>The browser checks 15 guest logs</span>")
   a --> b --> c --> d --> e
