@@ -187,10 +187,10 @@ def prefix(path: str) -> str:
 
 
 def guest_http_port() -> str:
-    """The guest's bridge port on this Mac, as bench.py reads it (.private/guest.env, 8091 by default)."""
-    env = ROOT / ".private" / "guest.env"
-    m = re.search(r'^\s*(?:export\s+)?QNX_GUEST_HTTP_PORT="?(\d+)"?\s*$', env.read_text(), re.M) if env.exists() else None
-    return m.group(1) if m else "8091"
+    """The guest's bridge port on this Mac, read exactly as bench.py reads it."""
+    sys.path.insert(0, str(ROOT))
+    from engine.run_counted import guest_env
+    return guest_env().get("QNX_GUEST_HTTP_PORT", "8091")
 
 
 def run_bench(wait: float) -> int:
@@ -207,28 +207,29 @@ def run_bench(wait: float) -> int:
            "LN_TOKEN_FILE": str(ROOT / ".private" / "bench" / "swap-token"),
            "LN_FIXED_PREFIX": prefix("build-qnx/ventd/ventd-fixed"), "LN_FAULTY_PREFIX": prefix("build-qnx/ventd/ventd")}
     with bench_log.open("w") as f, (PRIVATE / f"{browser.name}-playwright.log").open("w") as pw:
-        bench = subprocess.Popen(["python3", "-I", str(ROOT / "tests" / "guest" / "bench.py"), "--wait-for-f",
-                                  f"{wait:g}"], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
-        # The browser starts now (its page server takes a moment) but presses only after THIS
-        # bench says it is waiting, so it can never press F on another bench that holds the lock.
+        # The browser starts first (its page server takes a moment): if it cannot start, no bench
+        # runs. It presses only after THIS bench says it is waiting for F, and it is stopped as
+        # soon as this bench ends, so it never presses F on a bench it did not start.
         browser_run = subprocess.Popen(["npx", "playwright", "test", "-c", "playwright.live.config.ts", "-g", "bench:"],
                                        cwd=SITE, env=env, stdout=pw, stderr=subprocess.STDOUT)
+        bench = None
         try:
+            bench = subprocess.Popen(["python3", "-I", str(ROOT / "tests" / "guest" / "bench.py"), "--wait-for-f",
+                                      f"{wait:g}"], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
             while bench.poll() is None and "bench: both copies ALIVE; waiting" not in bench_log.read_text():
                 time.sleep(1)
             if bench.poll() is None:
                 go.write_text("go\n")
-                rc_browser = browser_run.wait()
-            else:
-                browser_run.terminate()
-                rc_browser = browser_run.wait()
-                print("fkey_panel: the bench ended before it waited for F; the browser pressed nothing")
+                while browser_run.poll() is None and bench.poll() is None:
+                    time.sleep(1)
+            if browser_run.poll() is None:
+                print("fkey_panel: the bench ended first; the browser was stopped")
         finally:
+            go.unlink(missing_ok=True)
             if browser_run.poll() is None:
                 browser_run.terminate()
-                browser_run.wait()
-            rc_bench = bench.wait()
-            go.unlink(missing_ok=True)
+            rc_browser = browser_run.wait()
+            rc_bench = bench.wait() if bench is not None else None
     text = bench_log.read_text()
     m = re.search(r"^evidence: (\S+) rc=(\d+)$", text, re.M)
     print("\n".join(line for line in text.splitlines()
