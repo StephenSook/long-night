@@ -685,6 +685,57 @@ class SwapTest(BridgeTestCase):
             self.assertEqual(self.post(f"Origin: {origin}")[0], "200", origin)
         self.assertEqual(len(self.calls()), 2)
 
+    def preflight(self, origin, method="POST", asked="x-swap-token"):
+        """A browser's CORS preflight for POST /swap-fixed: (status, headers in lower case)."""
+        lines = ([f"Origin: {origin}"] if origin else []) + [f"Access-Control-Request-Method: {method}",
+                                                              f"Access-Control-Request-Headers: {asked}"]
+        raw = self.exchange(b"OPTIONS /swap-fixed HTTP/1.1\r\n" + b"".join(h.encode() + b"\r\n" for h in lines)
+                            + b"\r\n")
+        head = raw.partition(b"\r\n\r\n")[0].decode().split("\r\n")
+        fields = {}
+        for line in head[1:]:
+            name, _, value = line.partition(":")
+            fields[name.strip().lower()] = value.strip()
+        return head[0].split(" ")[1], fields
+
+    def test_a_page_on_this_mac_is_answered_before_it_presses_f(self):
+        # A fetch() with the token header sends this preflight first; without a
+        # 2xx answer naming the page and the header, the browser never sends F.
+        self.start("--warpctl", str(self.warpctl(0)))
+        for origin in ("http://127.0.0.1:5173", "http://localhost:4173", "http://localhost"):
+            with self.subTest(origin=origin):
+                status, fields = self.preflight(origin)
+                self.assertEqual(status, "204")
+                self.assertEqual(fields.get("access-control-allow-origin"), origin)
+                self.assertEqual(fields.get("access-control-allow-methods"), "POST")
+                self.assertEqual(fields.get("access-control-allow-headers", "").lower(), "x-swap-token")
+                self.assertEqual(fields.get("vary"), "Origin")
+        self.assertEqual(self.calls(), [], "a preflight never runs warpctl")
+
+    def test_a_preflight_from_any_other_page_gets_no_cors_answer(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        for origin in ("https://evil.example", "http://127.0.0.1.evil.example", "http://localhost:80x",
+                       "https://long-night-web.vercel.app", "null", None):
+            with self.subTest(origin=origin):
+                status, fields = self.preflight(origin)
+                self.assertEqual(status, "403")
+                self.assertNotIn("access-control-allow-origin", fields)
+        status, fields = self.preflight("http://localhost:4173", method="GET")
+        self.assertEqual(status, "403")
+        self.assertNotIn("access-control-allow-origin", fields)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_preflight_from_inside_the_guest_gets_no_cors_answer(self):
+        self.start("--warpctl", str(self.warpctl(0)), peer="10.0.2.2")  # this client is 127.0.0.1
+        status, fields = self.preflight("http://localhost:4173")
+        self.assertEqual(status, "403")
+        self.assertNotIn("access-control-allow-origin", fields)
+
+    def test_options_on_any_other_path_is_still_malformed(self):
+        self.start("--warpctl", str(self.warpctl(0)))
+        reply = self.exchange(b"OPTIONS /events HTTP/1.1\r\nOrigin: http://localhost:4173\r\n\r\n")
+        self.assertTrue(reply.startswith(b"HTTP/1.1 400 "), reply[:40])
+
     def test_a_request_with_a_body_is_refused(self):
         self.start("--warpctl", str(self.warpctl(0)))
         self.assertEqual(self.post("Content-Length: 4")[0], "400")
