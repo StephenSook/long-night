@@ -101,7 +101,7 @@ python3 -I tools/verify_evidence.py --prereg; echo "exit $?"
 ```
 
 ```text
-prereg: 39a1f5552214 precedes 65 evidence commit(s): PASS
+prereg: 39a1f5552214 precedes 90 evidence commit(s): PASS
 verdict: PASS
 exit 0
 ```
