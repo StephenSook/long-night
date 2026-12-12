@@ -1,0 +1,20 @@
+{
+ "bridges": [
+  {
+   "label": "before",
+   "source_rev": "fdecf43c32c55a515951ac9fcda3bae364054386",
+   "note": "lnbridge before it answered OPTIONS /swap-fixed",
+   "warpctl_runs": 0,
+   "bridge_log_swap_lines": 0
+  },
+  {
+   "label": "after",
+   "source_rev": "d32e7ce3ccf7586779a674b4ae3bebc853cf609c",
+   "note": "lnbridge at HEAD",
+   "warpctl_runs": 1,
+   "bridge_log_swap_lines": 1
+  }
+ ],
+ "stand_in_warpctl": "prints warpd's recorded line and exits 0; the real warpctl and warpd are on the guest",
+ "playwright_exit": 0
+}
