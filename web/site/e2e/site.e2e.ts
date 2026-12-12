@@ -51,6 +51,8 @@ test.describe('Home', () => {
     await expectNoSidewaysScroll(page)
     await shot(page, info.project.name, 'home-top', false)
 
+    // The bench record loads after the guest logs. Wait for it, so the twins can be drawn.
+    await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
     await page.locator('#jump').click()
     await expect(page.locator('#day')).toHaveText('170.67')
     await expect(page.locator('#state-word')).toHaveText('Failure detected')
@@ -107,6 +109,8 @@ test.describe('Home', () => {
 
   test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
     await openHome(page)
+    // The bench record loads after the guest logs. Wait for it, so the twins can be drawn.
+    await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
     await page.locator('#jump').click()
     await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
     await expect(page.locator('#clock-status')).toContainText('In the recorded bench, SLM restarted it')
