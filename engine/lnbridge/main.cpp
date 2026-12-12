@@ -1088,16 +1088,22 @@ void answer_preflight(Client &c, const std::string &head)
     std::string origin, method;
     bool ok = c.peer == opt.swap_peer && header_value(head, "origin", origin) && allowed_origin(origin) &&
               header_value(head, "access-control-request-method", method) && method == "POST";
+    // Built by appending, as answer() does: the QNX toolchain's GCC flags a
+    // literal + std::string (an insert at the front) under -Warray-bounds.
+    std::string reply;
     if (!ok) {
         std::string body = "{\"v\":1,\"error\":\"this page may not press F\"}";
-        queue(c, "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: " +
-                     std::to_string(body.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + body);
-        c.closing = true;
-        return;
+        reply = "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ";
+        reply += std::to_string(body.size());
+        reply += "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+        reply += body;
+    } else {
+        reply = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: ";
+        reply += origin;
+        reply += "\r\nAccess-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: X-Swap-Token\r\n"
+                 "Vary: Origin\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
     }
-    queue(c, "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: " + origin +
-                 "\r\nAccess-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: X-Swap-Token\r\n"
-                 "Vary: Origin\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+    queue(c, reply);
     c.closing = true;
 }
 
