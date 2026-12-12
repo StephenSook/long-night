@@ -33,14 +33,16 @@ export function onBenchMachine(hostname: string): boolean {
 }
 
 /**
- * The hash row on the fault card. A replay carries the log's normalized event hash.
- * The live bench sends no receipt hash, and the row says so instead of "Pending".
+ * The hash row on the fault card. Every source puts the run's normalized event hash in
+ * receipt_sha256 (docs/PANEL-PROTOCOL.md): a replay from its log, a live bench from warpd's
+ * result footer. A live bench sends the fault first with null and again with the hash once
+ * warpd closes the run log, so a null there means not yet, never "Pending".
  */
 export function faultHashRow(fault: Fault, recorded = false): { label: string; value: string } {
   if (fault.mode === 'REPLAY') return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'Unavailable' }
   // Recorded bench frames are live frames played back: the row shows what that bench sent.
-  if (recorded) return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'None sent in this recorded bench' }
-  return { label: 'Receipt SHA-256', value: fault.receipt_sha256 ?? 'No receipt hash for this live bench' }
+  if (recorded) return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'None sent in this recorded bench' }
+  return { label: 'Event SHA-256', value: fault.receipt_sha256 ?? 'Not sent yet. The bridge sends it once warpd closes the run log.' }
 }
 
 /**

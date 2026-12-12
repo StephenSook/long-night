@@ -153,11 +153,11 @@ describe('fault hash row', () => {
   it('names a replayed hash as the normalized event hash', () => {
     expect(faultHashRow({ ...base, mode: 'REPLAY', receipt_sha256: 'b'.repeat(64) })).toEqual({ label: 'Event SHA-256', value: 'b'.repeat(64) })
   })
-  it('says the live bench sends no receipt hash instead of showing Pending', () => {
-    expect(faultHashRow(base)).toEqual({ label: 'Receipt SHA-256', value: 'No receipt hash for this live bench' })
+  it('says a live fault has no hash yet while the run log is still open, instead of showing Pending', () => {
+    expect(faultHashRow(base)).toEqual({ label: 'Event SHA-256', value: 'Not sent yet. The bridge sends it once warpd closes the run log.' })
   })
-  it('shows a live receipt hash when one arrives', () => {
-    expect(faultHashRow({ ...base, receipt_sha256: 'c'.repeat(64) })).toEqual({ label: 'Receipt SHA-256', value: 'c'.repeat(64) })
+  it('names a live hash as the run\'s event hash when it arrives', () => {
+    expect(faultHashRow({ ...base, receipt_sha256: 'c'.repeat(64) })).toEqual({ label: 'Event SHA-256', value: 'c'.repeat(64) })
   })
 })
 

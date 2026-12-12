@@ -88,10 +88,10 @@ describe('where the panel starts', () => {
     expect(startMode('127.0.0.1', '?source=replay')).toBe('replay')
   })
 
-  it('says a recorded bench sent no receipt hash, and shows one when a bench sends it', () => {
+  it('says a recorded bench sent no hash, and names the event hash when a bench sent one', () => {
     const fault: Fault = { type: 'fault', twin: 'aged', defect: 'table', virtual_day: 170.666667, receipt_sha256: null }
-    expect(faultHashRow(fault, true)).toEqual({ label: 'Receipt SHA-256', value: 'None sent in this recorded bench' })
-    expect(faultHashRow({ ...fault, receipt_sha256: 'a'.repeat(64) }, true).value).toBe('a'.repeat(64))
-    expect(faultHashRow(fault).value).toBe('No receipt hash for this live bench')
+    expect(faultHashRow(fault, true)).toEqual({ label: 'Event SHA-256', value: 'None sent in this recorded bench' })
+    expect(faultHashRow({ ...fault, receipt_sha256: 'a'.repeat(64) }, true)).toEqual({ label: 'Event SHA-256', value: 'a'.repeat(64) })
+    expect(faultHashRow(fault).value).toBe('Not sent yet. The bridge sends it once warpd closes the run log.')
   })
 })

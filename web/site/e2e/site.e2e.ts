@@ -320,7 +320,7 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
       response.write(frame('twin', { twin: 'aged', state: 'STOPPED', pid: 4202, restarts: 0, exe_sha256: 'abcdefabcdef' }))
     }
     await expect(page.locator('#fault-day')).toHaveText('170.666667')
-    await expect(page.locator('#fault-hash')).toHaveText('No receipt hash for this live bench')
+    await expect(page.locator('#fault-hash')).toHaveText('Not sent yet. The bridge sends it once warpd closes the run log.')
     await expect(page.locator('#aged-state')).toHaveText('STOPPED')
     await expect(page.locator('#rt-state')).toHaveText('ALIVE')
 
