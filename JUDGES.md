@@ -126,6 +126,8 @@ exit 1
 
 The last command puts the log back.
 
+**Planted failures.** [docs/PLANTED.md](docs/PLANTED.md) lists the 13 failures we planned to plant, each with its red log and its green log, or MISSING and why.
+
 ## 4. Where QNX lives
 
 Each row names the code and a log from the QNX 8.0 guest. `docs/QNX-MAP.md` has the full map.
