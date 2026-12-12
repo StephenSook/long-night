@@ -202,6 +202,7 @@ struct Admit {
     std::uint64_t failing_since_ns = 0; // real time of the run's first wrong answer
     std::uint64_t counted_ns = 0;       // real time of the run's last counted wrong answer
     unsigned wrong_answers = 0;         // counted at most once per half idle poll
+    bool recovered = false;             // a run of wrong answers has ended with a right one (said once)
 };
 std::vector<Admit> admits;
 
@@ -223,13 +224,22 @@ constexpr unsigned kAdmitGoneAnswers = 5;
 // between exec calls ("no admitted process joined", docs/lanes/ln-bench-void.md).
 // A wrong answer makes the process unsure; it is gone, and admission closes for
 // good, only once the answers have stayed wrong for kAdmitGoneAfterNs and
-// kAdmitGoneAnswers polls. A right answer ends the run of wrong ones.
+// kAdmitGoneAnswers polls. A right answer ends the run of wrong ones; the first
+// time that happens warpd says so once on stderr and in slog2 (no count, no time),
+// which tests/guest/planted_p5g.py admitexec reads.
 Admitted admit_state(Admit &a)
 {
     if (a.closed) return Admitted::gone;
     procfs_info info;
     std::memset(&info, 0, sizeof info);
     if (devctl(a.fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) == EOK && info.pid == a.pid) {
+        if (a.failing && !a.recovered) {
+            a.recovered = true;
+            std::fprintf(stderr, "warpd: admitted pid %d answered wrong and then right again (an exec); still admitted\n",
+                         static_cast<int>(a.pid));
+            ln_slog("admitted pid %d answered wrong and then right again (an exec); still admitted",
+                    static_cast<int>(a.pid));
+        }
         a.failing = false;
         return Admitted::alive;
     }
@@ -264,11 +274,14 @@ Admit *admit_of(pid_t pid)
 // at virtual time 0, whichever process the kernel started first. With no
 // --admit-only the group is whatever has joined. A process warpd is unsure of
 // (its handle failed while it may be in an exec) has not joined and is not gone.
+// Every process not yet joined is asked each time, so the waits of several that
+// die together run at once, not one after another.
 bool group_formed()
 {
+    bool formed = true;
     for (auto &a : admits)
-        if (!a.joined && admit_state(a) != Admitted::gone) return false;
-    return true;
+        if (!a.joined && admit_state(a) != Admitted::gone) formed = false;
+    return formed;
 }
 
 std::string busy_thread; // the first thread the last scan found not quiet, for ORDER VIOLATION
@@ -1629,5 +1642,10 @@ int main(int argc, char **argv)
     // Stopped by a signal while the run was live: the run is VOID.
     if (had_members && !members.empty())
         elog.void_run(elapsed(), std::string("{\"reason\":\"warpd stopped\"}"));
+    // Stopped before any admitted process joined (one may still have been in an
+    // exec, or not yet known gone): no run took place, so the footer must not say
+    // NO_FAILURE.
+    else if (!had_members && !admits.empty() && !elog.voided())
+        elog.void_run(elapsed(), std::string("{\"reason\":\"warpd stopped before an admitted process joined\"}"));
     finish_and_exit(0);
 }
