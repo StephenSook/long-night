@@ -150,6 +150,8 @@ PAGE_STATE = r"""() => {
     aged_line: document.getElementById('aged-line')?.getAttribute('d') ?? '',
     date_visible: !!date && getComputedStyle(date).visibility !== 'hidden',
     figures: (document.querySelector('main')?.innerText.match(/\b\d+\.\d+\b/g) ?? []),
+    // Any "virtual day <number>" in running text (the fault card puts its day on its own line).
+    day_text: (document.querySelector('main')?.innerText.match(/virtual day [\d,]+(?:\.\d+)?/gi) ?? []),
     rules: window.__lnFilmRules === true && !!document.getElementById('ln-film-rules'),
     page_h: Math.ceil(document.documentElement.scrollHeight),
   };
