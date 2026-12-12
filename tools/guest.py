@@ -69,7 +69,9 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
     if not os.path.exists(sock_path):
         raise HarnessError(f"serial socket not found: {sock_path}")
     tag = uuid.uuid4().hex[:10]
-    begin, end_re = f"B{tag}", re.compile(rf"^E{tag} rc=(\d+)\s*$", re.M)
+    # The marker line counts only once its newline has arrived: a status's last
+    # digits can come in a later read ("rc=1" then "1\n" for 11).
+    begin, end_re = f"B{tag}", re.compile(rf"^E{tag} rc=(\d+)[ \t]*\n", re.M)
     with console_lock(sock_path):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(sock_path)
