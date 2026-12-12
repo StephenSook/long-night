@@ -366,8 +366,8 @@ function showFault(fault: Fault) {
   const hash = faultHashRow(fault, recorded)
   byId('fault-hash-label').textContent = hash.label
   byId('fault-hash').textContent = hash.value
-  byId('fault-forecast-row').hidden = !fault.forecast_interval
-  byId('fault-forecast').textContent = fault.forecast_interval?.join(' to ') ?? ''
+  // The stream can carry an uncalibrated forecast interval. The card leaves it out:
+  // on the recorded bench both ends equal the fault day, which reads as a claim it is not.
   const announcement = `Planted defect. ${title}. Virtual day ${day}.`
   const status = byId('fault-announcement')
   if (status.textContent !== announcement) status.textContent = announcement

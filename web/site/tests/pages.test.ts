@@ -91,8 +91,10 @@ it('calls the panel binary hash what the protocol sends: a 12-character prefix',
   expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(3)
 })
 
-it('labels an uncalibrated forecast as uncalibrated', () => {
-  expect(read('panel.html')).toContain('<dt>Forecast interval (uncalibrated)</dt>')
+it('keeps the uncalibrated forecast interval off the fault card', () => {
+  // On the recorded bench both ends equal the fault day, so the row read as a prediction it is not.
+  expect(read('panel.html')).not.toMatch(/Forecast interval|fault-forecast/)
+  expect(read('src/panel.ts')).not.toContain("byId('fault-forecast")
 })
 
 it('says the Home player replays a QNX guest log by default and labels the host model when it is shown', () => {

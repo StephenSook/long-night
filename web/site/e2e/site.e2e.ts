@@ -235,7 +235,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#fault-day')).toHaveText('170.666667')
     await expect(page.locator('#fault-hash-label')).toHaveText('Event SHA-256')
     await expect(page.locator('#fault-hash')).toHaveText('b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb')
-    await expect(page.locator('#fault-forecast')).toHaveText('170.666667 to 170.666667')
+    await expect(page.locator('#panel-fault')).not.toContainText('Forecast interval')
     await expect(page.locator('#fault-press')).toHaveText('Virtual day 25.534722, before this fault')
     await shot(page, info.project.name, 'panel-stopped')
 
