@@ -1,0 +1,13 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/site-content" without a file extension (vite.config.ts:4:66). Add the file extension
+  - import "./how-diagram" without a file extension (src/site-content.ts:2:28). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 <repo>/web/site
+
+
+ Test Files  1 passed (1)
+      Tests  59 passed (59)
+   Start at  09:43:50
+   Duration  92ms (transform 24ms, setup 0ms, import 31ms, tests 6ms, environment 0ms)
+

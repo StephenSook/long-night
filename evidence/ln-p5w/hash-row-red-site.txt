@@ -1,0 +1,187 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/site-content" without a file extension (vite.config.ts:4:66). Add the file extension
+  - import "./how-diagram" without a file extension (src/site-content.ts:2:28). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 <repo>/web/site
+
+ ❯ tests/panel.test.ts (59 tests | 2 failed) 11ms
+     × says a live fault has no hash yet while the run log is still open, instead of showing Pending 3ms
+     × names a live hash as the run's event hash when it arrives 0ms
+ ❯ tests/bench.test.ts (9 tests | 5 failed) 7ms
+     × reads the committed frames with the live protocol parser, the watchdog bench first 3ms
+     × tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged 1ms
+     × tells the film take the same way with its own PIDs 1ms
+     × walks the bench in recorded order 0ms
+     × says a recorded bench sent no hash, and names the event hash when a bench sent one 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/bench.test.ts > recorded twin benches > reads the committed frames with the live protocol parser, the watchdog bench first
+AssertionError: expected [ …(3) ] to deeply equal [ 'bench-20261211T065311Z', …(1) ]
+
+- Expected
++ Received
+
+  [
++   "twin-fkey-panel-20261212T030730Z",
+    "bench-20261211T065311Z",
+    "ln-t1-20261211T073206Z",
+  ]
+
+ ❯ tests/bench.test.ts:11:46
+      9| describe('recorded twin benches', () => {
+     10|   it('reads the committed frames with the live protocol parser, the wa…
+     11|     expect(benches.map((bench) => bench.id)).toEqual(['bench-20261211T…
+       |                                              ^
+     12|     for (const bench of benches) {
+     13|       expect(bench.events[0].type).toBe('hello')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/bench.test.ts > recorded twin benches > tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged
+AssertionError: expected { pid: 10948629, restarts: +0, …(1) } to deeply equal { pid: 22147102, restarts: +0, …(1) }
+
+- Expected
++ Received
+
+  {
+-   "pid": 22147102,
++   "pid": 10948629,
+    "restarts": 0,
+    "steady": true,
+  }
+
+ ❯ tests/bench.test.ts:23:22
+     21|     expect(story.fault && virtualDay(story.fault)).toBe('170.666667')
+     22|     expect(story.fault?.defect).toBe('table')
+     23|     expect(story.rt).toEqual({ pid: 22147102, restarts: 0, steady: tru…
+       |                      ^
+     24|     expect(story.aged?.before.pid).toBe(22253601)
+     25|     expect(story.aged?.after?.pid).toBe(22392864)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/bench.test.ts > recorded twin benches > tells the film take the same way with its own PIDs
+AssertionError: expected [ 22147102, 22253601, 22392864 ] to deeply equal [ 6094878, 6201377, 6344736 ]
+
+- Expected
++ Received
+
+  [
+-   6094878,
+-   6201377,
+-   6344736,
++   22147102,
++   22253601,
++   22392864,
+  ]
+
+ ❯ tests/bench.test.ts:36:77
+     34|   it('tells the film take the same way with its own PIDs', () => {
+     35|     const story = benchStory(benches[1])
+     36|     expect([story.rt?.pid, story.aged?.before.pid, story.aged?.after?.…
+       |                                                                             ^
+     37|     expect(benches[1].records.map((record) => record.name)).toEqual(['…
+     38|     expect(benches[1].checks).toBeUndefined()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/bench.test.ts > recorded twin benches > walks the bench in recorded order
+AssertionError: expected [ 'Both copies alive', …(6) ] to deeply equal [ 'Both copies alive', …(5) ]
+
+- Expected
++ Received
+
+@@ -3,6 +3,7 @@
+    "Planted fault on virtual day 170.666667",
+    "ventd-aged stopped",
+    "ventd-aged is back",
+    "Watchdog down",
+    "Watchdog up again",
++   "ventd-aged stopped",
+  ]
+
+ ❯ tests/bench.test.ts:42:62
+     40|
+     41|   it('walks the bench in recorded order', () => {
+     42|     expect(benchSteps(benches[0]).map((step) => step.title)).toEqual([
+       |                                                              ^
+     43|       'Both copies alive', 'Planted fault on virtual day 170.666667', …
+     44|       'Watchdog down', 'Watchdog up again',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/bench.test.ts > where the panel starts > says a recorded bench sent no hash, and names the event hash when a bench sent one
+AssertionError: expected { label: 'Receipt SHA-256', …(1) } to deeply equal { label: 'Event SHA-256', …(1) }
+
+- Expected
++ Received
+
+  {
+-   "label": "Event SHA-256",
++   "label": "Receipt SHA-256",
+    "value": "None sent in this recorded bench",
+  }
+
+ ❯ tests/bench.test.ts:93:39
+     91|   it('says a recorded bench sent no hash, and names the event hash whe…
+     92|     const fault: Fault = { type: 'fault', twin: 'aged', defect: 'table…
+     93|     expect(faultHashRow(fault, true)).toEqual({ label: 'Event SHA-256'…
+       |                                       ^
+     94|     expect(faultHashRow({ ...fault, receipt_sha256: 'a'.repeat(64) }, …
+     95|     expect(faultHashRow(fault).value).toBe('Not sent yet. The bridge s…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/panel.test.ts > fault hash row > says a live fault has no hash yet while the run log is still open, instead of showing Pending
+AssertionError: expected { label: 'Receipt SHA-256', …(1) } to deeply equal { label: 'Event SHA-256', …(1) }
+
+- Expected
++ Received
+
+  {
+-   "label": "Event SHA-256",
+-   "value": "Not sent yet. The bridge sends it once warpd closes the run log.",
++   "label": "Receipt SHA-256",
++   "value": "No receipt hash for this live bench",
+  }
+
+ ❯ tests/panel.test.ts:157:32
+    155|   })
+    156|   it('says a live fault has no hash yet while the run log is still ope…
+    157|     expect(faultHashRow(base)).toEqual({ label: 'Event SHA-256', value…
+       |                                ^
+    158|   })
+    159|   it('names a live hash as the run\'s event hash when it arrives', () …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/panel.test.ts > fault hash row > names a live hash as the run's event hash when it arrives
+AssertionError: expected { label: 'Receipt SHA-256', …(1) } to deeply equal { label: 'Event SHA-256', …(1) }
+
+- Expected
++ Received
+
+  {
+-   "label": "Event SHA-256",
++   "label": "Receipt SHA-256",
+    "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  }
+
+ ❯ tests/panel.test.ts:160:71
+    158|   })
+    159|   it('names a live hash as the run\'s event hash when it arrives', () …
+    160|     expect(faultHashRow({ ...base, receipt_sha256: 'c'.repeat(64) })).…
+       |                                                                       ^
+    161|   })
+    162| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  7 failed | 61 passed (68)
+   Start at  09:43:40
+   Duration  116ms (transform 62ms, setup 0ms, import 80ms, tests 18ms, environment 0ms)
+
