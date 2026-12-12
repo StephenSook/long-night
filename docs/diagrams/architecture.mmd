@@ -1,0 +1,17 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, sans-serif","fontSize":"17px","primaryColor":"#ffffff","primaryBorderColor":"#d9dce3","primaryTextColor":"#0b0e1a","lineColor":"#9aa0ae","edgeLabelBackground":"#ffffff"},"flowchart":{"htmlLabels":true,"nodeSpacing":26,"rankSpacing":64,"padding":16,"wrappingWidth":200},"themeCSS":".node rect{rx:12px;ry:12px;stroke-width:1.5px} .s{color:#6b7280;font-size:14px;font-weight:500} .accent rect{fill:#ffc247 !important;stroke:#ffc247 !important} .accent .s{color:#0b0e1a} .edgeLabel{font-size:13px;color:#6b7280} .flowchart-link{stroke-width:1.5px}"}}%%
+flowchart LR
+  p("<b>Your program</b><br/><span class='s'>ventd here, not rebuilt. libwarp.so turns its timed waits into devctl DCMD_WARP_PARK messages</span>")
+  k("<b>QNX kernel</b><br/><span class='s'>Reports each thread's state through DCMD_PROC_TIDSTATUS</span>")
+  s("<b>SLM</b><br/><span class='s'>config/slm/longnight.xml. Starts the bench in order and restarts the copy that failed</span>")
+  w("<b>warpd</b><br/><span class='s'>Resource manager at /dev/warp. Holds each timed wait, then moves the virtual clock and replies</span>"):::accent
+  r("<b>Run log</b><br/><span class='s'>Events, with one hash per case</span>")
+  g("<b>slog2</b><br/><span class='s'>The fail day in the system log</span>")
+  t("<b>Twin panel</b><br/><span class='s'>lnbridge, GET /events</span>")
+  v("<b>Verifier</b><br/><span class='s'>tools/verify_evidence.py, on any computer</span>")
+  p --> w
+  k --> w
+  s --> w
+  w --> r
+  w --> g
+  r --> t
+  r --> v
