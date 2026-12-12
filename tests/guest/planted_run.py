@@ -45,7 +45,8 @@ def sha256(path: Path) -> str:
 
 def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path | None = None, *,
                 warpd_args: str = "", admit: str = "", prog_args: str = "", extra: str = "",
-                also: tuple[str, ...] = (), launch: str = "", out_dir: Path | None = None) -> Planted:
+                also: tuple[str, ...] = (), launch: str = "", out_dir: Path | None = None,
+                lib: Path | None = None) -> Planted:
     """Push the engine and build-qnx/tests/<program>, run it, pull the log.
 
     warpd, when given, replaces build-qnx/engine/warpd for this run. The member
@@ -53,7 +54,9 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
     (--admit-only, or --admit-from on older builds) given the launcher pid.
     extra is shell run once /dev/warp exists, while the member runs; also names
     more build-qnx/tests programs to push; launch adds warp-run options (for
-    example --one-thread). out_dir replaces evidence/planted/ for the log.
+    example --one-thread). out_dir replaces evidence/planted/ for the log. lib,
+    when given, replaces build-qnx/libwarp/libwarp.so for this run (a planted
+    library; the record names its SHA-256 under libwarp.so).
     """
     pushes = {name: ROOT / rel for name, rel in ENGINE.items()}
     pushes[program] = ROOT / "build-qnx" / "tests" / program
@@ -61,6 +64,8 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
         pushes[name] = ROOT / "build-qnx" / "tests" / name
     if warpd is not None:
         pushes["warpd"] = warpd
+    if lib is not None:
+        pushes["libwarp.so"] = lib
     binaries = {name: sha256(path) for name, path in pushes.items()}
     for name, path in pushes.items():
         if guest("push", str(path), f"/tmp/ln/{name}", "--exec").returncode != 0:
