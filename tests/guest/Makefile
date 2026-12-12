@@ -10,7 +10,7 @@ all: $(OUT)/planted_reserved $(OUT)/planted_uncovered $(OUT)/wraptest $(OUT)/pla
      $(OUT)/planted_wait $(OUT)/planted_intruder $(OUT)/planted_utf8 $(OUT)/planted_spawn $(OUT)/planted_short_thread \
      $(OUT)/planted_timed_reply $(OUT)/planted_lost $(OUT)/planted_signal_worker \
      $(OUT)/planted_pingpong $(OUT)/diag_close $(OUT)/mp_group $(OUT)/ability_probe \
-     $(OUT)/planted_register $(OUT)/libplanted_next.so $(OUT)/planted_bypass
+     $(OUT)/planted_register $(OUT)/libplanted_next.so $(OUT)/planted_bypass $(OUT)/admit_exec
 
 $(OUT):
 	mkdir -p $@
