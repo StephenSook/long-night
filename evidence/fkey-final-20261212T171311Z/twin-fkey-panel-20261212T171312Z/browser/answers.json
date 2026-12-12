@@ -1,0 +1,50 @@
+{
+ "page_origin": "http://localhost:4175",
+ "guest_date_hidden_in_screenshots": true,
+ "before": {
+  "aged_exe": "874e24e4a154",
+  "aged_restarts": "0"
+ },
+ "presses": [
+  {
+   "case": "red: no token",
+   "sent": "no token header",
+   "status": 403,
+   "body": {
+    "v": 1,
+    "error": "a missing or wrong swap token"
+   },
+   "panel": "Refused: no token, or a wrong one."
+  },
+  {
+   "case": "red: wrong token",
+   "sent": "a wrong token (64 zeros)",
+   "status": 403,
+   "body": {
+    "v": 1,
+    "error": "a missing or wrong swap token"
+   },
+   "panel": "Refused: no token, or a wrong one."
+  },
+  {
+   "case": "green: F key with the bench token",
+   "sent": "the bench token",
+   "status": 200,
+   "body": {
+    "v": 1,
+    "swap": "fixed",
+    "warpctl_exit": 0,
+    "message": "warpctl: warpd recorded it at virtual day 23.852778: the aged copy's next start runs the fixed build"
+   },
+   "panel": "Requested at virtual day 23.852778. The aged copy's next start runs the fixed build."
+  }
+ ],
+ "restart": {
+  "panel": "Restarted on the fixed build. SHA-256 prefix bef66bcd220d, was 874e24e4a154.",
+  "aged_exe": "bef66bcd220d",
+  "aged_restarts": "1",
+  "fault_day": "170.666667",
+  "fixed_prefix": "bef66bcd220d",
+  "faulty_prefix": "874e24e4a154"
+ }
+}

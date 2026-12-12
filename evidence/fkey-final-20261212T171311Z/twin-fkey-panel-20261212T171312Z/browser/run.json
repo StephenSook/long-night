@@ -1,0 +1,6 @@
+{
+ "playwright_exit": 0,
+ "bench_exit": 0,
+ "page": "http://localhost:4175/panel",
+ "bridge": "http://127.0.0.1:8091 (the guest's lnbridge through QEMU's forward)"
+}
