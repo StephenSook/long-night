@@ -6,7 +6,7 @@ import { byId, node } from './shared'
 const status = byId('evidence-status')
 const list = byId('evidence-list')
 const repo = byId('guest').dataset.repo ?? ''
-const titles: Record<RunCase, string> = { table: 'Alarm table', wrap: 'Signed counter', none: 'Fixed build' }
+const titles: Record<RunCase, string> = { table: 'Alarm table', wrap: 'Signed counter', none: 'Clean control' }
 const countedCommand = 'python3 -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl'
 
 function commandBlock(text: string, heading: string) {
@@ -54,7 +54,7 @@ function tags(source: Loaded['entry']['source'], kind: RunCase | undefined) {
   const label = node('p', sourceLabel(source), 'pill source')
   label.dataset.source = source
   wrap.append(label)
-  if (kind) wrap.append(node('p', kind === 'none' ? 'Control: the fixed build' : 'Planted defect', 'pill pill-ink'))
+  if (kind) wrap.append(node('p', kind === 'none' ? 'Clean control (both defects off)' : 'Planted defect', 'pill pill-ink'))
   return wrap
 }
 
@@ -93,7 +93,7 @@ function guestCard(kind: RunCase, rows: Loaded[]) {
       fact('Normalized event SHA-256', digests.size === 1 ? first.digest : 'The runs differ. See each log.'),
       fact('Across the runs', digests.size === 1 ? `One event hash on ${good.length} of ${rows.length} runs` :
         `${digests.size} different event hashes`),
-      fact('Host model', kind === 'none' ? 'Not compared. The model has no fixed-build log on this site.' : 'Loading the model log.',
+      fact('Host model', kind === 'none' ? 'Not compared. The model has no clean control log on this site.' : 'Loading the model log.',
         `model-${kind}`),
     )
     card.append(facts)

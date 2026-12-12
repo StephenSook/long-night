@@ -1,11 +1,11 @@
 import { formatDay, type Run, type RunCase, type RunEvent } from '../evidence'
 import type { Milestone } from '../replay-model'
 
-export const titles: Record<RunCase, string> = { table: 'Alarm table', wrap: 'Signed counter', none: 'Fixed build' }
+export const titles: Record<RunCase, string> = { table: 'Alarm table', wrap: 'Signed counter', none: 'Clean control' }
 export const descriptions: Record<RunCase, string> = {
   table: 'Old alarms stay in the table until it runs out of room.',
   wrap: 'An uptime counter wraps from positive to negative.',
-  none: 'Alarms are freed as they are handled.',
+  none: 'Both planted defects are off.',
 }
 export const failureWords: Record<RunCase, string> = {
   table: 'The alarm table is full.',
