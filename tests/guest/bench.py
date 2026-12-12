@@ -58,8 +58,14 @@ states, the intruder's result, our own slog2 lines without their timestamps,
 pidin's placement and teardown.txt. The programs' stderr stays in .private/.
 Nothing committed pairs a real clock with the virtual one (licence 4.6(i)).
 
+--evidence-dir DIR (a new folder directly under evidence/) puts the run folder
+and its runs.json there instead, so a repeat leaves the committed folders as
+they are.
+
 Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial] [--no-fkey | --wait-for-f SECONDS]
+                                       [--evidence-dir DIR]
        python3 -I tests/guest/bench.py --fault lnwatch|lnbridge|rt [--repair-none] [--trial]
+                                       [--evidence-dir DIR]
 Exit status: 0 when every check passes, 1 otherwise, 2 when the bench could
 not be set up.
 """
@@ -771,9 +777,17 @@ def main(argv: list[str]) -> int:
                     help="never press F: wait up to SECONDS for F from the live panel, then go on with or without it")
     ap.add_argument("--fault", choices=sorted(FAULT_COMPONENTS), help="kill this process and check SLM restarts it")
     ap.add_argument("--repair-none", action="store_true", help="with --fault: the red run, repair none for it")
+    ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
+                    help="a new folder under evidence/ for the run folder and its runs.json "
+                         "(a repeat that must leave the committed folders as they are)")
     args = ap.parse_args(argv)
     if args.repair_none and not args.fault:
         ap.error("--repair-none needs --fault")
+    if args.evidence_dir is not None:
+        args.evidence_dir = args.evidence_dir.resolve()
+        if args.evidence_dir.parent != (ROOT / "evidence").resolve() or args.evidence_dir in (
+                EVIDENCE.resolve(), PANEL_EVIDENCE.resolve(), FAULT_EVIDENCE.resolve()):
+            ap.error("--evidence-dir must be a new folder directly under evidence/")
     if args.wait_for_f is not None and (args.no_fkey or args.fault or args.wait_for_f <= 0):
         ap.error("--wait-for-f takes a positive number of seconds and goes with neither --no-fkey nor --fault")
     with bench_lock():
@@ -877,7 +891,7 @@ def run_bench(args) -> int:
     finally:
         left = stop()
     run_id = f"twin-{'fkey' if fkey else 'nofkey'}{'-panel' if panel else ''}-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    evidence = PANEL_EVIDENCE if panel else EVIDENCE
+    evidence = args.evidence_dir or (PANEL_EVIDENCE if panel else EVIDENCE)
     out = (ROOT / ".private" / "bench-trial" if args.trial else evidence) / run_id
     out.mkdir(parents=True, exist_ok=True)
     private = ROOT / ".private" / "bench" / run_id
@@ -1107,7 +1121,8 @@ def run_fault(args) -> int:
                  "aged_ring": heartbeat_state(fields, "aged")}
     finally:
         left = stop()
-    out = (ROOT / ".private" / "bench-trial" if args.trial else FAULT_EVIDENCE) / run_id
+    fault_evidence = args.evidence_dir or FAULT_EVIDENCE
+    out = (ROOT / ".private" / "bench-trial" if args.trial else fault_evidence) / run_id
     out.mkdir(parents=True, exist_ok=True)
     private = ROOT / ".private" / "bench" / run_id
     private.mkdir(parents=True, exist_ok=True)
@@ -1159,7 +1174,7 @@ def run_fault(args) -> int:
     if args.trial:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
-    record(FAULT_EVIDENCE / "runs.json", {"run_id": run_id, "code_sha": code_sha, "target": target,
+    record(fault_evidence / "runs.json", {"run_id": run_id, "code_sha": code_sha, "target": target,
                                           "repair": "none" if args.repair_none else "restart",
                                           "stopped_boot_bench": stopped_boot, "rc": rc})
     print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")

@@ -193,7 +193,7 @@ def guest_http_port() -> str:
     return guest_env().get("QNX_GUEST_HTTP_PORT", "8091")
 
 
-def run_bench(wait: float) -> int:
+def run_bench(wait: float, evidence_dir: Path | None = None) -> int:
     PRIVATE.mkdir(parents=True, exist_ok=True)
     if build_site(PRIVATE / "site-build.log") != 0:
         print("fkey_panel: the site did not build (.private/fkey-panel/site-build.log)")
@@ -215,7 +215,8 @@ def run_bench(wait: float) -> int:
         bench = None
         try:
             bench = subprocess.Popen(["python3", "-I", str(ROOT / "tests" / "guest" / "bench.py"), "--wait-for-f",
-                                      f"{wait:g}"], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+                                      f"{wait:g}", *(["--evidence-dir", str(evidence_dir)] if evidence_dir else [])],
+                                     cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
             while bench.poll() is None and "bench: both copies ALIVE; waiting" not in bench_log.read_text():
                 time.sleep(1)
             if bench.poll() is None:
@@ -254,8 +255,10 @@ def main(argv: list[str]) -> int:
     sub.add_parser("checks")
     p = sub.add_parser("bench")
     p.add_argument("--wait", type=float, default=900, help="seconds the bench waits for F (default 900)")
+    p.add_argument("--evidence-dir", type=Path, metavar="DIR",
+                   help="passed to bench.py: a new folder directly under evidence/ for this repeat")
     args = ap.parse_args(argv)
-    return run_checks() if args.cmd == "checks" else run_bench(args.wait)
+    return run_checks() if args.cmd == "checks" else run_bench(args.wait, args.evidence_dir)
 
 
 if __name__ == "__main__":
