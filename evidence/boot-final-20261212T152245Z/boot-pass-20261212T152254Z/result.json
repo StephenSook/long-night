@@ -1,0 +1,33 @@
+{
+ "boot_bench": [
+  "167955 /proc/boot/slm -n /dev/slm_lnboot /proc/boot/longnight-boot.xml",
+  "327695 /proc/boot/lnwatch --beat /tmp/ln-boot/lnwatch.beat --prio 50 --runmask 1",
+  "327702 /proc/boot/ventd --defect table --period-ms 100 --breath-shm /ln-breath-rt",
+  "327704 /proc/boot/lnbridge --bench /tmp/ln-boot --port 8080 --prio 35 --runmask 4 --warpctl /proc/boot/warpctl --forecast-helper /proc/boot/ln_forecast.py --swap-token-file /root/.ln-ln-boot/swap-token",
+  "1245205 /proc/boot/ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged",
+  "1245212 /proc/boot/warpd --runmask 8 --prio 30 --admit-only 1245205 --exit-when-empty --next-build /root/.ln-ln-boot/aged.next --log /tmp/ln-boot/bench-aged-3-20261212T152234Z.jsonl --header /tmp/ln-boot/bench-aged-3-20261212T152234Z.hdr"
+ ],
+ "cat_dev_warp": "virtual day 144.275000  elapsed_ns 12465360000000000  realtime 2027-05-25T06:36:00.000000000Z  members 1  parked 0",
+ "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+ "exit": 0,
+ "expect": "pass",
+ "guest_rc": 0,
+ "guest_uname": "QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64",
+ "image_bytes": 18817748,
+ "image_sha256": "e5bf066a33325f2ddd3376af4d34787398fc8bf20fc13a97894020f7a9c0947a",
+ "longnight_sha256": "7a703c49742b69f0becc3088d1a52388724f1323613c8168d15e9b5162474fc7",
+ "manifest": "longnight-image/1\ncode_sha e55581ead3e2a710feeafaad72cbc864efc8a5e5\nprereg_sha d5248327185d9d0d3eed35a35e0c378709d1cb61\nfile forecast.py ec9913c536e6e658742e36abbafa4bde9850d0d1f0c76e148c50840bcac8b418\nfile libwarp.so 69d26ece606e007dbf8d5173bb0933d52cc660dd1636e50a81ace6fc7d11de98\nfile ln-boot.sh dc0b0a903e6fa9341d316988a8e8efcf2480fc23a650d8e03d189796837827e2\nfile ln_forecast.py 90bb0dcf4bb2741174f34133eeeaa5a6d5c0be3007418cf8df0e43856f5da28b\nfile lnbridge 8bd1c12104c25ed3be3e55745bf51641a28ca2d9768d4eb80c9ccc84b2c026ac\nfile lnwatch d7b95b54730101ec041600cbaff4f0d6a81cc3c8a9740b982a555273df186016\nfile longnight 6305a0d46a04bf34d09da521808b58e8e1bb492e1542b8a7fa64fac634fac1a5\nfile longnight-boot.xml fe9b9cc266882c7368b246c49cc43770a10eaca67cd07695430a4457f61012ae\nfile refmodel.py f3249702997f29d6236eccb5b24120fae58d58e9d446c3ea42add84af82250c0\nfile start-aged.sh 4fb814003628e4cdfe9a994ec665294990fac1579c2e5625d2f61113868dccfa\nfile start-lnbridge.sh be1384a345212c0b192bc5bc730a7f83bfde9a575deaf80cb66613478662d73f\nfile start-lnwatch.sh 2574ae2a45014e7bf7a05bd697ddb88d50c2ab24ae778ef1986ffb1fd9a2040b\nfile start-rt.sh c5f4c9b5d6623faef0d3e5130ca640aabf2696e11cc991bcae9778b142320992\nfile ventd e5a6c2622a895cb32e30397057c7acd059f56181dfc2f9497a61a9fdfc09a5d5\nfile ventd-fixed ec37a77f1fef77c3af41548ef2f7cbf292bd337b5de3302d9c92ac8f279c3794\nfile warp-run 7c512829d8629aa05737517fe5a1603fc336eca85ef2aa93619dcda5d8942e74\nfile warpctl add9bc8385a46408b8c7eb56651601b4531ad4f2c74148aea417d46c33d4b3e7\nfile warpd b246175aaf2177d94e71d3aa47d6d99a1968fb884d8cb22b7dc7a681bf57fb46",
+ "pass": true,
+ "placement": [
+  "167955 /proc/boot/slm -n /dev/slm_lnboot /proc/boot/longnight-boot.xml\n167955   1 proc/boot/slm                 30r RECEIVE        1                           \n  167955   2 proc/boot/slm                 30r CONDVAR        (0x102a96cf90)\nRunmask     : 0x0000000f\n\tRunmask     : 0x0000000f",
+  "327695 /proc/boot/lnwatch --beat /tmp/ln-boot/lnwatch.beat --prio 50 --runmask 1\n327695   1 proc/boot/lnwatch             50f RECEIVE        1\nRunmask     : 0x00000001",
+  "327702 /proc/boot/ventd --defect table --period-ms 100 --breath-shm /ln-breath-rt\n327702   1 proc/boot/ventd               45f NANOSLEEP\nRunmask     : 0x00000002",
+  "327704 /proc/boot/lnbridge --bench /tmp/ln-boot --port 8080 --prio 35 --runmask 4 --warpctl /proc/boot/warpctl --forecast-helper /proc/boot/ln_forecast.py --swap-token-file /root/.ln-ln-boot/swap-token\n327704   1 proc/boot/lnbridge            35f SIGWAITINFO\nRunmask     : 0x00000004",
+  "1245205 /proc/boot/ventd --defect table --period-ms 60000 --breath-shm /ln-breath-aged\n1245205   1 proc/boot/ventd               10r REPLY          1245212\nRunmask     : 0x00000008",
+  "1245212 /proc/boot/warpd --runmask 8 --prio 30 --admit-only 1245205 --exit-when-empty --next-build /root/.ln-ln-boot/aged.next --log /tmp/ln-boot/bench-aged-3-20261212T152234Z.jsonl --header /tmp/ln-boot/bench-aged-3-20261212T152234Z.hdr\n1245212   1 proc/boot/warpd               30f RECEIVE\nRunmask     : 0x00000008"
+ ],
+ "run_id": "boot-pass-20261212T152254Z",
+ "slog2": "lnwatch.327695 ready: pid 327695 at priority 50, watching /ln-breath-rt and /ln-breath-aged\nlnwatch.327695 rt copy heartbeat ABSENT -> FRESH (pid 327702)\nwarpd.438301 reader self-test passed (park on warpd, condvar, condvar with a timeout)\nwarpd.438301 ready: /dev/warp attached by pid 438301 at priority 30; only pid 438300 may join\nwarpd.438301 member slot 0 joined: pid 438300\nlnwatch.327695 aged copy heartbeat ABSENT -> FRESH (pid 438300)\nwarpd.438301 member slot 0 logged fail {\"reason\":\"table\"} at virtual day 170.666667\nwarpd.438301 member pid 438300 left at virtual day 170.666667\nwarpd.438301 run ended: outcome FAIL_DETECTED, 8194 events, at virtual day 170.666667\nlnwatch.327695 aged copy heartbeat FRESH -> STALE (pid 438300)\nwarpd.1011739 reader self-test passed (park on warpd, condvar, condvar with a timeout)\nwarpd.1011739 ready: /dev/warp attached by pid 1011739 at priority 30; only pid 1011733 may join\nlnwatch.327695 aged copy heartbeat STALE -> ABSENT (pid 438300)\nwarpd.1011739 member slot 0 joined: pid 1011733\nlnwatch.327695 aged copy heartbeat ABSENT -> FRESH (pid 1011733)\nwarpd.1011739 member slot 0 logged fail {\"reason\":\"table\"} at virtual day 170.666667\nwarpd.1011739 member pid 1011733 left at virtual day 170.666667\nwarpd.1011739 run ended: outcome FAIL_DETECTED, 8194 events, at virtual day 170.666667\nlnwatch.327695 aged copy heartbeat FRESH -> STALE (pid 1011733)\nlnwatch.327695 aged copy heartbeat STALE -> ABSENT (pid 1011733)\nwarpd.1245212 reader self-test passed (park on warpd, condvar, condvar with a timeout)\nwarpd.1245212 ready: /dev/warp attached by pid 1245212 at priority 30; only pid 1245205 may join\nwarpd.1245212 member slot 0 joined: pid 1245205\nlnwatch.327695 aged copy heartbeat ABSENT -> FRESH (pid 1245205)\nwarpd.1708067 reader self-test passed (park on warpd, condvar, condvar with a timeout)\nwarpd.1708067 ready: /dev/warp-check attached by pid 1708067 at priority 10; only pid 1703970 may join\nwarpd.1708067 member slot 0 joined: pid 1703970\nwarpd.1708067 member pid 1703970 left at virtual day 0.000694\nwarpd.1708067 run ended: outcome NONE, 0 events, at virtual day 0.000694\n",
+ "slog2_dropped_lines": 0,
+ "want_exit": 0
+}
