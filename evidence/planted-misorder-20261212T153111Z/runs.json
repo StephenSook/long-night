@@ -1,0 +1,232 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-green-20261212T153121Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-green-20261212T153121Z",
+   "test": "misorder"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-green-20261212T153147Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-green-20261212T153147Z",
+   "test": "misorder"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: a at 1 s then parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "a woke at 1 s before the parker at 10 s",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-green-20261212T153213Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-green-20261212T153213Z",
+   "test": "misorder"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "635d3e48b53aab8918bb8cc2cd70d8313e38bd88ea5ce55c36f77999d37564c7"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a: the later deadline was released first",
+     "pass": true
+    },
+    {
+     "name": "a woke after its 1-second deadline",
+     "pass": true
+    },
+    {
+     "name": "the expected order (a at 1 s, then the parker at 10 s) is not met",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-red-20261212T153238Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-red-20261212T153238Z",
+   "test": "misorder"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "635d3e48b53aab8918bb8cc2cd70d8313e38bd88ea5ce55c36f77999d37564c7"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a: the later deadline was released first",
+     "pass": true
+    },
+    {
+     "name": "a woke after its 1-second deadline",
+     "pass": true
+    },
+    {
+     "name": "the expected order (a at 1 s, then the parker at 10 s) is not met",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-red-20261212T153304Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-red-20261212T153304Z",
+   "test": "misorder"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_pingpong": "96208b5ef0324b96c80071722b97180e3e082aba46fe1799fd5543ee4e37dee8",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "635d3e48b53aab8918bb8cc2cd70d8313e38bd88ea5ce55c36f77999d37564c7"
+   },
+   "checks": [
+    {
+     "name": "all three members exited 0 (b exit 0, a exit 0, member exit 0)",
+     "pass": true
+    },
+    {
+     "name": "two wakes logged: parker at 10 s then a at 10 s",
+     "pass": true
+    },
+    {
+     "name": "no void event (the quiescence check is on in both arms)",
+     "pass": true
+    },
+    {
+     "name": "the parker woke before a: the later deadline was released first",
+     "pass": true
+    },
+    {
+     "name": "a woke after its 1-second deadline",
+     "pass": true
+    },
+    {
+     "name": "the expected order (a at 1 s, then the parker at 10 s) is not met",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-misorder-20261212T153111Z/planted-misorder-red-20261212T153330Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-misorder-red-20261212T153330Z",
+   "test": "misorder"
+  }
+ ]
+}
