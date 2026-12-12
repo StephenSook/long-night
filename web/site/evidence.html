@@ -36,7 +36,7 @@
       <div class="doc-section-head">
         <p class="pill source" data-source="qnx-guest">QNX GUEST LOG</p>
         <h2 id="guest-heading">15 counted runs on the QNX 8.0 guest</h2>
-        <p>Five runs for each case. Your browser rebuilds every log, checks its bytes against the SHA-256 on the runner's receipt, and recomputes its event hash. The receipt hashes ship with this site. The Python check below reads them from the repository.</p>
+        <p>Five runs for each case on QNX 8.0 in a QEMU virtual machine. Your browser rebuilds every log, checks its bytes against the SHA-256 on the runner's receipt, and recomputes its event hash. The receipt hashes ship with this site. The Python check below reads them from the repository.</p>
       </div>
       <p id="evidence-status" class="doc-status mono" role="status">Loading the QNX guest logs.</p>
       <div id="evidence-list" class="evidence-list"></div>
@@ -74,7 +74,7 @@
           <dl class="evidence-facts">
             <div><dt>What ran</dt><dd>coreMQTT, an open-source MQTT client library, at v2.2.0 and v2.3.0. Five runs of each, each set to run to virtual day 100.</dd></div>
             <div><dt>Recorded result</dt><dd>v2.2.0 failed at virtual day 49.710069 in 5 of 5 runs, from its documented bug, coreMQTT issue #286. v2.3.0, the release with the upstream fix, reached day 100 in 5 of 5.</dd></div>
-            <div><dt>Our part</dt><dd>Our glue gives it a clock, an in-process broker and a transport that accepts at most one byte per send call. That is our choice: it makes each send incomplete after its first call, which the bug needs.</dd></div>
+            <div><dt>Our part</dt><dd>Our glue supplies a clock and an in-process broker. Our test transport accepts one byte per call to force the partial write this bug needs.</dd></div>
           </dl>
           <p><a href="__REPO_URL__/tree/main/evidence/real-program/coremqtt">Open the logs in the repository</a></p>
           <div class="command">

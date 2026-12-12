@@ -2,8 +2,8 @@
 
 `lnbridge` listens on guest port 8080. QEMU forwards it to
 `http://127.0.0.1:8091` on the Mac (another guest may use another port).
-The two GET endpoints are read-only. The panel sends one command, the F key
-(`POST /swap-fixed`, below), and no settings or other control data.
+The panel uses read-only GET requests. It does not send swap requests.
+The test bench sends `POST /swap-fixed` automatically before the planted fault.
 
 ## GET /events
 
@@ -59,8 +59,8 @@ Take the failure instant from the JSONL `fail` event's `vns` and its
 `defect` from `detail.reason`. JSONL uses `longnight-evidence/1`. The
 separate runner receipt can use `longnight-receipt/1`. Its `log_sha256`
 and `normalized_sha256` are hashes of log data. `receipt_sha256` identifies
-the receipt artifact itself. The fixed case is called `none` or `fixed`
-in evidence and has no planted fault to report.
+the receipt artifact itself. The counted clean control uses `none` with both
+defects off. The separate restart experiment can run `ventd-fixed`.
 
 ## GET /snapshot.json
 
@@ -80,7 +80,7 @@ any missing object. Order `twins` by rt then aged when both are available.
 }
 ```
 
-## POST /swap-fixed (the F key)
+## POST /swap-fixed (automatic bench request)
 
 A request with no body (`Content-Length` absent or 0). The bridge runs
 `warpctl swap-fixed`, which asks warpd, from outside the aged group, to start
@@ -93,11 +93,11 @@ host's forward (QEMU user networking presents it from `10.0.2.2`), and its
 `X-Swap-Token` header carries the bench's secret token. The bench makes a
 fresh token for each run, keeps it on the Mac in a gitignored file and on the
 guest in a root-only state folder (`/root/.ln-<bench folder name>`), and
-removes both at teardown. The public site never sends F: live control stays on
-the operator's Mac. A request with an `Origin` header is taken only from
-`http://127.0.0.1` or `http://localhost` (any port); any other origin gets
-403. The 403 body names the reason: `only the host's forward may press F` or
-`a missing or wrong swap token`. One request runs at a time (another gets
+removes both at teardown. The public panel only reads the stream.
+A request with an `Origin` header is taken only from
+`http://127.0.0.1` or `http://localhost` (any port). Any other origin gets
+403. The error identifies a rejected host, origin or token.
+One request runs at a time (another gets
 409). The answer is JSON:
 `{"v":1,"swap":"fixed","warpctl_exit":N,"message":"..."}` with HTTP 200 when
 warpd recorded it (exit 0), 409 when warpd refused it (exit 1), and 503 when
@@ -107,7 +107,11 @@ no SSE frame reports the request: after the restart, the aged twin frame's
 
 ## Replay
 
-Every replay payload adds `mode: "REPLAY"`. A replay `hello` also adds
+The public panel plays back recorded live frames. Its earlier bench sent no
+hash for the fault. The process states are recorded. The breath lines are
+illustrative. The separate fixed-build bench recorded a hash and forecast.
+
+Each mock replay payload adds `mode: "REPLAY"`. A replay `hello` also adds
 `source_file`, the evidence file name, and `source_kind`, either
 `"reference-model"` or `"qnx-guest-log"`. The replay snapshot also adds
 `mode: "REPLAY"`. Preserve the log's `guest_uname`. In a replay fault,

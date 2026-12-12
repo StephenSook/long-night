@@ -7,7 +7,7 @@ import type { Frame, RenderOptions, Replay, View } from './player'
 const space = 'http://www.w3.org/2000/svg'
 const period = 'h8c4 0 6-3 9-9 4-8 8-11 14-10l5 1c5 1 5 14 10 18h14'
 const periods = 5
-const told = ' The aged copy stopped. In the recorded bench, SLM restarted it and the real-time copy kept going.'
+const told = ' The aged copy stopped. In the recorded bench, SLM restarted it and the real-time copy kept its PID with zero restarts.'
 
 /** One breath line: five breaths drawn, four in view, so it can slide by one breath without a seam. */
 function line(host: Element): SVGSVGElement {
