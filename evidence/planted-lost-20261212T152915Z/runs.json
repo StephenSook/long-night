@@ -1,0 +1,244 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member did not print WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-green-20261212T152926Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-green-20261212T152926Z",
+   "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member did not print WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-green-20261212T152945Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-green-20261212T152945Z",
+   "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member did not print WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 0 and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-green-20261212T153004Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-green-20261212T153004Z",
+   "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member printed WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 86 (WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run because it was stopped",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-red-20261212T153024Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-red-20261212T153024Z",
+   "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member printed WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 86 (WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run because it was stopped",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-red-20261212T153042Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-red-20261212T153042Z",
+   "test": "lost"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_lost": "5cfa379be4f4791e316b0f28b7d176822484f31fb7de389f64ece9bc0b73708b",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "cat /dev/warp showed the virtual instant with the member joined",
+     "pass": true
+    },
+    {
+     "name": "step 1 logged at virtual 0",
+     "pass": true
+    },
+    {
+     "name": "the member printed WARP LOST",
+     "pass": true
+    },
+    {
+     "name": "member exited 86 (WARP_LOST_EXIT)",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run because it was stopped",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-lost-20261212T152915Z/planted-warp-lost-red-20261212T153102Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-warp-lost-red-20261212T153102Z",
+   "test": "lost"
+  }
+ ]
+}
