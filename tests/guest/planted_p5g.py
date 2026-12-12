@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three planted failures, each a red run next to a green one on the QNX guest.
+"""Four planted failures, each a red run next to a green one on the QNX guest.
 
   register  tests/guest/planted_register.c: one POSIX timer on CLOCK_MONOTONIC
             raises SIGUSR1 three virtual seconds on; the program waits in
@@ -28,12 +28,20 @@
             latest deadline released first): the parker wakes first and a
             wakes late. warpd's quiescence check is on in both arms, so warpd
             logs no void for this; the fixture's expected order catches it.
+  lost      tests/guest/planted_lost.c, the fixture of planted_fixes.py lost:
+            the member logs step 1 and waits for SIGUSR1; the script reads
+            /dev/warp and then sends the signal, and the member sleeps one
+            second through libwarp. Red: warpd is stopped (slay) before the
+            signal, as in planted_fixes.py; the member prints WARP LOST, exits
+            86, and warpd's log ends VOID ("warpd stopped"). Green: the same
+            run with warpd left running; the sleep is virtual, the member
+            exits 0, and the log is NO_FAILURE.
 
 The binaries must come from engine/build.py at this commit
 (build-qnx/build-record.json). Each test writes its logs and a runs.json to a
 new folder, evidence/planted-<test>-<UTC>/.
 
-Usage: python3 -I tests/guest/planted_p5g.py register|bypass|misorder [--repeat N]
+Usage: python3 -I tests/guest/planted_p5g.py register|bypass|misorder|lost [--repeat N]
 Exit status: 0 when every check of every run passes, 1 otherwise, 2 when the
 binaries are not this commit's.
 """
@@ -186,12 +194,47 @@ def t_misorder(args, out: Path) -> int:
     return rc
 
 
+def t_lost(args, out: Path) -> int:
+    rc = 0
+    for arm in ("green", "red"):
+        for _ in range(args.repeat):
+            ready = f"/tmp/ln/lost-{secrets.token_hex(8)}.ready"
+            stop = "sudo -n slay -f warpd >/dev/null 2>&1; " if arm == "red" else ""
+            extra = (f"j=0; while [ ! -e {ready} ] && [ $j -lt 100 ]; do sleep 0.1; j=$((j+1)); done; "
+                     f"cat /dev/warp; {stop}sleep 1; kill -USR1 $L;")
+            p = run_planted("planted_lost", f"planted-warp-lost-{arm}", prog_args=f"{ready} 2>&1", extra=extra,
+                            out_dir=out)
+            events, footer = load(p.log)
+            shown = [line for line in p.stdout.splitlines() if line.startswith("virtual day ")]
+            (p.log.parent / f"{p.run_id}.devwarp.txt").write_text("".join(f"{line}\n" for line in shown))
+            voids = warpd_voids(events)
+            checks = [("cat /dev/warp showed the virtual instant with the member joined",
+                       len(shown) == 1 and "realtime 2027-01-01T" in shown[0] and "members 1" in shown[0]),
+                      ("step 1 logged at virtual 0", steps(events) == {1: 0})]
+            if arm == "green":
+                checks += [("the member did not print WARP LOST", "WARP LOST" not in p.stdout),
+                           ("member exited 0 and warpd exited 0",
+                            "member exit 0" in p.stdout and "warpd exit 0" in p.stdout),
+                           ("no void event", not voids),
+                           ("warpd footer and verifier say NO_FAILURE",
+                            footer["outcome"] == "NO_FAILURE" and verdict(p.log) == "NO_FAILURE")]
+            else:
+                checks += [("the member printed WARP LOST", "WARP LOST" in p.stdout),
+                           ("member exited 86 (WARP_LOST_EXIT)", "member exit 86" in p.stdout),
+                           ("warpd voided the run because it was stopped", "warpd stopped" in voids),
+                           ("warpd footer and verifier say VOID",
+                            footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
+            rc |= finish(p, "lost", arm, checks, out / "runs.json")
+    return rc
+
+
 TESTS = {"register": (t_register, {"libwarp-no-register.so": "build-qnx/libwarp/planted/libwarp-no-register.so",
                                    "planted_register": "build-qnx/tests/planted_register"}),
          "bypass": (t_bypass, {"planted_bypass": "build-qnx/tests/planted_bypass",
                                "libplanted_next.so": "build-qnx/tests/libplanted_next.so"}),
          "misorder": (t_misorder, {"warpd-latest-first": "build-qnx/engine/planted/warpd-latest-first",
-                                   "planted_pingpong": "build-qnx/tests/planted_pingpong"})}
+                                   "planted_pingpong": "build-qnx/tests/planted_pingpong"}),
+         "lost": (t_lost, {"planted_lost": "build-qnx/tests/planted_lost"})}
 
 
 def main(argv: list[str]) -> int:
