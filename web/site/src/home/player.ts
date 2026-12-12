@@ -121,9 +121,13 @@ export class Player {
     this.onMove(source)
   }
 
-  /** Draw the current moment again without motion, for example after a layout change. */
+  /**
+   * Draw the current moment again without motion, for example after a layout change.
+   * A redraw is not a seek: the bench record arrives after load, and a seek there pulled
+   * the page down into the clock whenever the clock was already half in view.
+   */
   refresh() {
-    this.render(this.time, { animate: false })
+    this.render(this.time, { animate: false, source: 'reset' })
   }
 
   pause() {

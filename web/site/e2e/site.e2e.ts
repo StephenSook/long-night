@@ -110,6 +110,13 @@ test.describe('Home', () => {
     await expect(receipt).toContainText('248.551389')
   })
 
+  test('stays at the top of the page when the bench record arrives after load', async ({ page }) => {
+    await openHome(page)
+    await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+
   test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
     await openHome(page)
     // The bench record loads after the guest logs. Wait for it, so the twins can be drawn.
