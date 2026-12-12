@@ -559,9 +559,11 @@ html.booting .shutter {
   border-radius: 6px;
   background: var(--fill, var(--lamp));
   color: var(--ink);
-  font: 600 .72rem/1 var(--mono);
+  /* 12.8px: week numbers stay readable on a phone. */
+  font: 600 .8rem/1 var(--mono);
   transform: translate(var(--jit, 0px), 0);
-  transition: transform .6s var(--ease-bounce), opacity .12s linear;
+  /* A landing block is shown at once, never half transparent, so its number always has full contrast. */
+  transition: transform .6s var(--ease-bounce);
 }
 .slot {
   position: absolute;
@@ -574,7 +576,7 @@ html.booting .shutter {
 }
 .stack.fallen .slot { opacity: .45; }
 .stack.still .block { transition: none !important; }
-.block.pending { opacity: 0; transform: translate(var(--jit, 0px), -64px); transition: none; }
+.block.pending { visibility: hidden; transform: translate(var(--jit, 0px), -64px); transition: none; }
 .stack.fallen .block:not(.pending) {
   transform:
     translate(
@@ -692,7 +694,7 @@ html.booting .shutter {
   .milestone-text span { display: none; }
 }
 @media (max-width: 480px) {
-  .block { border-width: 2px; font-size: .62rem; }
+  .block { border-width: 2px; font-size: .75rem; }
   .stack-state { min-height: 4.6em; }
   /* Three buttons to a row, so "← Week" keeps its padding. Jump to end takes the row below. */
   .clock-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

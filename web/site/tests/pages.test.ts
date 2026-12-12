@@ -139,6 +139,15 @@ it('marks the failure milestone with a cross, never a tick', () => {
   expect(read('src/home/clock.ts')).toContain("failed ? '× Failed here' : '✓ Reached'")
 })
 
+it('keeps the stack week numbers at full contrast and at least 12 px', () => {
+  const css = read('src/styles/home.css')
+  // A landing block appears at once: a fade-in put its number at 2.9:1 for a moment.
+  expect(css).toMatch(/\.block\.pending \{ visibility: hidden;/)
+  expect(css).not.toMatch(/\.block[^{]*\{[^}]*\bopacity\b/)
+  expect(css).toContain('font: 600 .8rem/1 var(--mono);')
+  expect(css).toContain('.block { border-width: 2px; font-size: .75rem; }')
+})
+
 it('ships no placeholder art', () => {
   const art = readdirSync(new URL('../public/art', import.meta.url))
   expect(art.filter((file) => /placeholder/i.test(file))).toEqual([])
