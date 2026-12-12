@@ -9,6 +9,10 @@ export interface Shutter {
 
 const weights = { fonts: 20, logs: 50, hashes: 30 }
 type Step = keyof typeof weights
+/** The shutter starts to lift no later than this after it opened, ready or not. */
+const capMs = 550
+/** How long the lift takes. With capMs the hero is clear by about 1 s. */
+const liftMs = 450
 
 function loadFonts(): Promise<boolean> {
   return Promise.all([
@@ -32,7 +36,6 @@ export function nightShutter(): Shutter {
   const shutter = byId('shutter')
   const status = byId('boot-status')
   const fill = byId('boot-fill')
-  const opened = performance.now()
   let progress = 0
   let finished = false
   let unavailable = false
@@ -72,22 +75,19 @@ export function nightShutter(): Shutter {
     }
     root.classList.add('entered')
     const lift = matchMedia('(prefers-reduced-motion: reduce)').matches ?
-      shutter.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }) :
-      // A heavy door: it jerks up, sticks and drops back twice, then clears.
+      shutter.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }) :
+      // A heavy door: it jerks up, sticks once, then clears.
       shutter.animate([
         { transform: 'translateY(0)', easing: 'cubic-bezier(.3, 0, .6, 1)' },
-        { transform: 'translateY(-25%)', offset: .21 },
-        { transform: 'translateY(-21%)', offset: .28 },
-        { transform: 'translateY(-23%)', offset: .33, easing: 'cubic-bezier(.3, 0, .6, 1)' },
-        { transform: 'translateY(-81%)', offset: .72 },
-        { transform: 'translateY(-77%)', offset: .78 },
-        { transform: 'translateY(-79%)', offset: .83, easing: 'ease-in' },
+        { transform: 'translateY(-24%)', offset: .3 },
+        { transform: 'translateY(-20%)', offset: .42, easing: 'cubic-bezier(.5, 0, .9, .6)' },
         { transform: 'translateY(-104%)' },
-      ], { duration: 1250, fill: 'forwards' })
+      ], { duration: liftMs, fill: 'forwards' })
     lift.finished.finally(open).catch(() => {})
   }
 
-  const failsafe = window.setTimeout(dismiss, 6000)
+  // The cap: the page underneath already shows its own loading states, so the shutter never waits longer.
+  const failsafe = window.setTimeout(dismiss, capMs)
   byId('skip-loader').addEventListener('click', () => {
     finished = true
     window.clearTimeout(failsafe)
@@ -105,8 +105,8 @@ export function nightShutter(): Shutter {
       await fonts
       if (finished) return
       if (!unavailable) status.textContent = 'Ready. 100% loaded.'
-      // Hold long enough to read the last step, then lift.
-      window.setTimeout(dismiss, Math.max(350, 900 - (performance.now() - opened)))
+      // Lift as soon as the page is ready. First paint is a few hundred ms, so there is nothing to wait for.
+      dismiss()
     },
   }
 }
