@@ -149,9 +149,11 @@ show the refusals, the accepted request and the restart.
 
 ## Replay
 
-The public panel plays back recorded live frames. Its earlier bench sent no
+The public panel plays back recorded live frames. By default it replays the
+F-key bench (`evidence/fkey-panel/`), whose fault frame carries the run's
+event hash and forecast. The earlier watchdog bench, still selectable, sent no
 hash for the fault. The process states are recorded. The breath lines are
-illustrative. The separate fixed-build bench recorded a hash and forecast.
+illustrative.
 
 Each mock replay payload adds `mode: "REPLAY"`. A replay `hello` also adds
 `source_file`, the evidence file name, and `source_kind`, either
