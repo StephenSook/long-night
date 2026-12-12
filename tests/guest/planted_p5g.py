@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Four planted failures, each a red run next to a green one on the QNX guest.
+"""Five planted failures, each a red run next to a green one on the QNX guest.
 
   register  tests/guest/planted_register.c: one POSIX timer on CLOCK_MONOTONIC
             raises SIGUSR1 three virtual seconds on; the program waits in
@@ -39,12 +39,35 @@
             86, and warpd's log ends VOID ("warpd stopped"). Green: the same
             run with warpd left running; the sleep is virtual, the member
             exits 0, and the log is NO_FAILURE.
+  admitexec tests/guest/admit_exec.c. First the probe on its own: a procfs
+            handle opened before a child execs twice answers EINVAL for a
+            moment during each exec and then names the child again (poll
+            mode), and answers right at the first code of each new image,
+            where libwarp says hello (hello mode). Then the member
+            planted_utf8 is launched as the bench launches the aged copy, a
+            subshell that execs warp-run under --admit-only, except that the
+            subshell first execs admit_exec --chain N, which execs itself N
+            times, so warpd's idle polls meet many exec windows before the
+            member joins. Red (the warpd before the fix, --old-warpd, default
+            .private/old/warpd-dd14b06): warpd closes admission at one wrong
+            answer, voids the run "no admitted process joined" and exits, and
+            warp-run, finding /dev/warp gone, prints WARP LOST and exits 86.
+            Green (this commit's warpd): warpd says once on stderr that the
+            handle answered wrong and then right again, the member joins and
+            exits 0, NO_FAILURE. Gone (this commit's warpd): the launcher execs
+            a path that does not exist and exits 127 before it joins; warpd
+            still voids the run "no admitted process joined". Stopped (this
+            commit's warpd): the launcher is sh running sleep 5, alive and never
+            joining, and this run's warpd gets SIGTERM once it is ready; the
+            run is VOID ("warpd stopped before an admitted process joined"),
+            not NO_FAILURE.
 
 The binaries must come from engine/build.py at this commit
 (build-qnx/build-record.json). Each test writes its logs and a runs.json to a
 new folder, evidence/planted-<test>-<UTC>/.
 
-Usage: python3 -I tests/guest/planted_p5g.py register|bypass|misorder|lost [--repeat N]
+Usage: python3 -I tests/guest/planted_p5g.py register|bypass|misorder|lost|admitexec [--repeat N]
+       [--chain N] [--probe-rounds N] [--old-warpd PATH]
 Exit status: 0 when every check of every run passes, 1 otherwise, 2 when the
 binaries are not this commit's.
 """
@@ -59,15 +82,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from planted_run import ENGINE, ROOT, finish, git, run_planted, sha256  # noqa: E402
+from planted_run import ENGINE, ROOT, Planted, finish, git, run_planted, sha256  # noqa: E402
 from planted_mp import load, pingpong_order, verdict, warpd_voids  # noqa: E402
 from tools.verify_evidence import WARPD_MEMBER  # noqa: E402
-from engine.run_counted import build_record_problem  # noqa: E402
+from engine.run_counted import build_record_problem, guest  # noqa: E402
 
 NS = 10**9
 DAY = 86400 * NS
 NO_REGISTER = ROOT / "build-qnx" / "libwarp" / "planted" / "libwarp-no-register.so"
 LATEST_FIRST = ROOT / "build-qnx" / "engine" / "planted" / "warpd-latest-first"
+OLD_WARPD = ROOT / ".private" / "old" / "warpd-dd14b06"
 
 
 def reads(events: list[dict]) -> list[tuple[dict, int]]:
@@ -234,13 +258,101 @@ def t_lost(args, out: Path) -> int:
     return rc
 
 
+def probe_field(line: str, key: str) -> str | None:
+    m = re.search(rf"\b{key}=(\S+)", line)
+    return m.group(1) if m else None
+
+
+def t_admitexec(args, out: Path) -> int:
+    rc = 0
+    probe = ROOT / "build-qnx" / "tests" / "admit_exec"
+    # A fresh boot has no /tmp/ln yet (the other tests push there after an earlier one made it).
+    if guest("run", "--timeout", "30", "--", "mkdir -p /tmp/ln").returncode != 0:
+        raise SystemExit("admitexec: could not make /tmp/ln on the guest")
+    if guest("push", str(probe), "/tmp/ln/admit_exec", "--exec").returncode != 0:
+        raise SystemExit("admitexec: push of admit_exec failed")
+    n = args.probe_rounds
+    res = guest("run", "--timeout", "1200", "--",
+                f"/tmp/ln/admit_exec {n} | tail -n 1; /tmp/ln/admit_exec --hello {n} | tail -n 1", timeout=1200)
+    lines = [ln for ln in res.stdout.splitlines() if ln.startswith("admit-exec")]
+    poll = next((ln for ln in lines if ln.startswith("admit-exec rounds=")), "")
+    hello = next((ln for ln in lines if ln.startswith("admit-exec-hello ")), "")
+    log = out / "admit-exec-probe.txt"
+    log.write_text("".join(f"{ln}\n" for ln in (poll, hello) if ln))
+    wrong = probe_field(poll, "wrong") or ""
+    checks = [(f"poll: {n} rounds ran ({2 * n} execs)", probe_field(poll, "rounds") == str(n)),
+              ("poll: the handle answered wrong while the child was alive, in an exec",
+               int(probe_field(poll, "transient_rounds") or 0) > 0),
+              (f"poll: each of those answers was EINVAL ({wrong})", re.fullmatch(r"EINVAL:\d+", wrong) is not None),
+              (f"hello: {2 * n} hellos, the handle right at each", probe_field(hello, "hellos") == str(2 * n)
+               and probe_field(hello, "wrong") == "none")]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    p = Planted(log, res.stdout, f"admit-exec-probe-{stamp}", git("rev-parse", "HEAD"), {"admit_exec": sha256(probe)})
+    rc |= finish(p, "admitexec", "probe", checks, out / "runs.json")
+
+    chain = f"/tmp/ln/admit_exec --chain {args.chain} -- "
+    gone = "/tmp/ln/admit_exec --chain 3 -- /tmp/ln/no-such-program "
+    # The stopped arm: a launcher that stays alive (sh running sleep 5) and never joins, and a
+    # SIGTERM to this run's own warpd only (its pid from its ready line), not every warpd.
+    waiting = "/bin/sh -c 'sleep 5' "
+    stop = ("E=$(ls -t /tmp/ln/planted-admitexec-stopped-*.err | head -n 1); j=0; "
+            "while ! grep -q 'warpd: ready' $E && [ $j -lt 50 ]; do sleep 0.1; j=$((j+1)); done; "
+            "P=$(sed -n 's/^warpd: ready .* pid=\\([0-9]*\\) .*/\\1/p' $E); "
+            "sudo -n sh -c \"kill -TERM $P\"; echo \"stop sent to warpd pid $P exit $?\";")
+    arms = [("red", args.old_warpd, chain, "")] * args.repeat + [("green", None, chain, "")] * args.repeat + \
+           [("gone", None, gone, ""), ("stopped", None, waiting, stop)]
+    for arm, warpd, pre, extra in arms:
+        p = run_planted("planted_utf8", f"planted-admitexec-{arm}", timeout=900, warpd=warpd, admit="--admit-only",
+                        pre=pre, prog_args="2>&1", also=("admit_exec",), out_dir=out, extra=extra)
+        events, footer = load(p.log)
+        voids = warpd_voids(events)
+        joined = any(e.get("member") == 0 for e in events)
+        if arm == "green":
+            # warpd's own line (stderr, kept private; the line is copied next to the log): during
+            # the launcher's execs a poll found the handle wrong, and admission held.
+            err = ROOT / ".private" / "planted" / f"{p.run_id}.err"
+            said = [ln for ln in (err.read_text(errors="replace") if err.exists() else "").splitlines()
+                    if "answered wrong and then right again" in ln]
+            (out / f"{p.run_id}.recovered.txt").write_text("".join(f"{ln}\n" for ln in said))
+            checks = [("member exited 0 and warpd exited 0", "member exit 0" in p.stdout and "warpd exit 0" in p.stdout),
+                      ("warpd met a wrong answer during the launcher's execs and kept admission", len(said) == 1),
+                      ("the member joined and logged its lines", joined),
+                      ("no void event", not voids),
+                      ("warpd footer and verifier say NO_FAILURE",
+                       footer["outcome"] == "NO_FAILURE" and verdict(p.log) == "NO_FAILURE")]
+        elif arm == "red":
+            checks = [("warpd voided the run: no admitted process joined", voids == ["no admitted process joined"]),
+                      ("warp-run found /dev/warp gone, printed WARP LOST and exited 86",
+                       "WARP LOST: cannot open /dev/warp for events" in p.stdout and "member exit 86" in p.stdout),
+                      ("the member never joined", not joined),
+                      ("warpd exited 0", "warpd exit 0" in p.stdout),
+                      ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
+        elif arm == "gone":
+            checks = [("the admitted process exited 127 before it joined", "member exit 127" in p.stdout and not joined),
+                      ("warpd voided the run: no admitted process joined", voids == ["no admitted process joined"]),
+                      ("warpd exited 0", "warpd exit 0" in p.stdout),
+                      ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
+        else:
+            # Stopped (SIGTERM to its pid) while the admitted launcher is alive and has not joined.
+            checks = [("SIGTERM sent to this run's warpd only", re.search(r"stop sent to warpd pid \d+ exit 0", p.stdout)
+                       is not None),
+                      ("no member joined", not joined),
+                      ("warpd voided the run: stopped before an admitted process joined",
+                       voids == ["warpd stopped before an admitted process joined"]),
+                      ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
+        rc |= finish(p, "admitexec", arm, checks, out / "runs.json")
+    return rc
+
+
 TESTS = {"register": (t_register, {"libwarp-no-register.so": "build-qnx/libwarp/planted/libwarp-no-register.so",
                                    "planted_register": "build-qnx/tests/planted_register"}),
          "bypass": (t_bypass, {"planted_bypass": "build-qnx/tests/planted_bypass",
                                "libplanted_next.so": "build-qnx/tests/libplanted_next.so"}),
          "misorder": (t_misorder, {"warpd-latest-first": "build-qnx/engine/planted/warpd-latest-first",
                                    "planted_pingpong": "build-qnx/tests/planted_pingpong"}),
-         "lost": (t_lost, {"planted_lost": "build-qnx/tests/planted_lost"})}
+         "lost": (t_lost, {"planted_lost": "build-qnx/tests/planted_lost"}),
+         "admitexec": (t_admitexec, {"admit_exec": "build-qnx/tests/admit_exec",
+                                     "planted_utf8": "build-qnx/tests/planted_utf8"})}
 
 
 def main(argv: list[str]) -> int:
@@ -248,7 +360,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("test", choices=sorted(TESTS))
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--rounds", type=int, default=200000, help="misorder: semaphore round trips")
+    ap.add_argument("--chain", type=int, default=3000, help="admitexec: execs the launcher makes before warp-run")
+    ap.add_argument("--probe-rounds", type=int, default=300, help="admitexec: rounds of each probe mode")
+    ap.add_argument("--old-warpd", type=Path, default=OLD_WARPD, help="admitexec: the warpd before the fix")
     args = ap.parse_args(argv)
+    if args.test == "admitexec" and not args.old_warpd.is_file():
+        print(f"planted_p5g: admitexec needs the warpd before the fix at {args.old_warpd}")
+        return 2
+    if args.test == "admitexec" and min(args.repeat, args.chain, args.probe_rounds) < 1:
+        print("planted_p5g: admitexec needs --repeat, --chain and --probe-rounds of at least 1")
+        return 2
     run, extra = TESTS[args.test]
     problem = built_problem(extra)
     if problem:

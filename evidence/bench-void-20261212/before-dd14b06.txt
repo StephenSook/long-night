@@ -1,0 +1,16 @@
+Pre-fix runs on guest ln-c, boot image and bench binaries built at dd14b06 (warpd sha256 650c6aecfedf8232...).
+Run from a scratch worktree detached at dd14b06; their full evidence was not committed.
+Each line: kind, bench run id, bench exit, the aged copy's runs (outcome of each log), and whether the first was VOID.
+
+1. take (plan B): twin-fkey-panel-20261212T195245Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+2. plain bench: twin-fkey-20261212T200314Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+3. take (plan B): twin-fkey-panel-20261212T201253Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+4. plain bench: twin-fkey-20261212T202223Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+5. take (plan B): twin-fkey-panel-20261212T203126Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+6. plain bench: twin-fkey-20261212T204039Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+7. take (plan B): twin-fkey-panel-20261212T205013Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+8. take (plan B): twin-fkey-panel-20261212T205935Z exit 0; aged runs: FAIL_DETECTED, NO_FAILURE; first run VOID: no
+
+VOID at the first aged run: 0 of 8 here. The failure that started this lane (bench run
+twin-fkey-panel-20261212T192624Z, film-ln worktree, same commit) is 1 more run, so 1 of 9 at dd14b06.
+planted_p5g.py admitexec makes the race near certain instead (see runs.json in its folder).

@@ -197,23 +197,69 @@ struct Admit {
     int fd = -1;         // procfs handle opened at startup, before the process could exit
     bool closed = false; // set once that process is gone; never cleared
     bool joined = false; // it has said hello at least once
+    // The current run of wrong answers from the handle (see admit_state).
+    bool failing = false;
+    std::uint64_t failing_since_ns = 0; // real time of the run's first wrong answer
+    std::uint64_t counted_ns = 0;       // real time of the run's last counted wrong answer
+    unsigned wrong_answers = 0;         // counted at most once per half idle poll
+    bool recovered = false;             // a run of wrong answers has ended with a right one (said once)
 };
 std::vector<Admit> admits;
 
-// True while the admitted process is alive. The procfs handle stays bound to
-// that process across its exec (its start time changes on exec, so warpd does
-// not compare start times) and fails once it has exited; from then on
-// admission is closed for it.
-bool admitted_alive(Admit &a)
+enum class Admitted { alive, unsure, gone };
+
+// An admitted process is gone only once its handle's answers have stayed wrong
+// this long and over this many polls. Both bounds, so a guest stalled by its
+// host across one exec cannot close admission either.
+constexpr std::uint64_t kAdmitGoneAfterNs = 2 * kSecond;
+constexpr unsigned kAdmitGoneAnswers = 5;
+
+// What the admitted process's procfs handle says now. The handle stays bound
+// to that process across its exec (its start time changes on exec, so warpd
+// does not compare start times) and fails once it has exited. While the
+// process execs, the same handle also fails for a moment: on QNX 8.0 it answers
+// EINVAL, then names the process again (tests/guest/admit_exec.c), and an
+// exited process answers EINVAL too. So one wrong answer is not proof the
+// process is gone, and closing admission on it voided runs whose launcher was
+// between exec calls ("no admitted process joined", docs/lanes/ln-bench-void.md).
+// A wrong answer makes the process unsure; it is gone, and admission closes for
+// good, only once the answers have stayed wrong for kAdmitGoneAfterNs and
+// kAdmitGoneAnswers polls. A right answer ends the run of wrong ones; the first
+// time that happens warpd says so once on stderr and in slog2 (no count, no time),
+// which tests/guest/planted_p5g.py admitexec reads.
+Admitted admit_state(Admit &a)
 {
-    if (a.closed) return false;
+    if (a.closed) return Admitted::gone;
     procfs_info info;
     std::memset(&info, 0, sizeof info);
-    if (devctl(a.fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) != EOK || info.pid != a.pid) {
-        a.closed = true;
-        return false;
+    if (devctl(a.fd, DCMD_PROC_INFO, &info, sizeof info, nullptr) == EOK && info.pid == a.pid) {
+        if (a.failing && !a.recovered) {
+            a.recovered = true;
+            std::fprintf(stderr, "warpd: admitted pid %d answered wrong and then right again (an exec); still admitted\n",
+                         static_cast<int>(a.pid));
+            ln_slog("admitted pid %d answered wrong and then right again (an exec); still admitted",
+                    static_cast<int>(a.pid));
+        }
+        a.failing = false;
+        return Admitted::alive;
     }
-    return true;
+    const std::uint64_t now = real_now_ns();
+    if (!a.failing) {
+        a.failing = true;
+        a.failing_since_ns = a.counted_ns = now;
+        a.wrong_answers = 1;
+        return Admitted::unsure;
+    }
+    // Several callers can ask in one wake-up; count one answer per half poll.
+    if (now - a.counted_ns >= std::uint64_t{opt.idle_poll_us} * 500) {
+        a.counted_ns = now;
+        a.wrong_answers++;
+    }
+    if (now - a.failing_since_ns >= kAdmitGoneAfterNs && a.wrong_answers >= kAdmitGoneAnswers) {
+        a.closed = true;
+        return Admitted::gone;
+    }
+    return Admitted::unsure;
 }
 
 Admit *admit_of(pid_t pid)
@@ -226,12 +272,16 @@ Admit *admit_of(pid_t pid)
 // True once every admitted process has joined or is gone. Until then virtual
 // time does not move, so a group of several processes always starts together
 // at virtual time 0, whichever process the kernel started first. With no
-// --admit-only the group is whatever has joined.
+// --admit-only the group is whatever has joined. A process warpd is unsure of
+// (its handle failed while it may be in an exec) has not joined and is not gone.
+// Every process not yet joined is asked each time, so the waits of several that
+// die together run at once, not one after another.
 bool group_formed()
 {
+    bool formed = true;
     for (auto &a : admits)
-        if (!a.joined && admitted_alive(a)) return false;
-    return true;
+        if (!a.joined && admit_state(a) != Admitted::gone) formed = false;
+    return formed;
 }
 
 std::string busy_thread; // the first thread the last scan found not quiet, for ORDER VIOLATION
@@ -1104,7 +1154,11 @@ int on_hello(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb, union w
     pid_t pid = ctp->info.pid;
     if (in.hello.version != WARP_PROTO_VERSION) return EPROTO;
     Admit *admit = admit_of(pid);
-    if (!admits.empty() && (admit == nullptr || !admitted_alive(*admit))) {
+    // A hello comes from the new image's first code, after its exec, so the
+    // admitted process's handle must answer right now (it did at every hello
+    // in tests/guest/admit_exec.c --hello). An unsure handle is refused, not
+    // closed: if the process lives, its handle answers again.
+    if (!admits.empty() && (admit == nullptr || admit_state(*admit) != Admitted::alive)) {
         ln_slog("refused a hello from pid %d: it is not a live process this run admits", static_cast<int>(pid));
         return EPERM;
     }
@@ -1458,7 +1512,15 @@ int main(int argc, char **argv)
         Admit a;
         a.pid = pid;
         a.fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (a.fd < 0 || !admitted_alive(a)) {
+        // A process in an exec answers wrong for a moment: ask again until it
+        // answers right or is gone.
+        Admitted seen = a.fd < 0 ? Admitted::gone : admit_state(a);
+        while (seen == Admitted::unsure) {
+            struct timespec ms = {0, 1'000'000};
+            nanosleep(&ms, nullptr);
+            seen = admit_state(a);
+        }
+        if (seen != Admitted::alive) {
             std::fprintf(stderr, "warpd: --admit-only %d: no such process\n", static_cast<int>(pid));
             return 1;
         }
@@ -1580,5 +1642,10 @@ int main(int argc, char **argv)
     // Stopped by a signal while the run was live: the run is VOID.
     if (had_members && !members.empty())
         elog.void_run(elapsed(), std::string("{\"reason\":\"warpd stopped\"}"));
+    // Stopped before any admitted process joined (one may still have been in an
+    // exec, or not yet known gone): no run took place, so the footer must not say
+    // NO_FAILURE.
+    else if (!had_members && !admits.empty() && !elog.voided())
+        elog.void_run(elapsed(), std::string("{\"reason\":\"warpd stopped before an admitted process joined\"}"));
     finish_and_exit(0);
 }

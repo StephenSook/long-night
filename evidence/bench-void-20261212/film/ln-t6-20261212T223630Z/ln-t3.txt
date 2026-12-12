@@ -1,0 +1,7 @@
+QNX qnxqemu 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+     pid tid name               prio STATE         
+26595350   1 lnwatch             50f RECEIVE       
+26603536   1 ventd               45f NANOSLEEP     
+26603537   1 lnbridge            35f SIGWAITINFO   
+26935321   1 ventd-fixed         10r READY         
+26935322   1 warpd               30f RECEIVE       
