@@ -21,11 +21,17 @@ WRAPPERS := clock_gettime time gettimeofday ClockTime ClockTime_r \
             mq_timedsend mq_clocksend mq_timedsend_monotonic \
             poll ppoll select pselect pthread_cond_timedwait pthread_cond_clockwait
 MUTANTS := $(foreach w,$(WRAPPERS),$(OUT)/mutants/libwarp-no-$(w).so)
+# Planted failure (tests/guest/planted_p5g.py register): timer_create without
+# its MsgRegisterEvent, so warpd's MsgDeliverEvent at the expiry is refused.
+PLANTED := $(OUT)/planted/libwarp-no-register.so
 
-all: $(OUT)/libwarp.so $(MUTANTS)
+all: $(OUT)/libwarp.so $(MUTANTS) $(PLANTED)
 
-$(OUT) $(OUT)/mutants:
+$(OUT) $(OUT)/mutants $(OUT)/planted:
 	mkdir -p $@
+
+$(OUT)/planted/libwarp-no-register.so: $(SRCS) $(HDRS) | $(OUT)/planted
+	$(CC) $(CFLAGS) -DWARP_PLANTED_NO_REGISTER -shared -Wl,-soname,libwarp.so -o $@ $(SRCS)
 
 $(OUT)/libwarp.so: $(SRCS) $(HDRS) | $(OUT)
 	$(CC) $(CFLAGS) -shared -Wl,-soname,libwarp.so -o $@ $(SRCS)

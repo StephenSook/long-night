@@ -85,8 +85,10 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
         }
         m.timer.event = *evp;
     }
+#ifndef WARP_PLANTED_NO_REGISTER /* planted build only (libwarp/Makefile): the registration left out */
     if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE && MsgRegisterEvent(&m.timer.event, warp_fd()) == -1)
         return -1; /* errno from MsgRegisterEvent */
+#endif
     clock_of[index] = clock;
     int r = call(DCMD_WARP_TIMER_NEW, &m);
     if (r != 0) {

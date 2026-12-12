@@ -138,6 +138,11 @@ struct DueLater {
         // depends on scheduling and the event hash changes from run to run.
         if (real_clock_ties_flag)
             return std::tie(a.deadline, a.arrival_real_ns, a.token) > std::tie(b.deadline, b.arrival_real_ns, b.token);
+#ifdef WARP_PLANTED_LATEST_FIRST
+        // Planted defect, a separate build only (engine/Makefile planted/warpd-latest-first,
+        // tests/guest/planted_p5g.py misorder): the latest deadline is released first.
+        if (a.deadline != b.deadline) return a.deadline < b.deadline;
+#endif
         return std::tie(a.deadline, a.member, a.kind, a.tid, a.timer_id, a.token) >
                std::tie(b.deadline, b.member, b.kind, b.tid, b.timer_id, b.token);
     }
