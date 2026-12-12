@@ -1,10 +1,14 @@
 # Long Night
 
+Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs.
+
+![Three screens of the Long Night site, replaying recorded QNX guest runs: the uptime clock on the planted failure day, the twin panel with the real-time and virtual-time copies, and the evidence page with 5 of 5 PASS for both planted defects](docs/devpost/inline-1-screens.png)
+
 **Judges:** start with [JUDGES.md](JUDGES.md), three minutes with no QNX setup.
 
-Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs.
-
 Prototype, not for real-world use. Our test program is not a medical device. We tested it in QEMU on a Mac. The counted `ventd` runs use one thread. Only the cases marked COVERED in [the register](docs/coverage.json) are supported. The real long soak still runs for sign-off.
+
+![How it works on QNX 8.0. A diagram: ventd, the QNX kernel and SLM lead into warpd at /dev/warp. warpd leads to the run log and to slog2. The run log leads to the twin panel and the verifier.](docs/devpost/inline-4-architecture.png)
 
 `warpd`, a QNX resource manager, gives an unmodified program a virtual clock through `libwarp.so` (loaded with `LD_PRELOAD`). warpd moves the clock to the next virtual deadline only after a scan of the kernel's thread states shows each thread it watches in a wait warpd accepts. See [the pre-registration](docs/PREREG.md) for the pass rules, each committed before the evidence it governs.
 

@@ -56,7 +56,10 @@ class Headlines(unittest.TestCase):
         passed, out = run({"README.md": readme.replace("170.67 and", "170.68 and")})
         self.assertFalse(passed)
         self.assertIn("README.md: expected the evidence's numbers in: 'fail on virtual days 170.67 and 248.55.'", out)
-        self.assertIn("README.md:5: '170.68' is not the evidence's table_day '170.67'", out)
+        # The stray check names the line the drifted number is on.
+        line = readme[:readme.index("170.67 and")].count("\n") + 1
+        self.assertEqual(line, 3)
+        self.assertIn(f"README.md:{line}: '170.68' is not the evidence's table_day '170.67'", out)
 
     def test_a_changed_count_fails(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

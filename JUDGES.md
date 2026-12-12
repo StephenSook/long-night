@@ -2,9 +2,13 @@
 
 ## 1. What it is (20 seconds)
 
-Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
+Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
+
+![Three screens of the Long Night site, replaying recorded QNX guest runs: the uptime clock on the planted failure day, the twin panel with the real-time and virtual-time copies, and the evidence page with 5 of 5 PASS for both planted defects](docs/devpost/inline-1-screens.png)
 
 We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs. The release with the upstream fix ran to day 100 in 5 of 5. Our glue supplies a clock and an in-process broker. Our test transport accepts one byte per call to force the partial write this bug needs.
+
+![How it works on QNX 8.0. A diagram: ventd, the QNX kernel and SLM lead into warpd at /dev/warp. warpd leads to the run log and to slog2. The run log leads to the twin panel and the verifier.](docs/devpost/inline-4-architecture.png)
 
 ## 2. Watch (1 minute)
 
