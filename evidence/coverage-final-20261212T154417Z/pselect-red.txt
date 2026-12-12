@@ -1,0 +1,13 @@
+wrapper: pselect
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-pselect.so sha256 9809e4a094a04ff2d2eb18acb504df724f6a929fe4090a80c22b1c5ae0cbd049
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-pselect.so pselect 1000000000
+guest exit: 0
+--- guest output ---
+FAIL pselect: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

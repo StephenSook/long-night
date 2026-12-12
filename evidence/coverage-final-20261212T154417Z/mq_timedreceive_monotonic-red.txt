@@ -1,0 +1,13 @@
+wrapper: mq_timedreceive_monotonic
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-mq_timedreceive_monotonic.so sha256 f1d1503dd45b9fda92bf2508c914e4b92899c0e32ad5e3ea22ac366891af6671
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-mq_timedreceive_monotonic.so mq_timedreceive_monotonic 1000000000
+guest exit: 0
+--- guest output ---
+FAIL mq_timedreceive_monotonic: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

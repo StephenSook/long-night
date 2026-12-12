@@ -1,0 +1,9 @@
+wrapper: sleep
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports sleep: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-sleep.so exports sleep: no (sha256 5a3d61f2bd32b1ca23ef08ddec16d6acaba6c771776e48d3637a7b5b2269f45e)
+wraptest imports sleep: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): sleep TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-sleep.so exports none of them: yes
+static hit: yes

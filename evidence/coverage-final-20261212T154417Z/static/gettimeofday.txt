@@ -1,0 +1,9 @@
+wrapper: gettimeofday
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports gettimeofday: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-gettimeofday.so exports gettimeofday: no (sha256 c274cb157da06cf32f675e328fc47aafd404180c6ddee6e1c225d8cd9b447d60)
+wraptest imports gettimeofday: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): gettimeofday ClockTime
+libwarp.so exports all of them: yes
+libwarp-no-gettimeofday.so exports none of them: yes
+static hit: yes

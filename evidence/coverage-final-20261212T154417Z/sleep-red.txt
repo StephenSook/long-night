@@ -1,0 +1,13 @@
+wrapper: sleep
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-sleep.so sha256 5a3d61f2bd32b1ca23ef08ddec16d6acaba6c771776e48d3637a7b5b2269f45e
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-sleep.so sleep
+guest exit: 0
+--- guest output ---
+FAIL sleep: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

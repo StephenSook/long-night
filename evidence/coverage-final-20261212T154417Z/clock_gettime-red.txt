@@ -1,0 +1,13 @@
+wrapper: clock_gettime
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-clock_gettime.so sha256 ea35b29c0e44dfbf8c5fe4472f68b52ea5c354f86275589a9eeb6936cdc5c3cf
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-clock_gettime.so clock_gettime
+guest exit: 0
+--- guest output ---
+FAIL clock_gettime: monotonic 145.645656394, expected 1.000000000
+wraptest exit 1
+--- end ---
+verdict: as expected

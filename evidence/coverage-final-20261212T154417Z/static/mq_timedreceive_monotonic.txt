@@ -1,0 +1,9 @@
+wrapper: mq_timedreceive_monotonic
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports mq_timedreceive_monotonic: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-mq_timedreceive_monotonic.so exports mq_timedreceive_monotonic: no (sha256 f1d1503dd45b9fda92bf2508c914e4b92899c0e32ad5e3ea22ac366891af6671)
+wraptest imports mq_timedreceive_monotonic: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): mq_timedreceive_monotonic TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-mq_timedreceive_monotonic.so exports none of them: yes
+static hit: yes

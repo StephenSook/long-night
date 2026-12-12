@@ -1,0 +1,13 @@
+wrapper: TimerTimeout_r
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-TimerTimeout_r.so sha256 e61fc7ebf43a8c362a46ac5b23f644951410a0cf2097309ba39901b5d26d49c5
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-TimerTimeout_r.so TimerTimeout_r 4102444800
+guest exit: 0
+--- guest output ---
+FAIL TimerTimeout_r: monotonic 1000000000 ns, expected 2000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

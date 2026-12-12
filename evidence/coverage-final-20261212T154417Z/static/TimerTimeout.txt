@@ -1,0 +1,9 @@
+wrapper: TimerTimeout
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports TimerTimeout: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-TimerTimeout.so exports TimerTimeout: no (sha256 3886a279da6ad94ef2ada902cb2a021eccb35d89ff0cc7960da4d8db2d489720)
+wraptest imports TimerTimeout: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-TimerTimeout.so exports none of them: yes
+static hit: yes

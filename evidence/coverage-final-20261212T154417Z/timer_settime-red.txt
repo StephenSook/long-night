@@ -1,0 +1,13 @@
+wrapper: timer_settime
+run: red (expects FAIL)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/mutants/libwarp-no-timer_settime.so sha256 57987722f2cb8f6eae448e1361310b1a4b6a93aa57a30098f82f651b3e678fbe
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-timer_settime.so timer_settime
+guest exit: 0
+--- guest output ---
+FAIL timer_settime: timer_settime errno 22
+wraptest exit 1
+--- end ---
+verdict: as expected
