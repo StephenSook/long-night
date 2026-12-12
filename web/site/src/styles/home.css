@@ -305,7 +305,8 @@ html.booting .shutter {
   transform: translateY(-50%) rotate(-5deg) scale(2.2);
   pointer-events: none;
 }
-.twin-row .twin-stamp.show { opacity: 1; transform: translateY(-50%) rotate(-5deg) scale(1); transition: opacity .12s linear .7s, transform .4s var(--ease-pop) .7s; }
+/* twins.ts holds STOPPED for a moment before it sets .show, so the stamp needs no delay of its own. */
+.twin-row .twin-stamp.show { opacity: 1; transform: translateY(-50%) rotate(-5deg) scale(1); transition: opacity .12s linear, transform .4s var(--ease-pop); }
 #twin-aged.still .twin-stamp.show { transition: none; }
 .twins-note { max-width: 62ch; min-height: 4.35em; font-size: .84rem; line-height: 1.45; color: var(--moon); }
 .twins-note a { color: var(--lamp); font-weight: 700; white-space: nowrap; }

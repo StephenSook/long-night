@@ -57,8 +57,11 @@ test.describe('Home', () => {
     await expect(page.locator('#day')).toHaveText('170.67')
     await expect(page.locator('#state-word')).toHaveText('Failure detected')
     await expect(page.locator('#twin-rt-chip')).toHaveText('● ALIVE')
+    // The fault first: STOPPED with no stamp. Then SLM's restart: the stamp, and the aged copy ALIVE again.
     await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-stamp')).not.toHaveClass(/show/)
     await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
     await expect(page.locator('#twins-facts')).toContainText('aged copy PID 11059230 to 11280414, restarts 1')
     await expect(page.locator('#twins-facts')).toContainText('Real-time copy PID 10948629, restarts 0')
     await expect(page.locator('.last-failed .milestone-check')).toHaveText('× Failed here')
@@ -157,10 +160,27 @@ test.describe('Home', () => {
 test.describe('Home with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('opens on the final reading with the twins already told', async ({ page }, info) => {
+    // Record every state the aged chip shows, so the order can be checked after the page settles.
+    await page.addInitScript(() => {
+      const seen: string[] = []
+      Object.assign(window, { agedChipStates: seen })
+      new MutationObserver(() => {
+        const chip = document.getElementById('twin-aged-chip')
+        const stamp = document.getElementById('twin-stamp')?.classList.contains('show') ? ' + stamp' : ''
+        const entry = `${chip?.textContent ?? ''}${stamp}`
+        if (chip && seen.at(-1) !== entry) seen.push(entry)
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+    })
     await openHome(page)
     await expect(page.locator('#day')).toHaveText('170.67')
-    await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
     await expect(page.locator('#twin-stamp')).toBeVisible()
+    const states = await page.evaluate(() => (window as unknown as { agedChipStates: string[] }).agedChipStates)
+    // STOPPED with no stamp comes first, then ALIVE beside the restart stamp, and nothing after it.
+    expect(states).toContain('× STOPPED')
+    expect(states.at(-1)).toBe('● ALIVE + stamp')
+    expect(states.indexOf('× STOPPED')).toBeLessThan(states.lastIndexOf('● ALIVE + stamp'))
+    expect(states).not.toContain('× STOPPED + stamp')
     expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('static')
     await page.locator('#machine').scrollIntoViewIfNeeded()
     await shot(page, info.project.name, 'home-reduced-motion', false)
