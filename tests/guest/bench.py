@@ -30,13 +30,25 @@ The twin bench (the default):
   ring as STALE, then FRESH), starts an outside process that tries to join the
   run (warpd refuses it), and reads pidin's placement.
 
+With --wait-for-f SECONDS the bench does not press F itself. Once both copies
+are ALIVE it waits, up to SECONDS, for F from outside: a person pressing F in
+the live panel on this Mac, which POSTs /swap-fixed through the same forward
+with the token from .private/bench/swap-token. The bench cannot tell who
+pressed: fkey.json says "outside the bench", and the panel's own record
+(tests/guest/fkey_panel.py) says it was the panel. The bench reads the bridge's
+own log line for each warpctl it ran and stops waiting at an F that warpd
+recorded (warpctl exit 0), at the aged copy's fault, or at the bound. With an
+F the run continues as the F-key bench; without one it continues as the red
+no-F bench and is labelled so. Its evidence goes to evidence/fkey-panel/.
+
 The fault mode (--fault lnwatch|lnbridge|rt): the aged copy runs the fixed
 build from its first start, the named process is killed with SIGKILL, and the
 bench checks that SLM restarted it with a new pid while the other copy kept its
 pid and its restart count. With --repair-none the uploaded SLM config has
 repair none for that one component (the red run): it must stay down.
 
-Evidence: evidence/twin-bench/<run_id>/ (twin bench) or
+Evidence: evidence/twin-bench/<run_id>/ (twin bench),
+evidence/fkey-panel/<run_id>/ (--wait-for-f) or
 evidence/bench-faults/<run_id>/ (fault mode), each with a runs.json manifest.
 Committed: the state frames in order (hello, twin, fault, watchdog) and the
 other kinds seen without counts, the snapshot without its date, the aged logs
@@ -46,7 +58,7 @@ states, the intruder's result, our own slog2 lines without their timestamps,
 pidin's placement and teardown.txt. The programs' stderr stays in .private/.
 Nothing committed pairs a real clock with the virtual one (licence 4.6(i)).
 
-Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial] [--no-fkey]
+Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial] [--no-fkey | --wait-for-f SECONDS]
        python3 -I tests/guest/bench.py --fault lnwatch|lnbridge|rt [--repair-none] [--trial]
 Exit status: 0 when every check passes, 1 otherwise, 2 when the bench could
 not be set up.
@@ -104,6 +116,7 @@ SCRIPTS = {
     "refmodel.py": "host/refmodel.py",
 }
 EVIDENCE = ROOT / "evidence" / "twin-bench"
+PANEL_EVIDENCE = ROOT / "evidence" / "fkey-panel"
 FAULT_EVIDENCE = ROOT / "evidence" / "bench-faults"
 ENDED = "ENDED"
 STOPPED_BY_BENCH = "STOPPED BY BENCH"
@@ -495,41 +508,46 @@ class Stream:
         """
         deadline = time.monotonic() + seconds
         next_check = time.monotonic() + every
-        event, data, size = None, None, 0
-        while time.monotonic() < deadline:
-            if done(self.frames):
-                return True
-            if abort is not None and time.monotonic() >= next_check:
-                if abort():
-                    self.aborted = True
+        # A frame that a return cut short (done, abort or the deadline between its lines)
+        # is finished by the next call instead of being dropped.
+        event, data, size = getattr(self, "partial", (None, None, 0))
+        try:
+            while time.monotonic() < deadline:
+                if done(self.frames):
+                    return True
+                if abort is not None and time.monotonic() >= next_check:
+                    if abort():
+                        self.aborted = True
+                        return False
+                    next_check = time.monotonic() + every
+                if self.broken:
+                    return done(self.frames)
+                try:
+                    raw = self.resp.readline()
+                except (TimeoutError, OSError) as error:
+                    # Heartbeats come every 400 ms, so 5 s of silence is a defect.
+                    # A timed-out response cannot be read again: record the
+                    # silence (a check fails on it) and stop reading this stream.
+                    self.silences += isinstance(error, TimeoutError)
+                    self.broken = True
+                    tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
+                    print(f"bench: the stream stopped ({error}) after {len(self.frames)} frames; last: {tail}",
+                          file=sys.stderr)
+                    return done(self.frames)
+                if not raw:
                     return False
-                next_check = time.monotonic() + every
-            if self.broken:
-                return done(self.frames)
-            try:
-                raw = self.resp.readline()
-            except (TimeoutError, OSError) as error:
-                # Heartbeats come every 400 ms, so 5 s of silence is a defect.
-                # A timed-out response cannot be read again: record the
-                # silence (a check fails on it) and stop reading this stream.
-                self.silences += isinstance(error, TimeoutError)
-                self.broken = True
-                tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
-                print(f"bench: the stream stopped ({error}) after {len(self.frames)} frames; last: {tail}",
-                      file=sys.stderr)
-                return done(self.frames)
-            if not raw:
-                return False
-            size += len(raw)
-            line = raw.decode("utf-8").rstrip("\r\n")
-            if line.startswith("event: "):
-                event = line[7:]
-            elif line.startswith("data: "):
-                data = json.loads(line[6:])
-            elif line == "" and event is not None:
-                self.frames.append((event, data, size))
-                event, data, size = None, None, 0
-        return done(self.frames)
+                size += len(raw)
+                line = raw.decode("utf-8").rstrip("\r\n")
+                if line.startswith("event: "):
+                    event = line[7:]
+                elif line.startswith("data: "):
+                    data = json.loads(line[6:])
+                elif line == "" and event is not None:
+                    self.frames.append((event, data, size))
+                    event, data, size = None, None, 0
+            return done(self.frames)
+        finally:
+            self.partial = (event, data, size)
 
     def close(self):
         self.resp.close()
@@ -566,6 +584,50 @@ def post_swap(key: str | None) -> dict:
         return {"status": e.code, "body": json.loads(body) if body else None}
     except OSError as e:
         return {"status": None, "body": None, "error": str(e)}
+
+
+SWAP_LOG = re.compile(r"(?m)^lnbridge: swap-fixed: warpctl exit (-?\d+): (.*)$")
+
+
+def bridge_swaps(err_text: str) -> list[dict]:
+    """The bridge's own record of each F it passed to warpctl (lnbridge.err): exit status and warpctl's words.
+
+    A refused F (403, 409 busy, 400) never reaches warpctl and has no line here.
+    """
+    return [{"warpctl_exit": int(m.group(1)), "message": m.group(2)} for m in SWAP_LOG.finditer(err_text)]
+
+
+def answer_from_log(entry: dict) -> dict:
+    """The bridge's answer to an F, rebuilt from its log line: the HTTP status follows warpctl's exit."""
+    status = {0: 200, 1: 409, 86: 503}.get(entry["warpctl_exit"], 500)
+    return {"status": status, "from": "lnbridge.err",
+            "body": {"v": 1, "swap": "fixed", "warpctl_exit": entry["warpctl_exit"], "message": entry["message"]}}
+
+
+def wait_for_f(stream: "Stream", seconds: float) -> None:
+    """Reads the stream until warpd recorded an F from outside, the aged copy's fault, or the bound.
+
+    The bench never presses F here. It reads the bridge's log at most once a
+    second; the stream keeps being read in between. The answer changes only
+    when a new frame has arrived: Stream.until() checks done() after every line,
+    and ending between a frame's lines would drop that frame.
+    """
+    seen = {"next": 0.0, "pressed": False, "frames": -1}
+
+    def done(frames) -> bool:
+        if len(frames) == seen["frames"]:
+            return seen["pressed"]
+        seen["frames"] = len(frames)
+        if any(e == "fault" for e, _, _ in frames) or aged(frames, "STOPPED", 0) >= 0:
+            seen["pressed"] = True  # stop waiting; F is decided from the bridge's log after
+            return True
+        if time.monotonic() >= seen["next"]:
+            seen["next"] = time.monotonic() + 1.0
+            _, text = sh(f"cat {B}/lnbridge.err 2>/dev/null; true")
+            seen["pressed"] = any(s["warpctl_exit"] == 0 for s in bridge_swaps(text))
+        return seen["pressed"]
+
+    stream.until(done, seconds, abort=aged_launch_failed)
 
 
 def planted_swaps() -> list[dict]:
@@ -705,11 +767,15 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--trial", action="store_true",
                     help="use build-qnx/ as it is (engine/build.py --worktree) and write to .private/bench-trial/ only")
     ap.add_argument("--no-fkey", action="store_true", help="the red twin bench: never press F")
+    ap.add_argument("--wait-for-f", type=float, metavar="SECONDS",
+                    help="never press F: wait up to SECONDS for F from the live panel, then go on with or without it")
     ap.add_argument("--fault", choices=sorted(FAULT_COMPONENTS), help="kill this process and check SLM restarts it")
     ap.add_argument("--repair-none", action="store_true", help="with --fault: the red run, repair none for it")
     args = ap.parse_args(argv)
     if args.repair_none and not args.fault:
         ap.error("--repair-none needs --fault")
+    if args.wait_for_f is not None and (args.no_fkey or args.fault or args.wait_for_f <= 0):
+        ap.error("--wait-for-f takes a positive number of seconds and goes with neither --no-fkey nor --fault")
     with bench_lock():
         return run_fault(args) if args.fault else run_bench(args)
 
@@ -756,9 +822,9 @@ def record(manifest_path: Path, entry: dict) -> None:
 
 def run_bench(args) -> int:
     code_sha = git("rev-parse", "HEAD")
-    fkey = not args.no_fkey
+    panel = args.wait_for_f is not None  # F comes from the live panel, or not at all
+    fkey = not args.no_fkey and not panel
     started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"twin-{'fkey' if fkey else 'nofkey'}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     hashes, config, stopped_boot = setup(code_sha, args.trial, "faulty", None)
     start()
     frames, snapshot, placed, slog2, swap, admitted_pid, slog_first = [], {}, "", "", {}, "", ""
@@ -768,7 +834,16 @@ def run_bench(args) -> int:
     try:
         stream = Stream(120)
         came_up = stream.until(both_alive, 300, abort=aged_launch_failed)
-        if fkey and both_alive(stream.frames):
+        if panel and came_up:
+            print(f"bench: both copies ALIVE; waiting up to {args.wait_for_f:g} s for F from the panel", flush=True)
+            wait_for_f(stream, args.wait_for_f)
+            _, err = sh(f"cat {B}/lnbridge.err 2>/dev/null; true")
+            recorded = [s for s in bridge_swaps(err) if s["warpctl_exit"] == 0]
+            fkey = bool(recorded)
+            swap = answer_from_log(recorded[0]) if recorded else {}
+            print(f"bench: {'an F from outside the bench: warpd recorded it' if fkey else 'no F from outside the bench'}",
+                  flush=True)
+        elif fkey and both_alive(stream.frames):
             swap = post_swap(token())
         # The first run fails on its day and SLM restarts the copy. slogger2
         # discards a dead process's buffers after a while, so our slog2 lines
@@ -801,7 +876,9 @@ def run_bench(args) -> int:
         slog2 = merge_slog2(slog_first, slog_last)
     finally:
         left = stop()
-    out = (ROOT / ".private" / "bench-trial" if args.trial else EVIDENCE) / run_id
+    run_id = f"twin-{'fkey' if fkey else 'nofkey'}{'-panel' if panel else ''}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    evidence = PANEL_EVIDENCE if panel else EVIDENCE
+    out = (ROOT / ".private" / "bench-trial" if args.trial else evidence) / run_id
     out.mkdir(parents=True, exist_ok=True)
     private = ROOT / ".private" / "bench" / run_id
     private.mkdir(parents=True, exist_ok=True)
@@ -816,14 +893,20 @@ def run_bench(args) -> int:
     (out / "placement.txt").write_text(placed)
     public_slog2, dropped = slog2_public(slog2)
     (out / "slog2.txt").write_text(public_slog2)
-    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **swap, "planted_refusals": planted}, indent=1,
-                                              sort_keys=True) + "\n")
+    bridge_log = private / "lnbridge.err"
+    bridge_err = bridge_log.read_text() if bridge_log.exists() else ""
+    # With --wait-for-f the bench knows only that an F reached warpd from outside the bench; the
+    # browser's own record (fkey_panel.py) says it was the panel. Every warpctl the bridge ran,
+    # read again at the end, sits beside it, so a press after the wait ended is not hidden.
+    outside = {"pressed_by": "outside the bench" if fkey else None,
+               "bridge_swaps_at_end": bridge_swaps(bridge_err) if bridge_log.exists() else None} if panel else {}
+    (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **outside, **swap, "planted_refusals": planted},
+                                              indent=1, sort_keys=True) + "\n")
     (out / "heartbeat.json").write_text(json.dumps({k: v for k, v in heart.items() if k != "pid"}, indent=1,
                                                    sort_keys=True) + "\n")
     (out / "intruder.json").write_text(json.dumps(intruder, indent=1, sort_keys=True) + "\n")
     (out / "admit.txt").write_text(" ".join(admit_line.split()[1:]).replace(f"{B}/bin/", "") + "\n")
     exits = (out / "aged.exits").read_text() if (out / "aged.exits").exists() else ""
-    bridge_err = (private / "lnbridge.err").read_text() if (private / "lnbridge.err").exists() else ""
     builds = (out / "aged.builds").read_text() if (out / "aged.builds").exists() else ""
     statuses = classify_aged_runs([Path(path).stem for path in paths], exits)
     (out / "teardown.txt").write_text(teardown_text(statuses))
@@ -906,7 +989,8 @@ def run_bench(args) -> int:
              and [r["reason"] for r in planted] == [TOKEN_REFUSAL, TOKEN_REFUSAL, PEER_REFUSAL, TOKEN_REFUSAL]
              and len(re.findall(r"(?m)^lnbridge: swap-fixed: warpctl exit ", bridge_err)) == 1
              and public_slog2.count("swap: the aged copy's next start runs the fixed build") == 1),
-            ("F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)",
+            ("F: POST /swap-fixed with the token was answered 200 (warpctl exit 0)"
+             + (", as the bridge's own log records for a press from outside the bench" if panel else ""),
              swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0),
             ("F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
              swapped_before_fault(swap, public_slog2)),
@@ -936,14 +1020,20 @@ def run_bench(args) -> int:
             ("no F key: the restarted copy reported the faulty ventd's exe_sha256",
              all(d["exe_sha256"] == vfaulty for d in aged_frames if d["state"] == "ALIVE")),
         ]
+        if panel:
+            # Read from the bridge's own log, which must have been pulled and be this bridge's.
+            checks += [("no F key: the bridge never ran warpctl (no F reached warpd)",
+                        "lnbridge: ready" in bridge_err and not bridge_swaps(bridge_err)
+                        and "swap: the aged copy" not in public_slog2)]
     for name, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}")
     rc = 0 if checks and all(ok for _, ok in checks) else 1
     if args.trial:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
-    record(EVIDENCE / "runs.json", {
-        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, "binary_sha256": hashes, "config_sha256": config,
+    record(evidence / "runs.json", {
+        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, **({"f_mode": "wait-for-f"} if panel else {}),
+        "binary_sha256": hashes, "config_sha256": config,
         "stopped_boot_bench": stopped_boot, "checks": [{"name": n, "pass": ok} for n, ok in checks],
         "aged_runs": [{"run_id": r, "status": st} for r, st in statuses], "rc": rc})
     print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")

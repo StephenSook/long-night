@@ -6,7 +6,8 @@
 // swap-fixed`, which asks warpd to start the aged copy's next run on the fixed
 // build. Nothing reaches the running aged copy (engine/warpctl/warpctl.c). It
 // is taken only from the host's forward and with the bench's secret token.
-// Anything else gets 404 and is closed.
+// A browser asks first with OPTIONS /swap-fixed (its CORS preflight), answered
+// only for a page on this Mac. Anything else gets 404 and is closed.
 //
 // What it reads, all on the guest, all read-only:
 //   <bench>/rt.starts, <bench>/aged.starts  one pid per line, appended by the
@@ -1075,6 +1076,37 @@ void start_swap(Client &c, const std::string &head)
     swap_client = &c;
 }
 
+// OPTIONS /swap-fixed: a browser's CORS preflight. The panel's fetch() carries
+// the token in a header, so the browser asks first and sends F only after a
+// 2xx answer that names its page and allows that header. The answer names the
+// page itself (never "*") and only for a page on this Mac reaching the bridge
+// through the host's forward; anything else gets 403 with no CORS header, and
+// the browser never sends the POST. A preflight carries no token and runs
+// nothing: the POST is still checked in full by start_swap().
+void answer_preflight(Client &c, const std::string &head)
+{
+    std::string origin, method;
+    bool ok = c.peer == opt.swap_peer && header_value(head, "origin", origin) && allowed_origin(origin) &&
+              header_value(head, "access-control-request-method", method) && method == "POST";
+    // Built by appending, as answer() does: the QNX toolchain's GCC flags a
+    // literal + std::string (an insert at the front) under -Warray-bounds.
+    std::string reply;
+    if (!ok) {
+        std::string body = "{\"v\":1,\"error\":\"this page may not press F\"}";
+        reply = "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: ";
+        reply += std::to_string(body.size());
+        reply += "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+        reply += body;
+    } else {
+        reply = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: ";
+        reply += origin;
+        reply += "\r\nAccess-Control-Allow-Methods: POST\r\nAccess-Control-Allow-Headers: X-Swap-Token\r\n"
+                 "Vary: Origin\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+    }
+    queue(c, reply);
+    c.closing = true;
+}
+
 // warpctl exits 0 when warpd recorded the swap, 1 when it refused, 86 when no
 // aged run is open (no warpd to ask).
 void finish_swap(int status)
@@ -1113,9 +1145,11 @@ void handle_request(Client &c)
     std::string method = line.substr(0, sp1);
     std::string path = sp2 == std::string::npos ? std::string() : line.substr(sp1 + 1, sp2 - sp1 - 1);
     std::string version = sp2 == std::string::npos ? std::string() : line.substr(sp2 + 1);
-    // The one POST is the F key; a POST anywhere else is malformed, as before.
+    // The one POST is the F key, and the one OPTIONS is the browser's preflight
+    // for it; either anywhere else is malformed, as before.
     bool swap = method == "POST" && path.substr(0, path.find('?')) == "/swap-fixed";
-    if ((method != "GET" && !swap) || path.empty() || path[0] != '/' ||
+    bool preflight = method == "OPTIONS" && path.substr(0, path.find('?')) == "/swap-fixed";
+    if ((method != "GET" && !swap && !preflight) || path.empty() || path[0] != '/' ||
         (version != "HTTP/1.1" && version != "HTTP/1.0")) {
         queue(c, std::string("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n") + kHeaders + "\r\n");
         c.closing = true;
@@ -1138,6 +1172,10 @@ void handle_request(Client &c)
     path = path.substr(0, path.find('?'));
     if (swap) {
         start_swap(c, head);
+        return;
+    }
+    if (preflight) {
+        answer_preflight(c, head);
         return;
     }
     if (path == "/events") {

@@ -335,6 +335,148 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
   }
 })
 
+test.describe('The F key', () => {
+  const token = '5f'.repeat(32)
+  const frame = (event: string, data: object) => `event: ${event}\ndata: ${JSON.stringify({ v: 1, ...data })}\n\n`
+
+  /**
+   * A stand-in bridge with lnbridge's F-key rules: the preflight is answered only for a
+   * page on this machine and names it, and the POST needs the token in its header.
+   * With preflight false it answers OPTIONS the way lnbridge did before (400).
+   */
+  async function standIn(preflight: boolean) {
+    const open: ServerResponse[] = []
+    const posts: { url: string; token: string | undefined }[] = []
+    const server = createServer((request, response) => {
+      const origin = request.headers.origin ?? ''
+      const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)
+      if (request.url === '/swap-fixed' && request.method === 'OPTIONS') {
+        if (!preflight || !local) {
+          response.writeHead(preflight ? 403 : 400, preflight ? {} : { 'Access-Control-Allow-Origin': '*' }).end()
+          return
+        }
+        response.writeHead(204, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST',
+          'Access-Control-Allow-Headers': 'X-Swap-Token', Vary: 'Origin' }).end()
+        return
+      }
+      if (request.url === '/swap-fixed' && request.method === 'POST') {
+        const sent = request.headers['x-swap-token']
+        posts.push({ url: request.url, token: typeof sent === 'string' ? sent : undefined })
+        const json = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+        if (sent !== token) {
+          response.writeHead(403, json).end(JSON.stringify({ v: 1, error: 'a missing or wrong swap token' }))
+          return
+        }
+        response.writeHead(200, json).end(JSON.stringify({ v: 1, swap: 'fixed', warpctl_exit: 0,
+          message: "warpctl: warpd recorded it at virtual day 6.300000: the aged copy's next start runs the fixed build" }))
+        return
+      }
+      if (request.url !== '/events') {
+        response.writeHead(404).end()
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' })
+      response.write(frame('hello', { boot_id: 'test-bench', guest_uname: 'QNX test stand-in\n' }))
+      response.write(frame('twin', { twin: 'rt', state: 'ALIVE', pid: 4101, restarts: 0, exe_sha256: 'aaaaaaaaaaaa' }))
+      response.write(frame('twin', { twin: 'aged', state: 'ALIVE', pid: 4202, restarts: 0, exe_sha256: 'aaaaaaaaaaaa' }))
+      response.write(frame('watchdog', { state: 'UP' }))
+      open.push(response)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const beat = setInterval(() => { for (const response of open) response.write(frame('heartbeat', {})) }, 300)
+    const close = async () => {
+      clearInterval(beat)
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+    return { port: (server.address() as AddressInfo).port, open, posts, close }
+  }
+
+  async function goLive(page: Page, port: number) {
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('#fkey-block')).toHaveCount(0)
+    await page.locator('#panel-setup summary').click()
+    await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
+    await page.locator('#bridge-form button').click()
+    await expect(page.locator('#stream-state')).toHaveText('LIVE')
+  }
+
+  test('exists only live: a replay shows none and an F press there sends nothing', async ({ page }) => {
+    const sent: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/swap-fixed')) sent.push(request.url())
+    })
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#fkey-block')).toHaveCount(0)
+    await expect(page.getByText('Run the fixed build')).toHaveCount(0)
+    await page.locator('h1').click()
+    await page.keyboard.press('f')
+    await page.keyboard.press('F')
+    await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#fkey-block')).toHaveCount(0)
+    expect(sent).toEqual([])
+  })
+
+  test('refuses no token and a wrong token, then F asks for the fixed build and the restart names it', async ({ page }, info) => {
+    const bridge = await standIn(true)
+    try {
+      await goLive(page, bridge.port)
+      await expect(page.locator('#fkey-press')).toBeEnabled()
+      await expect(page.locator('#fkey-press')).toHaveText('Run the fixed build (F)')
+
+      await page.locator('#fkey-press').click()
+      await expect(page.locator('#fkey-answer')).toHaveText('Refused: no token, or a wrong one.')
+      await page.locator('#fkey-token').fill('0'.repeat(64))
+      await page.locator('#fkey-press').click()
+      await expect(page.locator('#fkey-answer')).toHaveText('Refused: no token, or a wrong one.')
+
+      // Typing the token (it holds f characters) must not press F.
+      await page.locator('#fkey-token').fill('')
+      await page.locator('#fkey-token').pressSequentially(token)
+      expect(bridge.posts).toHaveLength(2)
+      await page.locator('h1').click()
+      await page.keyboard.press('f')
+      await expect(page.locator('#fkey-answer')).toHaveText("Requested at virtual day 6.300000. The aged copy's next start runs the fixed build.")
+      expect(bridge.posts.map((post) => post.token)).toEqual([undefined, '0'.repeat(64), token])
+      expect(bridge.posts.every((post) => post.url === '/swap-fixed')).toBe(true)
+
+      // A second press sends nothing more.
+      await page.keyboard.press('f')
+      await expect(page.locator('#fkey-answer')).toHaveText("Already requested. The aged copy's next start runs the fixed build.")
+      expect(bridge.posts).toHaveLength(3)
+
+      for (const response of bridge.open) {
+        response.write(frame('twin', { twin: 'aged', state: 'STOPPED', pid: 4202, restarts: 0, exe_sha256: 'aaaaaaaaaaaa' }))
+        response.write(frame('twin', { twin: 'aged', state: 'ALIVE', pid: 4303, restarts: 1, exe_sha256: 'bbbbbbbbbbbb' }))
+      }
+      await expect(page.locator('#fkey-restart')).toHaveText('Restarted on the fixed build. SHA-256 prefix bbbbbbbbbbbb, was aaaaaaaaaaaa.')
+      await expect(page.locator('#aged-exe')).toHaveText('bbbbbbbbbbbb')
+      expect(await page.evaluate(() => sessionStorage.getItem('longnight.swapToken'))).toBe(token)
+      expect(page.url()).not.toContain(token)
+      await expectNoSidewaysScroll(page)
+      await expectAccessible(page)
+      await shot(page, info.project.name, 'panel-fkey-live')
+    } finally {
+      await bridge.close()
+    }
+  })
+
+  test('says no answer came when the bridge does not allow the preflight', async ({ page }) => {
+    const bridge = await standIn(false)
+    try {
+      await goLive(page, bridge.port)
+      await page.locator('#fkey-token').fill(token)
+      await page.locator('#fkey-press').click()
+      await expect(page.locator('#fkey-answer')).toHaveText('No answer from the bridge.')
+      // The browser never sent the POST: the preflight stopped it.
+      expect(bridge.posts).toEqual([])
+    } finally {
+      await bridge.close()
+    }
+  })
+})
+
 test.describe('Twin panel with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('opens on the last step with every fact on screen', async ({ page }, info) => {

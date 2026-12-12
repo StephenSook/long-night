@@ -1,0 +1,28 @@
+{
+ "page_origin": "http://localhost:4175",
+ "presses": [
+  {
+   "case": "before: lnbridge without the preflight",
+   "sent": "the bench token",
+   "status": null,
+   "body": null,
+   "panel": "No answer from the bridge.",
+   "post_failed_in_browser": true,
+   "screenshot": "cors-before.png"
+  },
+  {
+   "case": "after: lnbridge with the preflight",
+   "sent": "the bench token",
+   "status": 200,
+   "body": {
+    "v": 1,
+    "swap": "fixed",
+    "warpctl_exit": 0,
+    "message": "warpctl: warpd recorded it at virtual day 6.300000: the aged copy's next start runs the fixed build"
+   },
+   "panel": "Requested at virtual day 6.300000. The aged copy's next start runs the fixed build.",
+   "post_failed_in_browser": false,
+   "screenshot": "cors-after.png"
+  }
+ ]
+}

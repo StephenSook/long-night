@@ -1,0 +1,11 @@
+{
+ "page": "/panel?source=replay",
+ "stream_state": "REPLAY",
+ "keys_pressed": [
+  "f",
+  "F"
+ ],
+ "fkey_blocks": 0,
+ "fixed_build_buttons": 0,
+ "swap_requests_sent": 0
+}
