@@ -19,6 +19,7 @@ const faultWait = byId('fault-wait')
 const footer = byId('panel-footer')
 const watchdog = byId('panel-watchdog')
 const stepList = byId('panel-steps')
+const stepCaption = byId('step-caption')
 const picker = byId('bench-picker')
 const ledger = byId('panel-ledger')
 const repo = byId('main').dataset.repo ?? ''
@@ -304,6 +305,7 @@ function reset() {
   replayFile.hidden = true
   hideFault()
   stepList.replaceChildren()
+  stepCaption.textContent = ''
   picker.hidden = true
   ledger.hidden = true
   byId('fault-announcement').textContent = ''
@@ -622,6 +624,8 @@ async function replay(fromStep?: number) {
         item.querySelector('button')?.setAttribute('aria-current', at === index ? 'step' : 'false')
       }
       if (announce) byId('step-announcement').textContent = `Step ${index + 1} of ${steps.length}. ${step.title}. ${step.detail}`
+      // The row shows numbers and titles. The current step's full words sit under it.
+      stepCaption.textContent = `${index + 1}. ${step.title}.${step.detail ? ` ${step.detail}` : ''}`
     }
     function jump(index: number) {
       // Rebuild the state from the first frame, so a jump back is exact.

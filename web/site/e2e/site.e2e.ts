@@ -231,6 +231,30 @@ test.describe('Evidence', () => {
 })
 
 test.describe('Twin panel', () => {
+  test('puts the twins on the first screen, with the steps in one row under them', async ({ page }) => {
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('.panel-step')).toHaveCount(8)
+    const box = async (selector: string) => {
+      const found = await page.locator(selector).boundingBox()
+      if (!found) throw new Error(`${selector} has no box`)
+      return found
+    }
+    const height = page.viewportSize()?.height ?? 0
+    const rt = await box('#rt-twin')
+    const aged = await box('#aged-twin')
+    // Both cards start on the first screen: side by side on a desk, one above the other on a phone.
+    expect(rt.y).toBeLessThan(height * .4)
+    expect(aged.y).toBeLessThan(height * .7)
+    const steps = page.locator('.panel-step')
+    const first = await box('.panel-step >> nth=0')
+    const last = await box('.panel-step >> nth=7')
+    expect(first.y).toBeGreaterThan(Math.max(rt.y + rt.height, aged.y + aged.height))
+    // One row: the last step sits level with the first.
+    expect(Math.abs(last.y - first.y)).toBeLessThan(2)
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step')
+    await expect(page.locator('#step-caption')).toContainText('1. Both copies alive.')
+  })
+
   test('replays the recorded F-key bench by default: the press, the fault, the fixed build and its horizon', async ({ page }, info) => {
     const problems = watch(page)
     const local: string[] = []
