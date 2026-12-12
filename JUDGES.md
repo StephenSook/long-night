@@ -144,8 +144,21 @@ Each row names the code and a log from the QNX 8.0 guest. `docs/QNX-MAP.md` has 
 | SLM, priorities, CPU affinity, watchdog | `config/slm/longnight.xml`; `ThreadCtl(_NTO_TCTL_RUNMASK)` in `main()` of `warpd`, `lnwatch` and `lnbridge`; `engine/lnwatch/main.cpp` `arm_pulse_timer()` | `evidence/bench/`; `evidence/film/ln-t1-20261211T073206Z/` (`pidin`); `evidence/bench-faults/` (SLM restarts the watchdog, the bridge and the real-time copy) |
 | slog2 | `engine/include/ln_slog.h` `ln_slog_open()` (`slog2_register`), `ln_slog()`; called by warpd and lnwatch | `evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt` |
 | Event stream for the panel | `engine/lnbridge/main.cpp` `main()`, `refresh_fault()`, `tick_forecast()` | `evidence/film/ln-t1-20261211T073206Z/frames.jsonl`; `evidence/twin-bench/twin-fkey-20261211T195712Z/frames.jsonl` (the fault card with its event hash and forecast) |
-| The test bench asks for the fixed build before the fault. SLM starts the fixed build on the next restart. | `engine/warpctl/warpctl.c` (`DCMD_WARP_SWAP`), `engine/warpd/main.cpp` `on_swap()`, `engine/lnbridge/main.cpp` `start_swap()` | `evidence/twin-bench/twin-fkey-20261211T195712Z/fkey.json`. Without the request: `evidence/twin-bench/twin-nofkey-20261211T192416Z/` |
+| F requests the fixed build for the next start | `web/site/src/panel.ts` `pressF()`, `engine/lnbridge/main.cpp` `start_swap()`, `engine/warpctl/warpctl.c` (`DCMD_WARP_SWAP`), `engine/warpd/main.cpp` `on_swap()` | [Panel answers](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json) and [guest log](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/slog2.txt) |
 | Our own boot image | `tools/build_ifs_ln.py` (`mkifs`); `engine/longnight/main.cpp` `check_image()`, `check_wait()`, `check_threads()` | `evidence/boot/boot-pass-20261211T200722Z/check.txt`; reds in `evidence/boot/` |
+
+### Check the F key without a guest
+
+The public site opens on replay and never sends F. In the local live panel, the operator presses F or clicks "Run the fixed build (F)". With `--wait-for-f`, the bench waits for that press.
+
+Open the [recorded development run](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/). Playwright drove the live panel in this test.
+
+- [Browser answers](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json). The bridge refused the missing token and the wrong token (403 each). It accepted the bench token at virtual day 25.534722 (200).
+- [Guest log](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/slog2.txt). The planted alarm-table fault came later, on virtual day 170.666667.
+- [Panel frames](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/frames.jsonl). SLM restarted the aged copy into [the fixed build](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/aged.builds). The SHA-256 prefix changed from `874e24e4a154` to `bef66bcd220d`. The restart count rose from 0 to 1.
+- [Run checks](evidence/fkey-panel/runs.json). The fixed build reached virtual day 3,652 with `NO_FAILURE`.
+
+In earlier development runs, [the bench sent the request itself](evidence/twin-bench/twin-fkey-20261211T195712Z/fkey.json). [Without a request](evidence/twin-bench/twin-nofkey-20261211T192416Z/), the faulty build failed again on the same virtual day.
 
 ## 5. What is not claimed
 
