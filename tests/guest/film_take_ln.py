@@ -46,6 +46,14 @@ says both copies are ALIVE and the panel shows LIVE with both cards ALIVE.
              presses F once. The script waits for the request line.
   --plan b   the script presses F itself (take.json: "pressed by the harness").
 
+Before the first frame the take checks that both cards show Restarts 0; if
+either copy has already restarted (its first run ended before recording, as
+when warpd voided the aged copy's first run "no admitted process joined",
+docs/lanes/ln-bench-void.md), it records nothing, says why and exits 1. On
+any early exit it stops the bench with SIGINT, so the bench's own teardown
+stops SLM on the guest. --bench-evidence-dir DIR passes --evidence-dir DIR to
+the bench (a new folder directly under evidence/), so repeats leave
+evidence/fkey-panel/ as it is.
 Frames continue through the request line, the fault card, the restart and the
 "Restarted on the fixed build" line, plus --hold seconds (default 5). The
 window ends at once, without that frame, if the watchdog leaves the state it
@@ -59,7 +67,7 @@ restart line was recorded, the window ended at the hold or at the bench's next
 step, LN-T3b and the encodes succeeded, and the bench exited 0.
 
 Usage: <venv>/bin/python -I tests/guest/film_take_ln.py <site-dist> <out> --take ln-t6 --plan a|b
-       [--hold S] [--wait-for-f S]
+       [--hold S] [--wait-for-f S] [--bench-evidence-dir DIR]
 """
 from __future__ import annotations
 
@@ -67,6 +75,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import signal
 import subprocess
 import sys
 import threading
@@ -189,14 +198,16 @@ def ln_t6(args) -> int:
                             "--directory", str(args.dist.resolve())],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     bench_log = out / "bench.log"
+    bench_args = ["--wait-for-f", f"{args.wait_for_f:g}"]
+    if args.bench_evidence_dir is not None:
+        bench_args += ["--evidence-dir", str(args.bench_evidence_dir)]
     bench = None
     window = {"ended_by": None, "press": None, "restart_frame": None}
     t3_rc = None
     try:
         with bench_log.open("w") as log:
-            bench = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests" / "guest" / "bench.py"),
-                                      "--wait-for-f", f"{args.wait_for_f:g}"], cwd=ROOT,
-                                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            bench = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests" / "guest" / "bench.py"), *bench_args],
+                                     cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         mark("bench started")
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=False)
@@ -226,6 +237,16 @@ def ln_t6(args) -> int:
             page.locator("#fkey-token").fill(B.token())
             page.evaluate("() => document.activeElement && document.activeElement.blur()")
             page.wait_for_timeout(1500)
+            # Precondition: neither copy has restarted yet. A copy that already shows a restart
+            # had its first run end before recording (the window would then start mid-story).
+            pre = page.evaluate(PAGE_STATE)
+            if (pre["rt_restarts"], pre["aged_restarts"]) != ("0", "0"):
+                print(f"ln-t6: not recording: before the first frame the cards show Restarts "
+                      f"{pre['rt_restarts']!r} (real-time) and {pre['aged_restarts']!r} (aged), not 0 and 0; "
+                      f"a copy's first run ended early (see bench.log and the bench's aged.exits)", flush=True)
+                mark("refused: a copy restarted before recording", rt_restarts=pre["rt_restarts"],
+                     aged_restarts=pre["aged_restarts"])
+                return 1
             n = 0
 
             def shot() -> dict:
@@ -317,8 +338,13 @@ def ln_t6(args) -> int:
         bench_rc = bench.wait(timeout=args.wait_for_f + 3600)
     finally:
         if bench is not None and bench.poll() is None:
-            bench.terminate()
-            bench.wait()
+            # SIGINT, not SIGTERM: bench.py's run_bench stops SLM on the guest in its finally.
+            bench.send_signal(signal.SIGINT)
+            try:
+                bench.wait(timeout=300)
+            except subprocess.TimeoutExpired:
+                bench.terminate()
+                bench.wait()
         web.terminate()
         web.wait()
     mark("bench ended", rc=bench_rc)
@@ -349,7 +375,7 @@ def ln_t6(args) -> int:
         "take": "ln-t6", "take_id": take_id, "commit": code_sha,
         "tree": "clean" if not dirty.strip() else "uncommitted changes: " + " ".join(
             ln[3:] for ln in dirty.splitlines()),
-        "bench": {"argv": ["python3", "-I", "tests/guest/bench.py", "--wait-for-f", f"{args.wait_for_f:g}"],
+        "bench": {"argv": ["python3", "-I", "tests/guest/bench.py", *bench_args],
                   "exit_status": bench_rc, "evidence": bench_ev},
         "pressed_by": "pressed by the harness" if args.plan == "b" else "plan A: a person at the keyboard",
         "page": {"url": f"http://127.0.0.1:{WEB_PORT}/panel.html?source=replay, then Setup: {bridge}",
@@ -380,6 +406,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--take", choices=["ln-t1", "ln-t6"], default="ln-t1")
     ap.add_argument("--plan", choices=["a", "b"], help="ln-t6: a, a person presses F; b, the script does")
     ap.add_argument("--wait-for-f", type=float, default=900.0, help="ln-t6: the bench's wait for F")
+    ap.add_argument("--bench-evidence-dir", type=Path, metavar="DIR",
+                    help="ln-t6: passed to the bench as --evidence-dir (a new folder directly under evidence/)")
     args = ap.parse_args(argv)
     if args.take == "ln-t6":
         if args.plan is None:
