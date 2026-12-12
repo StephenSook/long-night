@@ -26,8 +26,9 @@ System Launch and Monitor (SLM) starts the programs in the order you set. You wi
 - The guest's `slogger2`, `slog2info`, `slay`, `sleep`, and `rm`.
 
 
-Negative
-: Use a test guest and a separate SLM instance. Leave the guest's boot configuration and system SLM alone.
+<aside class="negative">
+Use a test guest and a separate SLM instance. Leave the guest's boot configuration and system SLM alone.
+</aside>
 
 ## Write the services
 Duration: 6:00
@@ -137,8 +138,9 @@ The dependency tells SLM to start `heartbeatd` first, even though `reporterd` ap
 
 The repair rule tells SLM to wait before it restarts `heartbeatd` after an abnormal exit. This wait is called backoff. If a restart attempt fails, SLM adds the same delay to the next wait. After a successful start, SLM resets the delay. SLM can stop retrying if the service fails too often. This lab checks that the service comes back; it does not measure the delay. [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html)
 
-Positive
-: Clear the ready marker before you start a new SLM instance. Use the PID and start records to check recovery.
+<aside class="positive">
+Clear the ready marker before you start a new SLM instance. Use the PID and start records to check recovery.
+</aside>
 
 ## Build and copy the files
 Duration: 4:00
@@ -432,7 +434,7 @@ Negative control exit status 1
 
 | What you see | What to check |
 | --- | --- |
-| The heartbeat restarts during the red test | Check that the private instance loaded `no-repair.xml` after `stop_lab`. Check that the copy has no `<SLM:repair>` line. |
+| The heartbeat restarts during the red test | Check that the private instance loaded `no-repair.xml` after `stop_lab`. Check that the copy has no `SLM:repair` line. |
 | The test prints `ERROR:` or the status is 2 | Check `slm.log` and `starts.log`. Confirm both services started and that the private SLM node answers before you run the test again. |
 | The reporter PID changes | Check that the config still uses a stateless dependency and that the test targets the heartbeat PID. |
 
