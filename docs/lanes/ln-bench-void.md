@@ -121,8 +121,8 @@ The film take and the bench, end to end, guest ln-c:
 | Before | `dd14b06` | 5 plan-B takes, 3 plain benches, plus the failed take that started this lane | 1 of 9 (the failed take) | 8 of 9 |
 | After | boot image `ce86880`, bench `f29bb33` (same warpd as `1af5003`) | 5 plan-B takes, 3 plain benches, fresh cold boot | 0 of 8 | 8 of 8 (39 of 39 checks each) |
 
-- Before: `evidence/bench-void-20261212/before-dd14b06.txt` lists each run (their full evidence stayed
-  in a scratch worktree). The race is rare end to end: a poll must land inside an exec.
+- Before: `evidence/bench-void-20261212/before-dd14b06.txt` lists each run (their full run folders are
+  kept privately, outside the repo). The race is rare end to end: a poll must land inside an exec.
 - After: `evidence/bench-void-20261212/` holds the 8 bench run folders and their `runs.json`; the five
   takes' own records (`take.json`, LN-T3) are in `evidence/bench-void-20261212/film/`. Every take exit
   0, bench exit 0, window ended at the hold or at the bench's next step, restart line recorded.
