@@ -4,7 +4,7 @@ name: judging-probe
 # base_url to prove it fails.
 on:
   schedule:
-    - cron: "17 13 * * *"
+    - cron: "41 13 * * *"
   workflow_dispatch:
     inputs:
       base_url:
@@ -21,7 +21,8 @@ jobs:
       - name: Check the site
         env:
           BASE: ${{ inputs.base_url || 'https://long-night-web.vercel.app' }}
-          MARK: "See the day it breaks"
+          MARK: "Long Night"
+          # Routes from web/site/vite.config.ts. web/site/vercel.json disables trailing slashes.
           PAGES: "/ /panel /evidence /judge"
         run: |
           set -u
