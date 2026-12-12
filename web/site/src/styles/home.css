@@ -85,7 +85,6 @@ html.booting .shutter {
   transform: rotate(-1.5deg);
 }
 .hero .lede { max-width: 40ch; }
-.hero-note { max-width: 52ch; font-size: .92rem; font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; gap: 14px; }
 .proto {
   display: inline-flex;
@@ -305,7 +304,8 @@ html.booting .shutter {
   transform: translateY(-50%) rotate(-5deg) scale(2.2);
   pointer-events: none;
 }
-.twin-row .twin-stamp.show { opacity: 1; transform: translateY(-50%) rotate(-5deg) scale(1); transition: opacity .12s linear .7s, transform .4s var(--ease-pop) .7s; }
+/* twins.ts holds STOPPED for a moment before it sets .show, so the stamp needs no delay of its own. */
+.twin-row .twin-stamp.show { opacity: 1; transform: translateY(-50%) rotate(-5deg) scale(1); transition: opacity .12s linear, transform .4s var(--ease-pop); }
 #twin-aged.still .twin-stamp.show { transition: none; }
 .twins-note { max-width: 62ch; min-height: 4.35em; font-size: .84rem; line-height: 1.45; color: var(--moon); }
 .twins-note a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
@@ -508,6 +508,8 @@ html.booting .shutter {
 }
 [aria-pressed="false"] .stamp { display: none; }
 .after-pick { margin-top: clamp(24px, 3vw, 40px); }
+.real-bug { max-width: 78ch; margin-top: clamp(20px, 2.5vw, 32px); font-size: 1rem; line-height: 1.5; }
+.real-bug a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
 .load-note { margin-top: 18px; font-weight: 600; }
 
 /* Days stack up */
@@ -557,9 +559,11 @@ html.booting .shutter {
   border-radius: 6px;
   background: var(--fill, var(--lamp));
   color: var(--ink);
-  font: 600 .72rem/1 var(--mono);
+  /* 12.8px: week numbers stay readable on a phone. */
+  font: 600 .8rem/1 var(--mono);
   transform: translate(var(--jit, 0px), 0);
-  transition: transform .6s var(--ease-bounce), opacity .12s linear;
+  /* A landing block is shown at once, never half transparent, so its number always has full contrast. */
+  transition: transform .6s var(--ease-bounce);
 }
 .slot {
   position: absolute;
@@ -572,7 +576,7 @@ html.booting .shutter {
 }
 .stack.fallen .slot { opacity: .45; }
 .stack.still .block { transition: none !important; }
-.block.pending { opacity: 0; transform: translate(var(--jit, 0px), -64px); transition: none; }
+.block.pending { visibility: hidden; transform: translate(var(--jit, 0px), -64px); transition: none; }
 .stack.fallen .block:not(.pending) {
   transform:
     translate(
@@ -690,7 +694,7 @@ html.booting .shutter {
   .milestone-text span { display: none; }
 }
 @media (max-width: 480px) {
-  .block { border-width: 2px; font-size: .62rem; }
+  .block { border-width: 2px; font-size: .75rem; }
   .stack-state { min-height: 4.6em; }
   /* Three buttons to a row, so "← Week" keeps its padding. Jump to end takes the row below. */
   .clock-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

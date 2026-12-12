@@ -23,10 +23,7 @@
   </header>
   <main id="main" class="frame panel-main" tabindex="-1" data-repo="__REPO_URL__">
     <div class="panel-heading">
-      <div>
-        <h1>Twin panel</h1>
-        <p class="panel-lede">On QNX 8.0 in a QEMU virtual machine, SLM restarted the aged copy after its planted fault. The real-time copy kept its PID with zero restarts. <span id="lede-replay">In the default replay, F was pressed first, so the aged copy came back on the fixed build and ran to virtual day 3,652.</span></p>
-      </div>
+      <h1>Twin panel</h1>
       <details id="panel-setup">
         <summary class="button button-small">Setup</summary>
         <form id="bridge-form">
@@ -38,6 +35,7 @@
           <p id="setup-error" role="alert"></p>
         </form>
       </details>
+      <p class="panel-lede">SLM restarted the aged copy after its planted fault. <span id="lede-replay">In the default replay, F was pressed first, so it came back on the fixed build and ran to virtual day 3,652.</span></p>
     </div>
 
     <section class="panel-link" aria-label="Stream">
@@ -50,13 +48,6 @@
         <button id="panel-reconnect" class="button button-small" type="button" hidden>Reconnect</button>
       </div>
       <p id="replay-file" class="mono" hidden></p>
-    </section>
-
-    <section id="panel-story" class="panel-story" aria-labelledby="story-title">
-      <h2 id="story-title" class="sr-only">Steps of the recorded bench</h2>
-      <div id="bench-picker" class="bench-picker" role="group" aria-label="Recorded bench" hidden></div>
-      <ol id="panel-steps" class="panel-steps"></ol>
-      <p id="step-announcement" class="sr-only" role="status"></p>
     </section>
 
     <div class="panel-twins">
@@ -97,6 +88,14 @@
       </section>
     </div>
 
+    <section id="panel-story" class="panel-story" aria-labelledby="story-title">
+      <h2 id="story-title" class="sr-only">Steps of the recorded bench</h2>
+      <ol id="panel-steps" class="panel-steps"></ol>
+      <p id="step-caption" class="step-caption" aria-hidden="true"></p>
+      <p id="step-announcement" class="sr-only" role="status"></p>
+      <div id="bench-picker" class="bench-picker" role="group" aria-label="Recorded bench" hidden></div>
+    </section>
+
     <p id="fault-wait" class="panel-fault-wait mono">No fault reported so far.</p>
     <section id="panel-fault" class="panel-fault" aria-labelledby="fault-title" hidden>
       <div>
@@ -105,7 +104,6 @@
       </div>
       <dl class="panel-fault-facts">
         <div><dt>Virtual day</dt><dd id="fault-day" class="mono"></dd></div>
-        <div id="fault-forecast-row" hidden><dt>Forecast interval (uncalibrated)</dt><dd id="fault-forecast" class="mono"></dd></div>
         <div id="fault-press-row" hidden><dt>F pressed</dt><dd id="fault-press" class="mono"></dd></div>
         <div><dt id="fault-hash-label">Event SHA-256</dt><dd id="fault-hash" class="mono"></dd></div>
       </dl>

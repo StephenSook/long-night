@@ -54,7 +54,8 @@ file if it has one). Then run, from the repository root,
 `python3 -m web.site.scripts.bench_evidence`. The first entry is the one
 the panel opens on. The script keeps state frames only (hello, twin, fault,
 watchdog) and refuses a guest date frame. A fault frame that carries a
-receipt hash or a forecast interval shows both on the card. A restarted
+receipt hash shows it on the card. A forecast interval in the frame is kept in
+the record and left off the card. A restarted
 copy with a different binary prefix gets its own line in the record.
 
 ## Evidence files

@@ -57,8 +57,11 @@ test.describe('Home', () => {
     await expect(page.locator('#day')).toHaveText('170.67')
     await expect(page.locator('#state-word')).toHaveText('Failure detected')
     await expect(page.locator('#twin-rt-chip')).toHaveText('● ALIVE')
+    // The fault first: STOPPED with no stamp. Then SLM's restart: the stamp, and the aged copy ALIVE again.
     await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-stamp')).not.toHaveClass(/show/)
     await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+    await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
     await expect(page.locator('#twins-facts')).toContainText('aged copy PID 11059230 to 11280414, restarts 1')
     await expect(page.locator('#twins-facts')).toContainText('Real-time copy PID 10948629, restarts 0')
     await expect(page.locator('.last-failed .milestone-check')).toHaveText('× Failed here')
@@ -105,6 +108,13 @@ test.describe('Home', () => {
     await page.locator('#source-toggle').click()
     await expect(page.locator('#clock-source')).toHaveText('REPLAY · QNX GUEST LOG')
     await expect(receipt).toContainText('248.551389')
+  })
+
+  test('stays at the top of the page when the bench record arrives after load', async ({ page }) => {
+    await openHome(page)
+    await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => scrollY)).toBe(0)
   })
 
   test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
@@ -157,10 +167,27 @@ test.describe('Home', () => {
 test.describe('Home with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
   test('opens on the final reading with the twins already told', async ({ page }, info) => {
+    // Record every state the aged chip shows, so the order can be checked after the page settles.
+    await page.addInitScript(() => {
+      const seen: string[] = []
+      Object.assign(window, { agedChipStates: seen })
+      new MutationObserver(() => {
+        const chip = document.getElementById('twin-aged-chip')
+        const stamp = document.getElementById('twin-stamp')?.classList.contains('show') ? ' + stamp' : ''
+        const entry = `${chip?.textContent ?? ''}${stamp}`
+        if (chip && seen.at(-1) !== entry) seen.push(entry)
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+    })
     await openHome(page)
     await expect(page.locator('#day')).toHaveText('170.67')
-    await expect(page.locator('#twin-aged-chip')).toHaveText('× STOPPED')
+    await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
     await expect(page.locator('#twin-stamp')).toBeVisible()
+    const states = await page.evaluate(() => (window as unknown as { agedChipStates: string[] }).agedChipStates)
+    // STOPPED with no stamp comes first, then ALIVE beside the restart stamp, and nothing after it.
+    expect(states).toContain('× STOPPED')
+    expect(states.at(-1)).toBe('● ALIVE + stamp')
+    expect(states.indexOf('× STOPPED')).toBeLessThan(states.lastIndexOf('● ALIVE + stamp'))
+    expect(states).not.toContain('× STOPPED + stamp')
     expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('static')
     await page.locator('#machine').scrollIntoViewIfNeeded()
     await shot(page, info.project.name, 'home-reduced-motion', false)
@@ -204,6 +231,30 @@ test.describe('Evidence', () => {
 })
 
 test.describe('Twin panel', () => {
+  test('puts the twins on the first screen, with the steps in one row under them', async ({ page }) => {
+    await page.goto('/panel?source=replay')
+    await expect(page.locator('.panel-step')).toHaveCount(8)
+    const box = async (selector: string) => {
+      const found = await page.locator(selector).boundingBox()
+      if (!found) throw new Error(`${selector} has no box`)
+      return found
+    }
+    const height = page.viewportSize()?.height ?? 0
+    const rt = await box('#rt-twin')
+    const aged = await box('#aged-twin')
+    // Both cards start on the first screen: side by side on a desk, one above the other on a phone.
+    expect(rt.y).toBeLessThan(height * .4)
+    expect(aged.y).toBeLessThan(height * .7)
+    const steps = page.locator('.panel-step')
+    const first = await box('.panel-step >> nth=0')
+    const last = await box('.panel-step >> nth=7')
+    expect(first.y).toBeGreaterThan(Math.max(rt.y + rt.height, aged.y + aged.height))
+    // One row: the last step sits level with the first.
+    expect(Math.abs(last.y - first.y)).toBeLessThan(2)
+    await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step')
+    await expect(page.locator('#step-caption')).toContainText('1. Both copies alive.')
+  })
+
   test('replays the recorded F-key bench by default: the press, the fault, the fixed build and its horizon', async ({ page }, info) => {
     const problems = watch(page)
     const local: string[] = []
@@ -235,7 +286,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#fault-day')).toHaveText('170.666667')
     await expect(page.locator('#fault-hash-label')).toHaveText('Event SHA-256')
     await expect(page.locator('#fault-hash')).toHaveText('b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb')
-    await expect(page.locator('#fault-forecast')).toHaveText('170.666667 to 170.666667')
+    await expect(page.locator('#panel-fault')).not.toContainText('Forecast interval')
     await expect(page.locator('#fault-press')).toHaveText('Virtual day 25.534722, before this fault')
     await shot(page, info.project.name, 'panel-stopped')
 

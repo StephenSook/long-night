@@ -2,9 +2,13 @@
 
 ## 1. What it is (20 seconds)
 
-Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
+Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
+
+![Three screens of the Long Night site, replaying recorded QNX guest runs: the uptime clock on the planted failure day, the twin panel with the real-time and virtual-time copies, and the evidence page with 5 of 5 PASS for both planted defects](docs/devpost/inline-1-screens.png)
 
 We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs. The release with the upstream fix ran to day 100 in 5 of 5. Our glue supplies a clock and an in-process broker. Our test transport accepts one byte per call to force the partial write this bug needs.
+
+![How it works on QNX 8.0. A diagram: ventd, the QNX kernel and SLM lead into warpd at /dev/warp. warpd leads to the run log and to slog2. The run log leads to the twin panel and the verifier.](docs/devpost/inline-4-architecture.png)
 
 ## 2. Watch (1 minute)
 
@@ -106,16 +110,16 @@ verdict: PASS
 exit 0
 ```
 
-**Tamper with one tick.** This moves the first virtual hour of one table log 1 ns later. The log no longer matches its own event hash, so that run is rejected and the verdict is FAIL. A log whose hash was also rewritten would still fail against its receipt (`log_sha256` in `runs.json`).
+**Tamper with one tick.** This moves the 2 records stamped at the first virtual hour (an `alarm_add` and a `table_used`) in one table log 1 ns later. The log no longer matches its own event hash, so that run is rejected and the verdict is FAIL. A log whose hash was also rewritten would still fail against its receipt (`log_sha256` in `runs.json`).
 
 ```sh
-python3 -I -c 'import pathlib; p = sorted(pathlib.Path("evidence/counted-3/table").glob("*.jsonl"))[0]; s = p.read_text(); p.write_text(s.replace(":3600000000000}", ":3600000000001}")); print("moved the first virtual hour 1 ns later in", p)'
+python3 -I -c 'import pathlib; p = sorted(pathlib.Path("evidence/counted-3/table").glob("*.jsonl"))[0]; s = p.read_text(); n = s.count(":3600000000000}"); p.write_text(s.replace(":3600000000000}", ":3600000000001}")); print("moved", n, "records at the first virtual hour 1 ns later in", p)'
 python3 -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl; echo "exit $?"
 git checkout -- evidence/counted-3
 ```
 
 ```text
-moved the first virtual hour 1 ns later in evidence/counted-3/table/table-1-20261211T053400Z.jsonl
+moved 2 records at the first virtual hour 1 ns later in evidence/counted-3/table/table-1-20261211T053400Z.jsonl
 evidence/counted-3/table/table-1-20261211T053400Z.jsonl: FAIL (normalized_sha256 mismatch)
 none 5/5 meet duration rule; hashes identical: PASS
 table 4/4 in window; hashes identical, expected 5 runs, 1 rejected: FAIL
@@ -145,7 +149,7 @@ Each row names the code and a log from the QNX 8.0 guest. `docs/QNX-MAP.md` has 
 | Ability drop for the aged copy | `engine/warp-run/warp-run.c` `drop_abilities()` (`procmgr_ability`, denied and locked through exec) | `evidence/ability/ability-20261211T191428Z/` (green and red) |
 | SLM, priorities, CPU affinity, watchdog | `config/slm/longnight.xml`; `ThreadCtl(_NTO_TCTL_RUNMASK)` in `main()` of `warpd`, `lnwatch` and `lnbridge`; `engine/lnwatch/main.cpp` `arm_pulse_timer()` | `evidence/bench/`; `evidence/film/ln-t1-20261211T073206Z/` (`pidin`); `evidence/bench-faults/` (SLM restarts the watchdog, the bridge and the real-time copy) |
 | slog2 | `engine/include/ln_slog.h` `ln_slog_open()` (`slog2_register`), `ln_slog()`; called by warpd and lnwatch | `evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt` |
-| Event stream for the panel | `engine/lnbridge/main.cpp` `main()`, `refresh_fault()`, `tick_forecast()` | `evidence/film/ln-t1-20261211T073206Z/frames.jsonl`; `evidence/twin-bench/twin-fkey-20261211T195712Z/frames.jsonl` (the fault card with its event hash and forecast) |
+| Event stream for the panel | `engine/lnbridge/main.cpp` `main()`, `refresh_fault()`, `tick_forecast()` | `evidence/film/ln-t1-20261211T073206Z/frames.jsonl`; `evidence/twin-bench/twin-fkey-20261211T195712Z/frames.jsonl` (the fault record with its event hash and forecast) |
 | F requests the fixed build for the next start | `web/site/src/panel.ts` `pressF()`, `engine/lnbridge/main.cpp` `start_swap()`, `engine/warpctl/warpctl.c` (`DCMD_WARP_SWAP`), `engine/warpd/main.cpp` `on_swap()` | [Panel answers](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json) and [guest log](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/slog2.txt) |
 | Our own boot image | `tools/build_ifs_ln.py` (`mkifs`); `engine/longnight/main.cpp` `check_image()`, `check_wait()`, `check_threads()` | `evidence/boot/boot-pass-20261211T200722Z/check.txt`; reds in `evidence/boot/` |
 

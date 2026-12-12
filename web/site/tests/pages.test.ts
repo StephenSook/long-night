@@ -91,24 +91,30 @@ it('calls the panel binary hash what the protocol sends: a 12-character prefix',
   expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(3)
 })
 
-it('labels an uncalibrated forecast as uncalibrated', () => {
-  expect(read('panel.html')).toContain('<dt>Forecast interval (uncalibrated)</dt>')
+it('keeps the uncalibrated forecast interval off the fault card', () => {
+  // On the recorded bench both ends equal the fault day, so the row read as a prediction it is not.
+  expect(read('panel.html')).not.toMatch(/Forecast interval|fault-forecast/)
+  expect(read('src/panel.ts')).not.toContain("byId('fault-forecast")
 })
 
 it('says the Home player replays a QNX guest log by default and labels the host model when it is shown', () => {
   const clock = read('src/home/clock.ts')
   expect(clock).toContain("'qnx-guest': 'This replays a log recorded on the QNX 8.0 guest. The page sets the pace. The log sets the failure day.'")
   expect(clock).toContain("'reference-model': 'This replays the host reference model, not a QNX run. The page sets the pace.'")
-  expect(read('index.html')).toContain('The demonstration uses planted faults in a ventilator-style test program.')
+  // One short line under the hero says what the replay is: recorded, QNX 8.0 in QEMU, planted faults.
+  expect(read('index.html')).toContain('Recorded replay: QNX 8.0 in QEMU, planted faults. Prototype, not for real-world use. Not a medical device.')
   expect(read('index.html')).not.toMatch(/host-model replay/)
   expect(read('judge.html')).toContain('Press Play to see a QNX guest log reach the planted failure day.')
 })
 
-it('opens Home on a poster line, names who it is for, and keeps the long sentence as the lede', () => {
+it('opens Home on a poster line, names who it is for, and opens the lede on the job', () => {
   const home = read('index.html')
   expect(home).toContain('<p class="pill pill-ink">For engineers who keep ventilators running</p>')
   expect(home).toMatch(/<h1 id="headline">See the day it <mark>breaks\.<\/mark><\/h1>/)
-  expect(home).toContain('Watch a ventilator-style test program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going.')
+  expect(home).toContain('<p class="lede">Watch a ventilator-style program live months in a QNX guest, and you see the virtual day this test program breaks while a real-time copy keeps going.</p>')
+  // The hero carries one disclaimer line, not three blocks.
+  expect(home).not.toContain('hero-note')
+  expect(home.match(/<p class="proto mono">/g)).toHaveLength(1)
   expect(home.match(/real long soak still runs for sign-off/g)).toHaveLength(1)
 })
 
@@ -131,6 +137,15 @@ it('links the twin panel from every nav, and starts the judge tour on the guest 
 
 it('marks the failure milestone with a cross, never a tick', () => {
   expect(read('src/home/clock.ts')).toContain("failed ? '× Failed here' : '✓ Reached'")
+})
+
+it('keeps the stack week numbers at full contrast and at least 12 px', () => {
+  const css = read('src/styles/home.css')
+  // A landing block appears at once: a fade-in put its number at 2.9:1 for a moment.
+  expect(css).toMatch(/\.block\.pending \{ visibility: hidden;/)
+  expect(css).not.toMatch(/\.block[^{]*\{[^}]*\bopacity\b/)
+  expect(css).toContain('font: 600 .8rem/1 var(--mono);')
+  expect(css).toContain('.block { border-width: 2px; font-size: .75rem; }')
 })
 
 it('ships no placeholder art', () => {

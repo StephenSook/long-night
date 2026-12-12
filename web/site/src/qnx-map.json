@@ -81,7 +81,7 @@
   },
   {
     "name": "io-sock: event stream to the panel",
-    "sentence": "The stream the panel draws, per `docs/PANEL-PROTOCOL.md` v1: the twins' state, the planted fault and the restart, on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac. In the twin bench the fault card carries the run's normalized event hash, the same hash as the five counted alarm-table runs, and a forecast that `host/forecast.py`, running on the guest, computed before the fault from the run's samples through virtual day 20, labelled uncalibrated",
+    "sentence": "The stream the panel draws, per `docs/PANEL-PROTOCOL.md` v1: the twins' state, the planted fault and the restart, on guest port 8080, forwarded to 127.0.0.1:8091 on the Mac. In the twin bench the fault record carries the run's normalized event hash, the same hash as the five counted alarm-table runs, and a forecast that `host/forecast.py`, running on the guest, computed before the fault from the run's samples through virtual day 20, labelled uncalibrated",
     "status": "WIRED"
   },
   {
