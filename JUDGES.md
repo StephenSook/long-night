@@ -2,9 +2,9 @@
 
 ## 1. What it is (20 seconds)
 
-Engineers who keep ventilators running can watch a ventilator-style program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going. The engine runs our own single-threaded test program, `ventd`, and supports only the calls marked COVERED in `docs/coverage.json`. This demonstration uses planted faults in a ventilator-style test program, `ventd`, which is not a medical device.
+Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
 
-We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs; the release with the upstream fix ran to day 100 in 5 of 5. Our glue gives it a clock, an in-process broker and a transport that accepts at most one byte per send call. That is our choice: it makes each send incomplete after its first call, which the bug needs.
+We also ran a real open-source MQTT client library, coreMQTT, unmodified, under Long Night. Its documented bug (coreMQTT issue #286) broke keep-alive at virtual day 49.710069 of uptime in 5 of 5 runs. The release with the upstream fix ran to day 100 in 5 of 5. Our glue supplies a clock and an in-process broker. Our test transport accepts one byte per call to force the partial write this bug needs.
 
 ## 2. Watch (1 minute)
 
@@ -13,14 +13,14 @@ We also ran a real open-source MQTT client library, coreMQTT, unmodified, under 
 
 ## 3. Check it without QNX (1 minute)
 
-You need Python 3.11 or later and git, nothing else. The system Python 3.9 on a Mac fails these checks. Use a full clone: several checks read the git history. On 2026-12-11 we ran every command below from a fresh clone on a Mac (Python 3.14.7) and on Linux (the `python:3.12` and `python:3.11` Docker images, Python 3.12.16 and 3.11.18, aarch64). Each printed exactly the output shown. The number of evidence commits in the PREREG line grows as evidence is added; the line must end in PASS.
+We recommend Python 3.11 or later. Use a full Git clone because several checks read the commit history. The number of evidence commits in the PREREG line grows as evidence is added. The line must end in PASS.
 
 ```sh
 git clone https://github.com/StephenSook/long-night.git
 cd long-night
 ```
 
-**The counted runs.** This reads all 15 counted logs from the QNX guest: 5 with the alarm-table defect, 5 with the counter-wrap defect, 5 with both defects fixed. Each log must match its runner receipt. Each defect run must fail inside the window written in `docs/PREREG.md` before the runs, and each run with both fixes must pass virtual day 3,652 without a failure. The 5 runs of each case must have the same normalized event hash.
+**The counted runs.** The 15 logs cover two planted defects and the clean control (both defects off). All three cases use the same executable. Each log must match its runner receipt. Each defect must fail inside the window in `docs/PREREG.md`. Each clean run reaches virtual day 3,652 without failure. The 5 runs per case must have the same normalized event hash.
 
 ```sh
 python3 -I tools/verify_evidence.py --counted --runs evidence/counted-3/runs.json evidence/counted-3/*/*.jsonl; echo "exit $?"
@@ -50,7 +50,7 @@ verdict: PASS
 exit 0
 ```
 
-**A real program.** coreMQTT `v2.2.0` and `v2.3.0`, upstream source pinned file by file (`realprog/coremqtt/pins.json`), 5 runs each, each set to run to virtual day 100. The rule, committed before the logs: `v2.2.0` fails inside the bug's span of day 49.710038 to 49.710270, `v2.3.0` reaches day 100 with no failure, one hash per release. The check also reads each run's launch transcript and the surface check of both binaries.
+**A real program.** coreMQTT `v2.2.0` and `v2.3.0`, upstream source pinned file by file (`realprog/coremqtt/pins.json`), 5 runs each, each set to run to virtual day 100. The rule, committed before the logs: `v2.2.0` fails inside the bug's span of day 49.710038 to 49.710270, `v2.3.0` reaches day 100 with no failure, one hash per release. Our test transport accepts one byte per call to force the partial write this bug needs. The check also reads each run's launch transcript and the surface check of both binaries.
 
 ```sh
 python3 -I tools/verify_realprog.py; echo "exit $?"
@@ -137,22 +137,22 @@ Each row names the code and a log from the QNX 8.0 guest. `docs/QNX-MAP.md` has 
 | Channel flags, and a supported call that finds the clock server gone reports WARP LOST | `engine/warpd/main.cpp` `main()` (`_NTO_CHF_FIXED_PRIORITY`, `_NTO_CHF_UNBLOCK`, `_NTO_CHF_DISCONNECT`), `on_unblock()`, `on_close_ocb()`; `libwarp/warp_core.c` `warp_lost()` | `evidence/planted/planted-warp-lost-20261211T023923Z.jsonl` |
 | Thread state from the kernel | `engine/warpd/main.cpp` `tid_status()` (`devctl(DCMD_PROC_TIDSTATUS)`), `group_quiet()`, `thread_quiet()` | `evidence/planted/planted-timed-reply-20261211T023048Z.jsonl`, `evidence/serial/boot-to-verdict-20261211T035023Z.log` |
 | Process stop for a one-snapshot scan (`--hold`) | `engine/warpd/main.cpp` `hold_member()` (`DCMD_PROC_STOP`), `resume_member()` (`DCMD_PROC_RUN`), `release_debugger()`; probe `probes/p11_hold.c` | `evidence/hold-probe/`, `evidence/counted-mp/` |
-| Kernel timeouts on virtual time | `libwarp/warp_tt.c` `TimerTimeout()`, `TimerTimeout_r()` | `evidence/coverage-2/TimerTimeout-green.txt`, `evidence/coverage-2/TimerTimeout-red.txt` |
+| Supported sleep forms and immediate timeouts use virtual time | `libwarp/warp_tt.c` `TimerTimeout()`, `TimerTimeout_r()` | `evidence/coverage-2/TimerTimeout-green.txt`, `evidence/coverage-2/TimerTimeout-red.txt` |
 | Read-only clock page and timer events | `engine/warpd/main.cpp` `on_hello()` (`shm_create_handle`) and `release_one()` (`MsgDeliverEvent`); `libwarp/warp_core.c` (`shm_open_handle`, `PROT_READ` `mmap`); `libwarp/warp_timer.c` `timer_create()` (`MsgRegisterEvent`) | `evidence/coverage/` |
 | Library interposition | `engine/warp-run/warp-run.c` `main()` (`LD_PRELOAD`, `RLIMIT_NTHR`) | `evidence/counted-3/` |
 | Ability drop for the aged copy | `engine/warp-run/warp-run.c` `drop_abilities()` (`procmgr_ability`, denied and locked through exec) | `evidence/ability/ability-20261211T191428Z/` (green and red) |
 | SLM, priorities, CPU affinity, watchdog | `config/slm/longnight.xml`; `ThreadCtl(_NTO_TCTL_RUNMASK)` in `main()` of `warpd`, `lnwatch` and `lnbridge`; `engine/lnwatch/main.cpp` `arm_pulse_timer()` | `evidence/bench/`; `evidence/film/ln-t1-20261211T073206Z/` (`pidin`); `evidence/bench-faults/` (SLM restarts the watchdog, the bridge and the real-time copy) |
 | slog2 | `engine/include/ln_slog.h` `ln_slog_open()` (`slog2_register`), `ln_slog()`; called by warpd and lnwatch | `evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt` |
 | Event stream for the panel | `engine/lnbridge/main.cpp` `main()`, `refresh_fault()`, `tick_forecast()` | `evidence/film/ln-t1-20261211T073206Z/frames.jsonl`; `evidence/twin-bench/twin-fkey-20261211T195712Z/frames.jsonl` (the fault card with its event hash and forecast) |
-| The F key: the next start runs the fixed build | `engine/warpctl/warpctl.c` (`DCMD_WARP_SWAP`); `engine/warpd/main.cpp` `on_swap()`; `engine/lnbridge/main.cpp` `start_swap()` | `evidence/twin-bench/twin-fkey-20261211T195712Z/fkey.json`; red: `evidence/twin-bench/twin-nofkey-20261211T192416Z/` |
+| The test bench asks for the fixed build before the fault. SLM starts the fixed build on the next restart. | `engine/warpctl/warpctl.c` (`DCMD_WARP_SWAP`), `engine/warpd/main.cpp` `on_swap()`, `engine/lnbridge/main.cpp` `start_swap()` | `evidence/twin-bench/twin-fkey-20261211T195712Z/fkey.json`. Without the request: `evidence/twin-bench/twin-nofkey-20261211T192416Z/` |
 | Our own boot image | `tools/build_ifs_ln.py` (`mkifs`); `engine/longnight/main.cpp` `check_image()`, `check_wait()`, `check_threads()` | `evidence/boot/boot-pass-20261211T200722Z/check.txt`; reds in `evidence/boot/` |
 
 ## 5. What is not claimed
 
 - **Not a medical device, and a prototype.** `ventd` is a ventilator-style test program with planted defects. Long Night is not for real-world use. It runs on QNX 8.0 in QEMU on a Mac and has not been run on hardware.
 - **Groups with several processes or threads.** The counted `ventd` runs have one process with one thread. The multi-process counted runs cover the five cases above, run with `warpd --hold`. A group that a process outside it acts on is not covered: an outside post or message can wake a member after the scan. Without `--hold`, runs with more processes or threads are development runs and are never counted (`docs/ASSUMPTIONS.md`, "Engine limits").
-- **Uncovered calls.** 16 of the 49 rows in `docs/coverage.json` are UNCOVERED, for example `TimerTimeout` with a future deadline on another kernel call, `pthread_mutex_timedlock`, `sigtimedwait`, `ClockCycles`, `alarm`, `setitimer` and direct reads of the system page. A program that uses them is outside what we show. A wait under a real kernel timeout is found by sampling, so a short one can be missed.
-- **One real program, one bug.** coreMQTT ran with our glue: its in-process transport accepts at most one byte per send call, which makes the incomplete send the bug needs. That is one documented bug in one library, not a claim about other programs.
+- **Unsupported cases.** [The coverage register](docs/coverage.json) lists all 49 cases. 33 of 49 coverage cases passed. The other 16 are outside the supported scope. If a scan detects an unsupported kernel timeout, warpd marks the run VOID. A short timeout can escape the scan.
+- **One real program, one bug.** We reproduced one documented coreMQTT bug. Our test transport accepts one byte per call to force the partial write this bug needs.
 - **Recorded before the last merges.** The coverage register and the coreMQTT runs were recorded at code `4cda82c`, before the multi-process warpd changes were merged. The counted `ventd` runs are at `3b3932f` and the multi-process runs at `370457d`. Each set's receipts name the code it ran at.
 - **The forecast is not calibrated by these runs.** 5 of 5 is the pass rule written in `docs/PREREG.md` before the runs. Five runs do not calibrate a 95% interval. A fresh host calibration met the coverage band for one workload and fell below it for the other (`docs/FORECAST.md`), so the interval stays labelled uncalibrated.
 - **The benches are not counted.** The twin bench under SLM, the boot check and the planted failures are development runs.
