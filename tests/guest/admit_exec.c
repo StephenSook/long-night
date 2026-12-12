@@ -27,9 +27,10 @@
  *        admit_exec --hop N                  (probe child: exec itself N more times, wait 50 ms, exit 0)
  *        admit_exec --chain N -- prog [args...]
  * Probe output: one line per round with a wrong answer, then
- *   admit-exec rounds=R execs=E polls=P transient_rounds=T longest_wrong_run=L wrong=<kinds> exited=<kinds> reaped=<kinds>
- * where L is the most wrong answers in a row and a kind is an errno name (or
- * pid=N for EOK naming another pid) with a count. Hello output:
+ *   admit-exec rounds=R execs=E transient_rounds=T longest_wrong_run=L wrong=<kinds> exited=<kinds> reaped=<kinds>
+ * where L is the most wrong answers in a row and a kind is an errno name
+ * (EINVAL, ESRCH, ENOENT, EBADF, else errnoN), or pid=N for EOK naming another
+ * pid, with a count; none when there were none. Hello output:
  *   admit-exec-hello rounds=R hellos=H wrong=<kinds>
  * Exit status: 0 when no answer was wrong while the child lived, 1 when one
  * was, 2 on a setup error. Test fixture only, prototype, not for real-world use.
@@ -78,8 +79,14 @@ static void print_tally(const char *name, const struct tally *t)
     if (t->n == 0) printf("none");
     for (int i = 0; i < t->n; i++) {
         const char *sep = i ? "," : "";
-        if (t->k[i].err) printf("%s%s:%ld", sep, strerror(t->k[i].err), t->k[i].count);
-        else printf("%spid=%d:%ld", sep, (int)t->k[i].pid, t->k[i].count);
+        switch (t->k[i].err) {
+        case 0: printf("%spid=%d:%ld", sep, (int)t->k[i].pid, t->k[i].count); break;
+        case EINVAL: printf("%sEINVAL:%ld", sep, t->k[i].count); break;
+        case ESRCH: printf("%sESRCH:%ld", sep, t->k[i].count); break;
+        case ENOENT: printf("%sENOENT:%ld", sep, t->k[i].count); break;
+        case EBADF: printf("%sEBADF:%ld", sep, t->k[i].count); break;
+        default: printf("%serrno%d:%ld", sep, t->k[i].err, t->k[i].count); break;
+        }
     }
 }
 
@@ -211,7 +218,7 @@ int main(int argc, char **argv)
         return 2;
     }
     int rounds = atoi(argv[1]);
-    long polls = 0, longest = 0;
+    long longest = 0;
     int transient_rounds = 0;
     for (int r = 0; r < rounds; r++) {
         int go[2];
@@ -257,7 +264,6 @@ int main(int argc, char **argv)
             procfs_info info;
             memset(&info, 0, sizeof info);
             int e = devctl(fd, DCMD_PROC_INFO, &info, sizeof info, NULL);
-            polls++;
             if (e == EOK && info.pid == child) {
                 for (int i = 0; i < pend.n; i++) count(&wrong_t, pend.k[i].err, pend.k[i].pid, pend.k[i].count);
                 if (pending > longest) longest = pending;
@@ -290,8 +296,10 @@ int main(int argc, char **argv)
             printf("admit-exec round %d: %ld wrong answers while the child was alive\n", r, round_wrong);
         }
     }
-    printf("admit-exec rounds=%d execs=%d polls=%ld transient_rounds=%d longest_wrong_run=%ld", rounds, rounds * HOPS,
-           polls, transient_rounds, longest);
+    /* No count of all answers: they come as fast as the guest allows, so that
+     * count would carry a real duration (licence 4.6(i)). */
+    printf("admit-exec rounds=%d execs=%d transient_rounds=%d longest_wrong_run=%ld", rounds, rounds * HOPS,
+           transient_rounds, longest);
     print_tally("wrong", &wrong_t);
     print_tally("exited", &exited_t);
     print_tally("reaped", &reaped_t);
