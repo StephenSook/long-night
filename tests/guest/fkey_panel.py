@@ -186,6 +186,13 @@ def prefix(path: str) -> str:
     return hashlib.sha256((ROOT / path).read_bytes()).hexdigest()[:12]
 
 
+def guest_http_port() -> str:
+    """The guest's bridge port on this Mac, as bench.py reads it (.private/guest.env, 8091 by default)."""
+    env = ROOT / ".private" / "guest.env"
+    m = re.search(r'^\s*(?:export\s+)?QNX_GUEST_HTTP_PORT="?(\d+)"?\s*$', env.read_text(), re.M) if env.exists() else None
+    return m.group(1) if m else "8091"
+
+
 def run_bench(wait: float) -> int:
     PRIVATE.mkdir(parents=True, exist_ok=True)
     if build_site(PRIVATE / "site-build.log") != 0:
@@ -194,16 +201,34 @@ def run_bench(wait: float) -> int:
     browser = PRIVATE / f"browser-{stamp()}"
     browser.mkdir()
     bench_log = PRIVATE / f"{browser.name}-bench.log"
-    with bench_log.open("w") as f:
+    go = PRIVATE / f"{browser.name}.go"
+    bridge = f"http://127.0.0.1:{guest_http_port()}"
+    env = {**os.environ, "LN_LIVE_OUT": str(browser), "LN_BRIDGE": bridge, "LN_GO_FILE": str(go),
+           "LN_TOKEN_FILE": str(ROOT / ".private" / "bench" / "swap-token"),
+           "LN_FIXED_PREFIX": prefix("build-qnx/ventd/ventd-fixed"), "LN_FAULTY_PREFIX": prefix("build-qnx/ventd/ventd")}
+    with bench_log.open("w") as f, (PRIVATE / f"{browser.name}-playwright.log").open("w") as pw:
         bench = subprocess.Popen(["python3", "-I", str(ROOT / "tests" / "guest" / "bench.py"), "--wait-for-f",
                                   f"{wait:g}"], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+        # The browser starts now (its page server takes a moment) but presses only after THIS
+        # bench says it is waiting, so it can never press F on another bench that holds the lock.
+        browser_run = subprocess.Popen(["npx", "playwright", "test", "-c", "playwright.live.config.ts", "-g", "bench:"],
+                                       cwd=SITE, env=env, stdout=pw, stderr=subprocess.STDOUT)
         try:
-            rc_browser = playwright("bench:", {
-                "LN_LIVE_OUT": str(browser), "LN_TOKEN_FILE": str(ROOT / ".private" / "bench" / "swap-token"),
-                "LN_FIXED_PREFIX": prefix("build-qnx/ventd/ventd-fixed"),
-                "LN_FAULTY_PREFIX": prefix("build-qnx/ventd/ventd")}, PRIVATE / f"{browser.name}-playwright.log")
+            while bench.poll() is None and "bench: both copies ALIVE; waiting" not in bench_log.read_text():
+                time.sleep(1)
+            if bench.poll() is None:
+                go.write_text("go\n")
+                rc_browser = browser_run.wait()
+            else:
+                browser_run.terminate()
+                rc_browser = browser_run.wait()
+                print("fkey_panel: the bench ended before it waited for F; the browser pressed nothing")
         finally:
+            if browser_run.poll() is None:
+                browser_run.terminate()
+                browser_run.wait()
             rc_bench = bench.wait()
+            go.unlink(missing_ok=True)
     text = bench_log.read_text()
     m = re.search(r"^evidence: (\S+) rc=(\d+)$", text, re.M)
     print("\n".join(line for line in text.splitlines()
@@ -215,7 +240,7 @@ def run_bench(wait: float) -> int:
     shutil.copytree(browser, folder / "browser")
     (folder / "browser" / "run.json").write_text(json.dumps(
         {"playwright_exit": rc_browser, "bench_exit": rc_bench, "page": "http://localhost:4175/panel",
-         "bridge": "http://127.0.0.1:8091 (the guest's lnbridge through QEMU's forward)"}, indent=1) + "\n")
+         "bridge": f"{bridge} (the guest's lnbridge through QEMU's forward)"}, indent=1) + "\n")
     ok = rc_browser == 0 and rc_bench == 0
     print(f"{'PASS' if ok else 'FAIL'} panel F: playwright exit {rc_browser}, bench exit {rc_bench}")
     print(f"evidence: {folder.relative_to(ROOT).as_posix()}")

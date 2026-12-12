@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -31,8 +31,9 @@ async function press(page: Page, label: string, sent: string, act: () => Promise
   page.on('response', onResponse)
   await act()
   await expect(page.locator('#fkey-answer')).toHaveText(shown, { timeout: 30_000 })
-  await expect.poll(() => answered !== null || typeof shown !== 'string' || shown.startsWith('No answer'),
-    { timeout: 10_000 }).toBe(true)
+  // Every press but one the bridge never answered waits for the answer's body as well.
+  const unanswered = typeof shown === 'string' && shown.startsWith('No answer')
+  await expect.poll(() => answered !== null || unanswered, { timeout: 10_000 }).toBe(true)
   page.off('response', onResponse)
   const result = answered as { status: number; body: unknown } | null
   return { case: label, sent, status: result?.status ?? null, body: result?.body ?? null,
@@ -100,7 +101,11 @@ test('bench: F pressed in the panel reaches warpd and the restart runs the fixed
   const bridge = process.env.LN_BRIDGE ?? 'http://127.0.0.1:8091'
   const fixed = must('LN_FIXED_PREFIX')
   const faulty = must('LN_FAULTY_PREFIX')
-  // Wait for the bench: both copies ALIVE on the guest, through the host's forward.
+  // Wait for this run's bench to say it waits for F (fkey_panel.py writes LN_GO_FILE then),
+  // so the browser never presses on a bench it did not start.
+  const go = must('LN_GO_FILE')
+  await expect.poll(() => existsSync(go), { timeout: 20 * 60_000, intervals: [1_000] }).toBe(true)
+  // Both copies ALIVE on the guest, through the host's forward.
   await expect.poll(async () => {
     try {
       const response = await request.get(`${bridge}/snapshot.json`, { timeout: 5_000 })
@@ -113,9 +118,14 @@ test('bench: F pressed in the panel reaches warpd and the restart runs the fixed
   }, { timeout: 20 * 60_000, intervals: [2_000] }).toBe('ALIVE ALIVE')
   const token = readFileSync(must('LN_TOKEN_FILE'), 'utf8').trim()
 
-  await page.goto('/panel')
-  await hideGuestDate(page)
-  await expect(page.locator('#stream-state')).toHaveText('LIVE', { timeout: 30_000 })
+  if (bridge === 'http://127.0.0.1:8091') {
+    // The panel's own default: served from this Mac it connects there by itself.
+    await page.goto('/panel')
+    await hideGuestDate(page)
+    await expect(page.locator('#stream-state')).toHaveText('LIVE', { timeout: 30_000 })
+  } else {
+    await connectTo(page, bridge)
+  }
   await expect(page.locator('#aged-state')).toHaveText('ALIVE')
   await expect(page.locator('#fkey-press')).toBeEnabled()
   const before = { aged_exe: await page.locator('#aged-exe').textContent(),
