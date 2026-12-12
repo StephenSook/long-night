@@ -1,0 +1,118 @@
+{
+ "take": "ln-t6",
+ "take_id": "ln-t6-20261212T211034Z",
+ "commit": "f29bb33705d84229bbac8cc53ec73bf41fb31325",
+ "tree": "clean",
+ "bench": {
+  "argv": [
+   "python3",
+   "-I",
+   "tests/guest/bench.py",
+   "--wait-for-f",
+   "900",
+   "--evidence-dir",
+   "evidence/bench-void-20261212"
+  ],
+  "exit_status": 0,
+  "evidence": "evidence/bench-void-20261212/twin-fkey-panel-20261212T211034Z"
+ },
+ "pressed_by": "pressed by the harness",
+ "page": {
+  "url": "http://127.0.0.1:4193/panel.html?source=replay, then Setup: http://127.0.0.1:8094",
+  "browser": "Chromium, headed",
+  "viewport": [
+   1280,
+   1800
+  ],
+  "scale": 2,
+  "rules": [
+   "The guest date block (#guest-date-block, a real clock) is hidden in every frame.",
+   "In the F block's request line (#fkey-answer) the virtual-day figure is replaced by the words 'day hidden' (\"Requested at virtual day hidden. ...\"). Nothing else on the page is changed."
+  ]
+ },
+ "window": {
+  "frames": 246,
+  "ended_by": "left the window at frame 246: watchdog 'Watchdog DOWN', real-time card ALIVE 1921049 0",
+  "request_line": {
+   "frame": 16,
+   "line": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "kind": "requested"
+  },
+  "restart_line_frame": 220,
+  "first": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "1921049",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "2039824",
+   "aged_restarts": "0",
+   "aged_exe": "874e24e4a154",
+   "answer": "",
+   "answer_kind": "",
+   "restart": "",
+   "fault": null,
+   "fault_kicker": "",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M396 31.9h0 L408 26.2 L420 22.2 L432 20.2 L444 20.3 L456 22.3 L468 26.3 L480 32.1 L492 39.5 L504 48.4 L516 58.6 L528 69.6 L540 81.2 L552 93.1 L564 104.9 L576 116.2",
+   "aged_line": "M396 156.0h0 M408 136.2h0 M420 126.7h0 M432 104.7h0 M444 58.5h0 M456 156.0h0 M468 104.7h0 M480 48.4h0 M492 116.1h0 M504 81.1h0 M516 26.2h0 M528 116.1h0 M540 144.5h0 M552 81.1h0 M564 32.0h0 M576 151.1h0",
+   "date_visible": false,
+   "figures": [
+    "8.0"
+   ],
+   "day_text": [
+    "virtual day 3,652"
+   ],
+   "rules": true,
+   "page_h": 1800,
+   "n": 0
+  },
+  "last": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "1921049",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "2269201",
+   "aged_restarts": "1",
+   "aged_exe": "bef66bcd220d",
+   "answer": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "answer_kind": "requested",
+   "restart": "Restarted on the fixed build. SHA-256 prefix bef66bcd220d, was 874e24e4a154.",
+   "fault": [
+    "Alarm table full in ventd-aged",
+    "170.666667",
+    "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+    "Forecast interval (uncalibrated): 170.666667 to 170.666667"
+   ],
+   "fault_kicker": "PLANTED DEFECT\n\nAlarm table full in ventd-aged\nVirtual day\n170.666667\nForecast interval (uncalibrated)\n170.666667 to 170.666667\nEvent SHA-256\nb7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M12 26.2h0 L24 22.2 L36 20.2 L48 20.3 L60 22.3 L72 26.2 L84 32.0 L96 39.5 L108 48.5 L120 58.6 L132 69.6 L144 81.1 L156 93.0 L168 104.9 L180 116.2 L192 126.8 L204 136.3 L216 144.5 L228 151.1 L240 156.0 L252 159.0 L264 160.0 L276 158.6 L288 156.0 L300 151.1 L312 144.4 L324 136.2 L336 126.7 M348 104.6h0 L360 93.0 L372 81.1 L384 69.5 L396 58.4 L408 48.3 L420 39.5 L432 31.9 L444 26.2 L456 22.2 L468 20.3 L480 20.3 L492 22.3 L504 26.2 L516 32.0 L528 39.5 L540 48.5 L552 58.5 L564 69.5 L576 81.2",
+   "aged_line": "M300 156.0h0 M312 26.2h0 M324 26.2h0 M336 126.7h0 M348 151.1h0 M360 151.1h0 M372 48.4h0 M384 136.2h0 M396 156.0h0 M408 32.0h0 M420 20.3h0 M432 156.0h0 M444 156.0h0 M456 20.3h0 M468 69.5h0 M480 32.0h0 M492 156.0h0 M504 93.0h0 M516 20.3h0 M528 69.5h0 M540 39.5h0 M552 22.3h0 M564 22.3h0 M576 116.1h0",
+   "date_visible": false,
+   "figures": [
+    "8.0",
+    "170.666667",
+    "170.666667",
+    "170.666667",
+    "170.666667"
+   ],
+   "day_text": [
+    "virtual day 3,652",
+    "Virtual day 170.666667"
+   ],
+   "rules": true,
+   "page_h": 1800,
+   "n": 245
+  }
+ },
+ "ln_t3": {
+  "exit_status": 0,
+  "render_rc": 0
+ },
+ "encode_rc": 0
+}

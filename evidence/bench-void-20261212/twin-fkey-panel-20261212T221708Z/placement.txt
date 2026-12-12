@@ -1,0 +1,23 @@
+19988502 lnwatch --beat /tmp/ln-bench/lnwatch.beat --prio 50 --runmask 1
+19988502   1 tmp/ln-bench/bin/lnwatch      50f RECEIVE        1
+Runmask     : 0x00000001
+
+19996688 ventd --defect table --period-ms 100 --breath-shm /ln-breath-rt
+19996688   1 tmp/ln-bench/bin/ventd        45f NANOSLEEP
+Runmask     : 0x00000002
+
+19996689 lnbridge --bench /tmp/ln-bench --port 8080 --prio 35 --runmask 4 --warpctl warpctl --forecast-helper ln_forecast.py --swap-token-file /root/.ln-ln-bench/swap-token
+19996689   1 tmp/ln-bench/bin/lnbridge     35f SIGWAITINFO
+Runmask     : 0x00000004
+
+20258840 /bin/sh start-aged.sh
+20258840   1 bin/sh                        10r SIGSUSPEND
+Runmask     : 0x0000000f
+
+20336665 ventd-fixed --defect table --period-ms 60000 --breath-shm /ln-breath-aged
+20336665   1 tmp/ln-bench/bin/ventd-fixed  10r REPLY          20336666
+Runmask     : 0x00000008
+
+20336666 warpd --runmask 8 --prio 30 --admit-only 20336665 --exit-when-empty --next-build /root/.ln-ln-bench/aged.next --log /tmp/ln-bench/bench-aged-2-20261212T221830Z.jsonl --header /tmp/ln-bench/bench-aged-2-20261212T221830Z.hdr
+20336666   1 tmp/ln-bench/bin/warpd        30f REPLY
+Runmask     : 0x00000008

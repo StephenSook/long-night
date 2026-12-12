@@ -1,0 +1,23 @@
+lnwatch.5255190 ready: pid 5255190 at priority 50, watching /ln-breath-rt and /ln-breath-aged
+lnwatch.5255190 rt copy heartbeat ABSENT -> FRESH (pid 5263376)
+warpd.5373981 reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd.5373981 ready: /dev/warp attached by pid 5373981 at priority 30; only pid 5373977 may join
+warpd.5373981 member slot 0 joined: pid 5373977
+lnwatch.5255190 aged copy heartbeat ABSENT -> FRESH (pid 5373977)
+warpd.5373981 swap: the aged copy's next start runs the fixed build (requested at virtual day 6.623611)
+warpd.5373981 member slot 0 logged fail {"reason":"table"} at virtual day 170.666667
+warpd.5373981 member pid 5373977 left at virtual day 170.666667
+warpd.5373981 run ended: outcome FAIL_DETECTED, 8194 events, at virtual day 170.666667
+lnwatch.5255190 aged copy heartbeat FRESH -> STALE (pid 5373977)
+warpd.5562394 reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd.5562394 ready: /dev/warp attached by pid 5562394 at priority 30; only pid 5562393 may join
+lnwatch.5255190 aged copy heartbeat STALE -> ABSENT (pid 5373977)
+warpd.5562394 member slot 0 joined: pid 5562393
+lnwatch.5255190 aged copy heartbeat ABSENT -> FRESH (pid 5562393)
+lnwatch.5255190 rt copy heartbeat FRESH -> STALE (pid 5263376)
+lnwatch.5255190 rt copy heartbeat STALE -> FRESH (pid 5263376)
+warpd.5562394 refused a hello from pid 5750819: it is not a live process this run admits
+warpd.5562394 member slot 0 logged horizon {"day":3652} at virtual day 3652.000000
+warpd.5562394 member pid 5562393 left at virtual day 3652.000000
+warpd.5562394 run ended: outcome NO_FAILURE, 7305 events, at virtual day 3652.000000
+lnwatch.5255190 aged copy heartbeat FRESH -> STALE (pid 5562393)

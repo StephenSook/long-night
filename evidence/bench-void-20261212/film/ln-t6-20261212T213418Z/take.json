@@ -1,0 +1,118 @@
+{
+ "take": "ln-t6",
+ "take_id": "ln-t6-20261212T213418Z",
+ "commit": "f29bb33705d84229bbac8cc53ec73bf41fb31325",
+ "tree": "uncommitted changes: evidence/bench-void-20261212/ evidence/film/ln-t6-20261212T211034Z/",
+ "bench": {
+  "argv": [
+   "python3",
+   "-I",
+   "tests/guest/bench.py",
+   "--wait-for-f",
+   "900",
+   "--evidence-dir",
+   "evidence/bench-void-20261212"
+  ],
+  "exit_status": 0,
+  "evidence": "evidence/bench-void-20261212/twin-fkey-panel-20261212T213419Z"
+ },
+ "pressed_by": "pressed by the harness",
+ "page": {
+  "url": "http://127.0.0.1:4193/panel.html?source=replay, then Setup: http://127.0.0.1:8094",
+  "browser": "Chromium, headed",
+  "viewport": [
+   1280,
+   1800
+  ],
+  "scale": 2,
+  "rules": [
+   "The guest date block (#guest-date-block, a real clock) is hidden in every frame.",
+   "In the F block's request line (#fkey-answer) the virtual-day figure is replaced by the words 'day hidden' (\"Requested at virtual day hidden. ...\"). Nothing else on the page is changed."
+  ]
+ },
+ "window": {
+  "frames": 591,
+  "ended_by": "left the window at frame 591: watchdog 'Watchdog DOWN', real-time card ALIVE 9400345 0",
+  "request_line": {
+   "frame": 17,
+   "line": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "kind": "requested"
+  },
+  "restart_line_frame": 571,
+  "first": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "9400345",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "9519120",
+   "aged_restarts": "0",
+   "aged_exe": "874e24e4a154",
+   "answer": "",
+   "answer_kind": "",
+   "restart": "",
+   "fault": null,
+   "fault_kicker": "",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M408 25.8h0 L420 22.2 L432 20.2 L444 20.4 L456 22.3 L468 26.4 L480 32.7 M492 48.8h0 L504 58.5 L516 69.7 L528 81.2 M540 105.0h0 L552 116.7 L564 126.9 L576 136.2",
+   "aged_line": "M396 126.7h0 M408 93.0h0 M420 126.7h0 M432 126.7h0 M444 151.1h0 M456 104.7h0 M468 58.5h0 M480 26.2h0 M492 156.0h0 M504 22.3h0 M516 156.0h0 M528 156.0h0 M540 159.0h0 M552 160.0h0 M564 26.2h0 M576 93.0h0",
+   "date_visible": false,
+   "figures": [
+    "8.0"
+   ],
+   "day_text": [
+    "virtual day 3,652"
+   ],
+   "rules": true,
+   "page_h": 1800,
+   "n": 0
+  },
+  "last": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "9400345",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "9994264",
+   "aged_restarts": "1",
+   "aged_exe": "bef66bcd220d",
+   "answer": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "answer_kind": "requested",
+   "restart": "Restarted on the fixed build. SHA-256 prefix bef66bcd220d, was 874e24e4a154.",
+   "fault": [
+    "Alarm table full in ventd-aged",
+    "170.666667",
+    "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+    "Forecast interval (uncalibrated): 170.666667 to 170.666667"
+   ],
+   "fault_kicker": "PLANTED DEFECT\n\nAlarm table full in ventd-aged\nVirtual day\n170.666667\nForecast interval (uncalibrated)\n170.666667 to 170.666667\nEvent SHA-256\nb7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M12 32.1h0 L24 39.5 L36 48.6 L48 58.6 L60 69.5 L72 81.1 L84 93.1 L96 104.9 L108 116.2 L120 126.8 L132 136.2 L144 144.5 L156 151.1 M168 159.0h0 L180 160.0 L192 159.0 L204 156.0 L216 151.1 L228 144.5 L240 136.2 L252 126.7 L264 116.1 L276 104.6 L288 93.0 L300 81.1 L312 69.4 L324 58.4 L336 48.4 L348 39.4 L360 31.9 L372 26.1 L384 22.2 L396 20.3 L408 20.3 L420 22.3 L432 26.2 L444 32.1 L456 39.5 L468 48.9 L480 59.0 L492 69.6 L504 81.1 L516 93.0 L528 104.7 M540 126.8h0 M552 144.5h0 L564 151.1 M576 159.0h0",
+   "aged_line": "M252 48.4h0 M264 151.1h0 M276 81.1h0 M288 104.7h0 M300 151.1h0 M312 156.0h0 M324 93.0h0 M336 156.0h0 M348 116.1h0 M360 48.4h0 M372 22.3h0 M384 69.5h0 M396 22.3h0 M408 136.2h0 M420 136.2h0 M432 58.5h0 M444 104.7h0 M456 22.3h0 M468 39.5h0 M480 116.1h0 M492 32.0h0 M504 126.7h0 M516 159.0h0 M528 144.5h0 M540 48.4h0 M552 93.0h0 M564 126.7h0 M576 22.3h0",
+   "date_visible": false,
+   "figures": [
+    "8.0",
+    "170.666667",
+    "170.666667",
+    "170.666667",
+    "170.666667"
+   ],
+   "day_text": [
+    "virtual day 3,652",
+    "Virtual day 170.666667"
+   ],
+   "rules": true,
+   "page_h": 1800,
+   "n": 590
+  }
+ },
+ "ln_t3": {
+  "exit_status": 0,
+  "render_rc": 0
+ },
+ "encode_rc": 0
+}

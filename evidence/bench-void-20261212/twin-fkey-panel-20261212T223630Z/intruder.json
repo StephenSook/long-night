@@ -1,0 +1,5 @@
+{
+ "exit": 86,
+ "output": "WARP LOST: hello to /dev/warp refused: Operation not permitted\nintruder-exit=86",
+ "refused": true
+}
