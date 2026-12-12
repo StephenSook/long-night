@@ -18,7 +18,12 @@ and build-qnx/build-record.json must name this commit and every binary used.
 The files in evidence/coverage/ are the first register's and are kept as they
 are; this script never writes there.
 
+A repeat (--evidence-dir DIR, a new folder directly under evidence/) runs
+every wrapper into DIR and writes its register to DIR/coverage.json, leaving
+docs/coverage.json and evidence/coverage-2/ as they are.
+
 Usage: python3 -I tests/guest/coverage.py [wrapper ...]
+       python3 -I tests/guest/coverage.py --evidence-dir DIR
 """
 from __future__ import annotations
 
@@ -137,6 +142,16 @@ def binaries_problem(code_sha: str, built: dict[str, str]) -> str | None:
 
 
 def main(argv: list[str]) -> int:
+    repeat = None
+    if argv[:1] == ["--evidence-dir"]:
+        if len(argv) != 2:
+            print("coverage: --evidence-dir takes one folder and runs every wrapper")
+            return 2
+        repeat = Path(argv[1]).resolve()
+        if repeat.parent != (ROOT / "evidence").resolve() or repeat == COV.resolve() or repeat.exists():
+            print("coverage: --evidence-dir must be a new folder directly under evidence/")
+            return 2
+        argv = []
     wanted = argv or WRAPPERS
     if not set(wanted) <= set(WRAPPERS):
         print(f"coverage: unknown wrapper(s): {sorted(set(wanted) - set(WRAPPERS))}")
@@ -174,7 +189,7 @@ def main(argv: list[str]) -> int:
             return 2
     # A partial run is for development: its files go to .private/, never next
     # to a register they could contradict.
-    out_dir = COV if not argv else ROOT / ".private" / "coverage-partial"
+    out_dir = repeat or (COV if not argv else ROOT / ".private" / "coverage-partial")
     (out_dir / "static").mkdir(parents=True, exist_ok=True)
     rows = []
     for w in wanted:
@@ -227,9 +242,11 @@ def main(argv: list[str]) -> int:
         "code_sha": code_sha,
         "wrappers": rows,
     }
-    (ROOT / "docs" / "coverage.json").write_text(json.dumps(doc, indent=1) + "\n")
+    register = (repeat / "coverage.json") if repeat else ROOT / "docs" / "coverage.json"
+    register.write_text(json.dumps(doc, indent=1) + "\n")
     covered = sum(r["status"] == "COVERED" for r in rows)
-    print(f"coverage: {covered} COVERED, {len(rows) - covered} UNCOVERED; wrote docs/coverage.json")
+    print(f"coverage: {covered} COVERED, {len(rows) - covered} UNCOVERED; "
+          f"wrote {register.relative_to(ROOT).as_posix()}")
     return 0 if all(r["status"] == "COVERED" for r in rows if r["wrapper"] in wanted) else 1
 
 
