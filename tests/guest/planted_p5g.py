@@ -11,15 +11,18 @@
             warpd voids the run ("virtual timer event could not be
             delivered"), and the member never wakes (warpd ends it as a stall).
   bypass    tests/guest/planted_bypass.c with libplanted_next.so. Red
-            (handle): a 2-second clock_nanosleep through the pointer that
-            dlsym returns on a dlopen handle to libc.so.6, so the wait is a
-            real kernel timeout libwarp never sees: warpd logs an `uncovered`
-            event (NANOSLEEP) for member 0 and the run is VOID. Green
-            (covered): the same call through libwarp's wrapper, a virtual
-            sleep, NO_FAILURE with step 2 at virtual second 2. A third arm
-            (next) runs the plan's own bypass, dlsym(RTLD_NEXT) from
-            libplanted_next.so: on this guest that lookup lands in libwarp.so,
-            so it is no escape and the run is NO_FAILURE like the green arm.
+            (kernel): a 2-second sleep through libc's own TimerTimeout_r, the
+            kernel call, found with dlsym on a dlopen handle to libc.so.6, so
+            the wait is a real kernel timeout libwarp never sees: warpd logs
+            an `uncovered` event (NANOSLEEP) for member 0 and the run is VOID.
+            Green (covered): a 2-second clock_nanosleep through libwarp's
+            wrapper, a virtual sleep, NO_FAILURE with step 2 at virtual
+            second 2. Two more arms show lookups that are not escapes, each
+            NO_FAILURE like the green arm: next, the plan's own bypass,
+            dlsym(RTLD_NEXT) from libplanted_next.so, which on this guest
+            lands in libwarp.so; and libc, libc's own clock_nanosleep through
+            the same handle, which sleeps through TimerTimeout_r, and libwarp
+            wraps that.
   misorder  tests/guest/planted_pingpong.c (three members) under warpd --hold:
             the parker waits for ten virtual seconds while a and b pass a
             semaphore back and forth, then a waits for one. Green (warpd): a
@@ -118,7 +121,7 @@ def t_register(args, out: Path) -> int:
 
 def t_bypass(args, out: Path) -> int:
     rc = 0
-    for arm, mode in (("green", "covered"), ("red", "handle"), ("next", "next")):
+    for arm, mode in (("green", "covered"), ("red", "kernel"), ("next", "next"), ("libc", "libc")):
         for _ in range(args.repeat):
             p = run_planted("planted_bypass", f"planted-bypass-{arm}", timeout=180, prog_args=mode, out_dir=out,
                             also=("libplanted_next.so",))
@@ -129,9 +132,10 @@ def t_bypass(args, out: Path) -> int:
             voids = warpd_voids(events)
             exits = re.findall(r"(member|warpd) exit (\d+)", p.stdout)
             lookups = (f"step 1: dlsym(RTLD_NEXT) landed in {first.get('next_in')}, "
-                       f"dlsym on a libc.so.6 handle in {first.get('handle_in')}, "
-                       f"the program's own clock_nanosleep in {first.get('wrapper_in')}")
+                       f"clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in {first.get('handle_in')} "
+                       f"and {first.get('kernel_in')}, the program's own clock_nanosleep in {first.get('wrapper_in')}")
             common = [(lookups, first.get("handle_in", "").startswith("libc.")
+                       and first.get("kernel_in", "").startswith("libc.")
                        and first.get("wrapper_in") == "libwarp.so"),
                       ("the member and warpd exited 0", exits == [("member", "0"), ("warpd", "0")])]
             virtual = [("steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
@@ -144,6 +148,8 @@ def t_bypass(args, out: Path) -> int:
             elif arm == "next":
                 checks = common + [("dlsym(RTLD_NEXT) from a library loaded after libwarp landed in libwarp.so "
                                     "(not an escape on this guest)", first.get("next_in") == "libwarp.so")] + virtual
+            elif arm == "libc":
+                checks = common + virtual
             else:
                 checks = common + [
                     ("one uncovered event under the warpd slot, for member 0 thread 0 in NANOSLEEP",
