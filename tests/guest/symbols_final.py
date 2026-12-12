@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every product binary's dynamic imports, checked against the guest's own libraries.
 
-    python3 -I tests/guest/symbols_final.py --evidence-dir DIR
+    python3 -I tests/guest/symbols_final.py --evidence-dir DIR [--drop-library NAME]
 
 For each binary built by engine/build.py at this commit (the engine, libwarp,
 both ventd builds, and the two coreMQTT programs under test), read its
@@ -17,6 +17,10 @@ exports is MISSING: the binary would fail to load or bind. A WEAK one is
 listed apart (it binds to zero when absent, by design). Each binary is checked
 against the copy the guest's search order finds first, and against every other
 copy of the same library name found, so a difference between copies shows.
+
+--drop-library NAME is the red control: the check runs as if no copy of NAME
+were on the guest, so every binary that needs it must fail (the library NOT
+FOUND, and its imports MISSING).
 
 Guest libraries are copied to .private/symbols/ only (QNX files, never
 committed). DIR/report.txt and DIR/result.json carry counts, the files'
@@ -152,6 +156,7 @@ def pull(remote: str) -> Path:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--evidence-dir", type=Path, required=True, metavar="DIR")
+    ap.add_argument("--drop-library", metavar="NAME", help="red control: treat NAME as absent from the guest")
     args = ap.parse_args(argv)
     out = args.evidence_dir.resolve()
     if out.parent != (ROOT / "evidence").resolve() or out.exists():
@@ -171,7 +176,7 @@ def main(argv: list[str]) -> int:
     def load_name(name: str) -> None:
         if name in copies:
             return
-        found = find_on_guest(name)
+        found = [] if name == args.drop_library else find_on_guest(name)
         if not found:
             copies[name] = []
             return
@@ -182,7 +187,10 @@ def main(argv: list[str]) -> int:
         for needed in copies[name][0][1].needed:
             load_name(needed)
 
-    rows, lines, bad = [], [f"code_sha {code_sha}", f"guest {uname}", f"search order {' '.join(SEARCH)}", ""], 0
+    rows, lines, bad = [], [f"code_sha {code_sha}", f"guest {uname}", f"search order {' '.join(SEARCH)}"], 0
+    if args.drop_library:
+        lines.append(f"red control: {args.drop_library} treated as absent from the guest")
+    lines.append("")
     for bname, rel in BINARIES.items():
         binary = Dynamic(ROOT / rel)
         for needed in binary.needed:
@@ -232,6 +240,7 @@ def main(argv: list[str]) -> int:
     out.mkdir()
     (out / "report.txt").write_text("\n".join(lines) + "\n")
     (out / "result.json").write_text(json.dumps({"code_sha": code_sha, "guest_uname": uname, "search": SEARCH,
+                                                 "dropped_library": args.drop_library,
                                                  "binaries": rows, "guest_libraries_sha256": libs, "rc": rc},
                                                 indent=1, sort_keys=True) + "\n")
     print("\n".join(lines))
