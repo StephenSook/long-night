@@ -85,8 +85,8 @@
     "status": "WIRED"
   },
   {
-    "name": "Automatic swap request through `/dev/warp` (`DCMD_WARP_SWAP`)",
-    "sentence": "The test bench asks for the fixed build before the fault. SLM starts the fixed build on the next restart. The bridge runs `warpctl swap-fixed`. warpd refuses a member of the aged group and any caller that is not root, and nothing enters the running copy, so the run's event hash does not change. The bridge's separate `POST /swap-fixed` endpoint is refused unless the connection's peer address is the host's forward and the request carries the bench's secret token. In the twin bench, after the planted fault SLM restarted the aged copy into `ventd-fixed`, which reached its 3,652-day horizon. Without the request (red) the restart ran the faulty build and failed on the same virtual day",
+    "name": "Live panel F key through `/dev/warp` (`DCMD_WARP_SWAP`)",
+    "sentence": "In the local live panel, the operator presses F or clicks \"Run the fixed build (F)\". With `--wait-for-f`, the bench waits for that press. The public site opens on replay and never sends F. The bridge checks the host forward and token before it runs `warpctl swap-fixed`. In a development run, Playwright drove the panel. Missing and wrong tokens each got 403. The right token got 200 at virtual day 25.534722. The planted alarm-table fault occurred on virtual day 170.666667. SLM restarted the aged copy into `ventd-fixed`. Its SHA-256 prefix changed from `874e24e4a154` to `bef66bcd220d` and its restart count rose from 0 to 1. The fixed build reached virtual day 3,652 with `NO_FAILURE`. In earlier development runs the bench sent the request itself. Without it the faulty build failed again on the same virtual day.",
     "status": "WIRED"
   }
 ]

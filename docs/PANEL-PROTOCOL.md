@@ -2,8 +2,8 @@
 
 `lnbridge` listens on guest port 8080. QEMU forwards it to
 `http://127.0.0.1:8091` on the Mac (another guest may use another port).
-The panel uses read-only GET requests. It does not send swap requests.
-The test bench sends `POST /swap-fixed` automatically before the planted fault.
+The public site opens on replay and never sends F. A local live panel can
+also send `POST /swap-fixed` to request the fixed build for the next start.
 
 ## GET /events
 
@@ -80,30 +80,72 @@ any missing object. Order `twins` by rt then aged when both are available.
 }
 ```
 
-## POST /swap-fixed (automatic bench request)
+## POST /swap-fixed (the F key)
 
-A request with no body (`Content-Length` absent or 0). The bridge runs
-`warpctl swap-fixed`, which asks warpd, from outside the aged group, to start
-the aged copy's next run on the fixed build (ventd-fixed). Nothing reaches the
-running aged copy: warpd records the choice and the bench's start script
-reads it at the next start, whose one process warpd admits.
+The F control appears after a live `hello` on the current connection.
+Both the page and the bridge must use loopback on the bench machine
+(`localhost`, `127.0.0.1` or `[::1]`). A private network bridge can supply
+a stream but never gets the token. Only the LIVE state enables the control.
 
-The request is refused with 403 unless both hold: it arrives through the
-host's forward (QEMU user networking presents it from `10.0.2.2`), and its
-`X-Swap-Token` header carries the bench's secret token. The bench makes a
-fresh token for each run, keeps it on the Mac in a gitignored file and on the
-guest in a root-only state folder (`/root/.ln-<bench folder name>`), and
-removes both at teardown. The public panel only reads the stream.
-A request with an `Origin` header is taken only from
-`http://127.0.0.1` or `http://localhost` (any port). Any other origin gets
-403. The error identifies a rejected host, origin or token.
-One request runs at a time (another gets
-409). The answer is JSON:
-`{"v":1,"swap":"fixed","warpctl_exit":N,"message":"..."}` with HTTP 200 when
-warpd recorded it (exit 0), 409 when warpd refused it (exit 1), and 503 when
-no aged run is open to ask (exit 86). The stream keeps flowing meanwhile, and
-no SSE frame reports the request: after the restart, the aged twin frame's
-`exe_sha256` names the fixed build.
+The operator pastes the token from `.private/bench/swap-token` into the
+password field. The operator then clicks "Run the fixed build (F)" or
+leaves the field and presses F. The panel saves the token only in
+`sessionStorage` under `longnight.swapToken`. It sends the token only in
+`X-Swap-Token`, never in a URL. An empty field omits the header.
+
+With `--wait-for-f SECONDS`, the bench waits for that press once both
+copies are ALIVE. It stops waiting when warpd records the request, the
+aged copy fails or the wait ends. In the default mode the bench sends
+the request itself. The bench makes a fresh token for each run. It
+removes the gitignored file on the Mac and the guest copy in the root-only
+folder `/root/.ln-<bench folder name>` at teardown.
+
+### CORS preflight
+
+Before a cross-origin POST with `X-Swap-Token`, the browser asks permission
+with `OPTIONS /swap-fixed`. This preflight carries no token and never runs
+`warpctl`. The bridge returns 204 only through the host's forward, with
+`Origin` set to `http://127.0.0.1` or `http://localhost` (any port) and
+`Access-Control-Request-Method: POST`. The reply names the page's origin
+in `Access-Control-Allow-Origin` (never `*`) and includes
+`Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: X-Swap-Token`
+and `Vary: Origin`. A failed preflight check returns 403 without CORS
+headers. The browser then drops the POST. Other paths return 400 for OPTIONS.
+
+### Request and answer
+
+The POST has no body (`Content-Length` absent or 0). The bridge checks
+the POST independently. It requires the host's forward (peer `10.0.2.2`
+under QEMU user networking) and the current bench token. If present,
+`Origin` must match the same origin rules as the preflight.
+
+One request runs at a time. The bridge runs `warpctl swap-fixed` outside
+the aged group. warpd records the choice without changing the running
+copy. When SLM restarts the aged copy, the start script reads the choice
+and launches `ventd-fixed`.
+
+The bridge reports a completed command as
+`{"v":1,"swap":"fixed","warpctl_exit":N,"message":"..."}`.
+The panel substitutes the recorded day for X and the refusal reason for R.
+
+| Bridge answer | Panel text |
+| --- | --- |
+| 200, exit 0 | Requested at virtual day X. The aged copy's next start runs the fixed build. |
+| 403, token | Refused: no token, or a wrong one. |
+| 403, peer | Refused: only this Mac's forward may press F. |
+| 403, origin | Refused: this page may not press F. |
+| 409, command in progress | Already requested. The bridge is still asking warpd. |
+| 409, exit 1 | Refused by warpd: R. |
+| 503, exit 86 | No aged run is open. Nothing was requested. |
+| No reply or failed preflight | No answer from the bridge. |
+
+After success, another press on the same connection sends nothing. The
+panel says "Already requested. The aged copy's next start runs the fixed build."
+The stream continues without a swap event. Once the aged twin is ALIVE
+with a higher restart count, the panel compares its `exe_sha256` prefixes.
+If both are known and differ, it says "Restarted on the fixed build.
+SHA-256 prefix NEW, was OLD." The [recorded panel answers](../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json)
+show the refusals, the accepted request and the restart.
 
 ## Replay
 

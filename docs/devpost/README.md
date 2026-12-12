@@ -1,6 +1,6 @@
 # Devpost images for Long Night
 
-These images use recorded guest runs. The gallery and inline strips use the evidence checked at `d32ec6b` and the revised diagram sources below.
+These images use recorded guest runs. The F key slide uses the live panel run below. The other slides and inline strips use the evidence checked at `d32ec6b` and the revised diagram sources below.
 
 Prototype, not for real-world use.
 
@@ -23,7 +23,7 @@ Prototype, not for real-world use.
 | `gallery-04-two-copies.png` | 2400x1600, 338 KB | Gallery 4 | Two copies start from the same program file. Recorded process states. Illustrative breath lines. | caps2/panel-step1.png (recorded bench bench-20261211T065311Z) |
 | `gallery-05-aged-copy-stops.png` | 2400x1600, 371 KB | Gallery 5 | On day 170.666667 the aged copy stops at its planted fault. Recorded process states. Illustrative breath lines. | caps2/panel-step3.png |
 | `gallery-06-slm-restart.png` | 2400x1600, 371 KB | Gallery 6 | SLM restarts the aged copy. The real-time copy keeps its PID with zero restarts. Recorded process states. Illustrative breath lines. | caps2/panel-step4.png |
-| `gallery-07-press-f.png` | 2400x1600, 179 KB | Gallery 7 | The test bench asks for the fixed build before the planted fault. SLM starts the fixed build on the next restart. | evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt (text copied line for line) |
+| `gallery-07-press-f.png` | 2400x1600 | Gallery 7 | I use Playwright to press F in the live panel. After the planted fault, SLM restarts the aged copy on the fixed build. | evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json, slog2.txt and aged.builds |
 | `gallery-08-replay-check.png` | 2400x1600, 579 KB | Gallery 8 | The browser rebuilds and checks 15 logs from the QNX 8.0 guest in QEMU. | caps2/ev-guest.png |
 | `gallery-09-the-loop.png` | 2400x1600, 125 KB | Gallery 9 | Pick one of two planted defects in ventd. The separate restart replay shows the alarm-table case. | docs/diagrams/loop-slide.mmd |
 | `gallery-10-how-it-works.png` | 2400x1600, 163 KB | Gallery 10 | Supported waits that need to block can park through a QNX message to warpd. A scan checks each watched thread before the clock moves. | docs/diagrams/architecture.mmd |
@@ -60,7 +60,7 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 | 15 of 15, 25 of 25 and 10 expected VOID outcomes | `evidence/counted-3/runs.json`, `evidence/counted-mp/runs.json` |
 | 33 of 49 coverage cases passed. The other 16 are outside the supported scope. | `docs/coverage.json` |
 | PIDs and restart counts on slide 6 | the recorded bench the twin panel replays, `bench-20261211T065311Z` |
-| Automatic request and restart on slide 7 | `evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt` and `aged.builds` |
+| Live panel request and restart on slide 7 | [Browser answers](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json), [guest log](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/slog2.txt) and [builds](../../evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/aged.builds) |
 | 21,429 devices, 80 complaints, more than 91 days, Class I | the FDA recall notice linked in the write-up, read again word for word on 2026-12-11 20:24 EST |
 
 Captures were taken from https://long-night-web.vercel.app with a headless browser. The twin bench runs are development runs and are not counted runs.

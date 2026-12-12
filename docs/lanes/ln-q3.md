@@ -219,9 +219,9 @@ Accepted, with the reason:
 
 ## Not done
 
-- A by-hand F for a live film take: the bench presses F itself, right after
-  both copies are ALIVE. A take that needs a person to press F would need a
-  bench mode that waits for it. CHOSEN, not built; nothing else depends on it.
+- In this earlier development run, the bench sent the request itself once
+  both copies were ALIVE. [LN-FKEY](ln-fkey.md) later added the live panel
+  control and the `--wait-for-f` bench mode.
 - The boot bench's F key: no token is made at boot, so it refuses F until an
   operator installs one in `/root/.ln-ln-boot`. CHOSEN: live control stays
   behind the bench that makes and removes its own token.
