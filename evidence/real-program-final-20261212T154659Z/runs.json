@@ -1,0 +1,496 @@
+{
+ "about": "One receipt per real-program run, written by realprog/run_real.py; check with python3 -I tools/verify_realprog.py.",
+ "format": "longnight-real-receipt/1",
+ "runs": [
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.2.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 51,
+   "failure_day": 49.710069,
+   "failure_vns": 4294950000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-1-20261212T154730Z.launch.txt",
+   "launch_transcript_sha256": "e4a2bfa2f98ddff3caaf6f63aa5a8380aa10b4c9c348bf5ffaaf845fd5b0f334",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-1-20261212T154730Z.jsonl",
+   "log_sha256": "fcff66d24893abe23ec6aaa63cf525b4718425bb6e26f4faa41ddcd9c4898736",
+   "normalized_sha256": "39dbf74b8858fac2b0e0c8ac89671a1a278265776eef36784f0aa069eddd1598",
+   "outcome": "FAIL_DETECTED",
+   "prog_exit": 3,
+   "program_argv": [
+    "mqtt-uptime-v2.2.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.2.0-1-20261212T154730Z",
+   "verify": "mqtt-v2.2.0-1-20261212T154730Z.jsonl: mqtt-v2.2.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "4874267",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.2.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 51,
+   "failure_day": 49.710069,
+   "failure_vns": 4294950000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-2-20261212T155305Z.launch.txt",
+   "launch_transcript_sha256": "f365875a692b00f31d98a38fad152afef56ef1f17755efa0efe4cff6debfc62b",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-2-20261212T155305Z.jsonl",
+   "log_sha256": "d514ee8aef798b3cd68087b6ab4a6a1c36c17c0ef169eb6c23a7f164116739e9",
+   "normalized_sha256": "39dbf74b8858fac2b0e0c8ac89671a1a278265776eef36784f0aa069eddd1598",
+   "outcome": "FAIL_DETECTED",
+   "prog_exit": 3,
+   "program_argv": [
+    "mqtt-uptime-v2.2.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.2.0-2-20261212T155305Z",
+   "verify": "mqtt-v2.2.0-2-20261212T155305Z.jsonl: mqtt-v2.2.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5107739",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.2.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 51,
+   "failure_day": 49.710069,
+   "failure_vns": 4294950000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-3-20261212T155844Z.launch.txt",
+   "launch_transcript_sha256": "7f47f63860de52f2b9762bd82dbff9299ef53c50cda9a275c3d33783dfe30285",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-3-20261212T155844Z.jsonl",
+   "log_sha256": "06da070b699a65aaa9347b0bd1605bfa11dd9e7ada41894eb4abb4fe75ecebf8",
+   "normalized_sha256": "39dbf74b8858fac2b0e0c8ac89671a1a278265776eef36784f0aa069eddd1598",
+   "outcome": "FAIL_DETECTED",
+   "prog_exit": 3,
+   "program_argv": [
+    "mqtt-uptime-v2.2.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.2.0-3-20261212T155844Z",
+   "verify": "mqtt-v2.2.0-3-20261212T155844Z.jsonl: mqtt-v2.2.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5341211",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.2.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 51,
+   "failure_day": 49.710069,
+   "failure_vns": 4294950000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-4-20261212T160422Z.launch.txt",
+   "launch_transcript_sha256": "9772e74f7bf6c9f84911125487b927efa43d566d92735186e4519c9765b00345",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-4-20261212T160422Z.jsonl",
+   "log_sha256": "52636ad3d02557c22dcd35fc436213c64243cfbbc4db60594eeddd64974470a8",
+   "normalized_sha256": "39dbf74b8858fac2b0e0c8ac89671a1a278265776eef36784f0aa069eddd1598",
+   "outcome": "FAIL_DETECTED",
+   "prog_exit": 3,
+   "program_argv": [
+    "mqtt-uptime-v2.2.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.2.0-4-20261212T160422Z",
+   "verify": "mqtt-v2.2.0-4-20261212T160422Z.jsonl: mqtt-v2.2.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5464091",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.2.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 51,
+   "failure_day": 49.710069,
+   "failure_vns": 4294950000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-5-20261212T161000Z.launch.txt",
+   "launch_transcript_sha256": "dd8ba12a26fa92838aee05a330bac90fc75e29927e1376648aa2a720aee462c0",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.2.0/mqtt-v2.2.0-5-20261212T161000Z.jsonl",
+   "log_sha256": "925cac4884e1c69a5075fa2e1f2adaf5a23a385342148067d7dddfe1f81bff04",
+   "normalized_sha256": "39dbf74b8858fac2b0e0c8ac89671a1a278265776eef36784f0aa069eddd1598",
+   "outcome": "FAIL_DETECTED",
+   "prog_exit": 3,
+   "program_argv": [
+    "mqtt-uptime-v2.2.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.2.0-5-20261212T161000Z",
+   "verify": "mqtt-v2.2.0-5-20261212T161000Z.jsonl: mqtt-v2.2.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5689371",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.3.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 102,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-1-20261212T161539Z.launch.txt",
+   "launch_transcript_sha256": "7266e23d60133e30a63a536444f234c3eec4032c0fa6afd831084cb2a5004104",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-1-20261212T161539Z.jsonl",
+   "log_sha256": "2ec2563f92dc89f60d6c17533295d9031b9b74338aebc1ef1feec3e37ecb19bb",
+   "normalized_sha256": "fb1045e5916c8502bf353b696380d862aa95f5364bdf10149f7d188c6357920e",
+   "outcome": "NO_FAILURE",
+   "prog_exit": 0,
+   "program_argv": [
+    "mqtt-uptime-v2.3.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.3.0-1-20261212T161539Z",
+   "verify": "mqtt-v2.3.0-1-20261212T161539Z.jsonl: mqtt-v2.3.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5922843",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.3.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 102,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-2-20261212T162636Z.launch.txt",
+   "launch_transcript_sha256": "edc0d8ed6344154cfbc079e8a4a9e9d0d5108ef56516c13ab99bc24f5ba8d1ef",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-2-20261212T162636Z.jsonl",
+   "log_sha256": "69ae5df24848cafa1fa01b6c02152fda02ee60f69daa5531c81edbdfecb9f10f",
+   "normalized_sha256": "fb1045e5916c8502bf353b696380d862aa95f5364bdf10149f7d188c6357920e",
+   "outcome": "NO_FAILURE",
+   "prog_exit": 0,
+   "program_argv": [
+    "mqtt-uptime-v2.3.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.3.0-2-20261212T162636Z",
+   "verify": "mqtt-v2.3.0-2-20261212T162636Z.jsonl: mqtt-v2.3.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "6250523",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.3.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 102,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-3-20261212T163728Z.launch.txt",
+   "launch_transcript_sha256": "db77adc569798b6c1ea895379edb437cae6768b96965723214d495a62ea5b55e",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-3-20261212T163728Z.jsonl",
+   "log_sha256": "9a722f855b6cfd9c6dd39902081d1ab59f0df5865ee4df477e2e5cebf6b9896a",
+   "normalized_sha256": "fb1045e5916c8502bf353b696380d862aa95f5364bdf10149f7d188c6357920e",
+   "outcome": "NO_FAILURE",
+   "prog_exit": 0,
+   "program_argv": [
+    "mqtt-uptime-v2.3.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.3.0-3-20261212T163728Z",
+   "verify": "mqtt-v2.3.0-3-20261212T163728Z.jsonl: mqtt-v2.3.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "6475803",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.3.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 102,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-4-20261212T164830Z.launch.txt",
+   "launch_transcript_sha256": "d8430dc6a9372251a4faeb830a2eccbcdcea2dfbf6597e02626cc69cfaf54459",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-4-20261212T164830Z.jsonl",
+   "log_sha256": "5b343b2ebe7e970123d706aedeb4d53e9d346a40e828dd842baec79d22de67a5",
+   "normalized_sha256": "fb1045e5916c8502bf353b696380d862aa95f5364bdf10149f7d188c6357920e",
+   "outcome": "NO_FAILURE",
+   "prog_exit": 0,
+   "program_argv": [
+    "mqtt-uptime-v2.3.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.3.0-4-20261212T164830Z",
+   "verify": "mqtt-v2.3.0-4-20261212T164830Z.jsonl: mqtt-v2.3.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "6905883",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "mqtt-uptime-v2.2.0": "68a91cfbb1737087461898117a5d703a916746ca6f73be83d00da41d413aa547",
+    "mqtt-uptime-v2.3.0": "dc370746d3323747af86ccf474a3d7f74eedef2a823d160992428b13e6a6ba8d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "case": "mqtt-v2.3.0",
+   "code_sha": "bf1e6403a02e1424525b7fcd42d944c5708c7c74",
+   "events": 102,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "launch_problems": [],
+   "launch_transcript": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-5-20261212T165936Z.launch.txt",
+   "launch_transcript_sha256": "9693568d1c210d7792ea942343462fec0c96400ecbfdba1b64f0903d6ce6dc5f",
+   "log": "evidence/real-program-final-20261212T154659Z/mqtt-v2.3.0/mqtt-v2.3.0-5-20261212T165936Z.jsonl",
+   "log_sha256": "f7ce48001988e6e22bc51587994de81757b254c18f9faec336135da563e5af62",
+   "normalized_sha256": "fb1045e5916c8502bf353b696380d862aa95f5364bdf10149f7d188c6357920e",
+   "outcome": "NO_FAILURE",
+   "prog_exit": 0,
+   "program_argv": [
+    "mqtt-uptime-v2.3.0",
+    "--days",
+    "100"
+   ],
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "mqtt-v2.3.0-5-20261212T165936Z",
+   "verify": "mqtt-v2.3.0-5-20261212T165936Z.jsonl: mqtt-v2.3.0: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "7241755",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0
+  }
+ ]
+}

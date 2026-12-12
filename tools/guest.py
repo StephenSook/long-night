@@ -69,7 +69,9 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
     if not os.path.exists(sock_path):
         raise HarnessError(f"serial socket not found: {sock_path}")
     tag = uuid.uuid4().hex[:10]
-    begin, end_re = f"B{tag}", re.compile(rf"^E{tag} rc=(\d+)\s*$", re.M)
+    # The marker line counts only once its newline has arrived: a status's last
+    # digits can come in a later read ("rc=1" then "1\n" for 11).
+    begin, end_re = f"B{tag}", re.compile(rf"^E{tag} rc=(\d+)[ \t]*\n", re.M)
     with console_lock(sock_path):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(sock_path)
@@ -264,7 +266,10 @@ def login(sock_path: str, timeout: float = 60) -> int:
 
 def selftest(sock_path: str) -> int:
     """Prove the wrapper reports the guest's real exit code, red and green."""
-    cases = [("true", 0), ("false", 1), ("sh -c 'exit 7'", 7), ("echo hello-guest", 0)]
+    # Two- and three-digit statuses with no output: the end marker's digits can
+    # reach the host in two pieces, and only these show a short read.
+    cases = [("true", 0), ("false", 1), ("sh -c 'exit 7'", 7), ("echo hello-guest", 0),
+             ("(exit 11)", 11), ("sh -c 'exit 137'", 137), ("(exit 255)", 255)]
     ok = True
     for cmd, want in cases:
         rc, out = run(sock_path, cmd, 30)

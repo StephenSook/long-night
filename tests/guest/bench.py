@@ -58,8 +58,14 @@ states, the intruder's result, our own slog2 lines without their timestamps,
 pidin's placement and teardown.txt. The programs' stderr stays in .private/.
 Nothing committed pairs a real clock with the virtual one (licence 4.6(i)).
 
+--evidence-dir DIR (a new folder directly under evidence/) puts the run folder
+and its runs.json there instead, so a repeat leaves the committed folders as
+they are.
+
 Usage: python3 -I tests/guest/bench.py [--timeout S] [--trial] [--no-fkey | --wait-for-f SECONDS]
+                                       [--evidence-dir DIR]
        python3 -I tests/guest/bench.py --fault lnwatch|lnbridge|rt [--repair-none] [--trial]
+                                       [--evidence-dir DIR]
 Exit status: 0 when every check passes, 1 otherwise, 2 when the bench could
 not be set up.
 """
@@ -761,6 +767,45 @@ def local_forecast(log: Path) -> dict | None:
     return json.loads(out.stdout) if out.returncode == 0 else None
 
 
+# The fault card's and slog2's checks, as functions so tests/guest/output_controls.py
+# can run the very same checks on a recorded bench with a piece taken out.
+
+def card_checks(faults: list[dict], first_footer: dict, table_hash: str | None, forecast_record: dict,
+                local: dict | None) -> list[tuple[str, bool]]:
+    card = faults[-1] if faults else {}
+    return [
+        ("the fault was sent again with the run's event hash from warpd's footer",
+         bool(first_footer) and any(f.get("receipt_sha256") == first_footer.get("normalized_sha256") for f in faults)),
+        ("that event hash equals the counted table runs' hash (evidence/counted-3)",
+         table_hash is not None and first_footer.get("normalized_sha256") == table_hash),
+        ("the fault card carries the forecast made at virtual day 20, before the fault",
+         bool(forecast_record.get("on_fault_card")) and local is not None
+         and card.get("forecast_interval") == [local["low"], local["high"]]),
+    ]
+
+
+def slog2_checks(public_slog2: str, dropped: int) -> list[tuple[str, bool]]:
+    return [
+        ("slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+         all(s in public_slog2 for s in ("warpd.", "ready: /dev/warp attached", "member slot 0 joined",
+                                          'logged fail {"reason":"table"}', "run ended: outcome FAIL_DETECTED"))
+         and dropped == 0),
+        ("slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+         "lnwatch." in public_slog2 and "rt copy heartbeat FRESH -> STALE" in public_slog2),
+        ("slog2 shows warpd refusing the outside process", "refused a hello from pid" in public_slog2),
+    ]
+
+
+def slog2_swap_check(public_slog2: str) -> tuple[str, bool]:
+    return ("slog2 shows warpd recording the swap for the next start",
+            "swap: the aged copy's next start runs the fixed build" in public_slog2)
+
+
+def slog2_horizon_check(public_slog2: str) -> tuple[str, bool]:
+    return ("slog2 shows the fixed run reaching its horizon",
+            "logged horizon" in public_slog2 and "run ended: outcome NO_FAILURE" in public_slog2)
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--timeout", type=float, default=1800)
@@ -771,9 +816,17 @@ def main(argv: list[str]) -> int:
                     help="never press F: wait up to SECONDS for F from the live panel, then go on with or without it")
     ap.add_argument("--fault", choices=sorted(FAULT_COMPONENTS), help="kill this process and check SLM restarts it")
     ap.add_argument("--repair-none", action="store_true", help="with --fault: the red run, repair none for it")
+    ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
+                    help="a new folder under evidence/ for the run folder and its runs.json "
+                         "(a repeat that must leave the committed folders as they are)")
     args = ap.parse_args(argv)
     if args.repair_none and not args.fault:
         ap.error("--repair-none needs --fault")
+    if args.evidence_dir is not None:
+        args.evidence_dir = args.evidence_dir.resolve()
+        if args.evidence_dir.parent != (ROOT / "evidence").resolve() or args.evidence_dir in (
+                EVIDENCE.resolve(), PANEL_EVIDENCE.resolve(), FAULT_EVIDENCE.resolve()):
+            ap.error("--evidence-dir must be a new folder directly under evidence/")
     if args.wait_for_f is not None and (args.no_fkey or args.fault or args.wait_for_f <= 0):
         ap.error("--wait-for-f takes a positive number of seconds and goes with neither --no-fkey nor --fault")
     with bench_lock():
@@ -877,7 +930,7 @@ def run_bench(args) -> int:
     finally:
         left = stop()
     run_id = f"twin-{'fkey' if fkey else 'nofkey'}{'-panel' if panel else ''}-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    evidence = PANEL_EVIDENCE if panel else EVIDENCE
+    evidence = args.evidence_dir or (PANEL_EVIDENCE if panel else EVIDENCE)
     out = (ROOT / ".private" / "bench-trial" if args.trial else evidence) / run_id
     out.mkdir(parents=True, exist_ok=True)
     private = ROOT / ".private" / "bench" / run_id
@@ -926,7 +979,6 @@ def run_bench(args) -> int:
     table_hash, none_hash = counted_hash("table"), counted_hash("none")
     forecast_record = json.loads((out / forecasts[0].rsplit("/", 1)[-1]).read_text()) if forecasts else {}
     local = local_forecast(first_log) if first_log is not None and first_log.exists() else None
-    card = faults[-1] if faults else {}
     aged_pid_now = admitted_pid.strip() or None
     checks = [
         ("the bench came up: both copies ALIVE and the watchdog UP", came_up),
@@ -937,13 +989,7 @@ def run_bench(args) -> int:
         ("the aged copy reported a table fault on virtual day 170.666667",
          any(f["defect"] == "table" and abs(f["virtual_day"] - TABLE_DAY) < 1e-6 for f in faults)),
         ("the fault came before the aged copy's STOPPED", 0 <= i_fault < i_stop),
-        ("the fault was sent again with the run's event hash from warpd's footer",
-         bool(first_footer) and any(f["receipt_sha256"] == first_footer.get("normalized_sha256") for f in faults)),
-        ("that event hash equals the counted table runs' hash (evidence/counted-3)",
-         table_hash is not None and first_footer.get("normalized_sha256") == table_hash),
-        ("the fault card carries the forecast made at virtual day 20, before the fault",
-         bool(forecast_record.get("on_fault_card")) and local is not None
-         and card.get("forecast_interval") == [local["low"], local["high"]]),
+        *card_checks(faults, first_footer, table_hash, forecast_record, local),
         ("the aged copy STOPPED, then came back ALIVE with a new pid and restarts = 1",
          0 <= i_stop < i_back and frames[i_back][1]["pid"] != (aged_frames[0]["pid"] if aged_frames else None)),
         ("the real-time copy stayed ALIVE with restarts = 0 and ran the faulty ventd",
@@ -967,13 +1013,7 @@ def run_bench(args) -> int:
          len((out / "abilities.txt").read_text().splitlines()) == len(starts.get("aged", [])) >= 2),
         ("pidin shows every bench program at its planned priority and runmask",
          not placement_problems(placed, PLACEMENT_FIXED if fkey else PLACEMENT)),
-        ("slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
-         all(s in public_slog2 for s in ("warpd.", "ready: /dev/warp attached", "member slot 0 joined",
-                                          'logged fail {"reason":"table"}', "run ended: outcome FAIL_DETECTED"))
-         and dropped == 0),
-        ("slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
-         "lnwatch." in public_slog2 and "rt copy heartbeat FRESH -> STALE" in public_slog2),
-        ("slog2 shows warpd refusing the outside process", "refused a hello from pid" in public_slog2),
+        *slog2_checks(public_slog2, dropped),
         ("no bench process was left running after SLM stopped", not left),
         ("the aged copy launched every time (no exit record but its planned ones)", not launch_failed),
         ("the bridge passed its heartbeat continuity check", silences == 0),
@@ -994,8 +1034,7 @@ def run_bench(args) -> int:
              swap.get("status") == 200 and (swap.get("body") or {}).get("warpctl_exit") == 0),
             ("F: warpd recorded the swap in the first run before its fault (virtual day, and its own slog2 order)",
              swapped_before_fault(swap, public_slog2)),
-            ("slog2 shows warpd recording the swap for the next start",
-             "swap: the aged copy's next start runs the fixed build" in public_slog2),
+            slog2_swap_check(public_slog2),
             ("the restart ran the fixed build: aged run 2 build fixed, exe_sha256 is ventd-fixed's",
              "aged run 2 build fixed" in builds and bool(restarted)
              and all(d["exe_sha256"] == vfixed for d in restarted)),
@@ -1005,8 +1044,7 @@ def run_bench(args) -> int:
             ("the fixed run's log passes tools/verify_evidence.py", second is not None and verify(second)),
             ("the fixed run's event hash equals the counted fixed runs' hash (evidence/counted-3)",
              none_hash is not None and second_footer.get("normalized_sha256") == none_hash),
-            ("slog2 shows the fixed run reaching its horizon",
-             "logged horizon" in public_slog2 and "run ended: outcome NO_FAILURE" in public_slog2),
+            slog2_horizon_check(public_slog2),
             ("the aged copy started twice; both runs ENDED on their own",
              len(starts.get("aged", [])) == 2 and len(statuses) == 2 and all(st == ENDED for _, st in statuses)),
         ]
@@ -1107,7 +1145,8 @@ def run_fault(args) -> int:
                  "aged_ring": heartbeat_state(fields, "aged")}
     finally:
         left = stop()
-    out = (ROOT / ".private" / "bench-trial" if args.trial else FAULT_EVIDENCE) / run_id
+    fault_evidence = args.evidence_dir or FAULT_EVIDENCE
+    out = (ROOT / ".private" / "bench-trial" if args.trial else fault_evidence) / run_id
     out.mkdir(parents=True, exist_ok=True)
     private = ROOT / ".private" / "bench" / run_id
     private.mkdir(parents=True, exist_ok=True)
@@ -1159,7 +1198,7 @@ def run_fault(args) -> int:
     if args.trial:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
-    record(FAULT_EVIDENCE / "runs.json", {"run_id": run_id, "code_sha": code_sha, "target": target,
+    record(fault_evidence / "runs.json", {"run_id": run_id, "code_sha": code_sha, "target": target,
                                           "repair": "none" if args.repair_none else "restart",
                                           "stopped_boot_bench": stopped_boot, "rc": rc})
     print(f"evidence: {out.relative_to(ROOT).as_posix()} rc={rc}")

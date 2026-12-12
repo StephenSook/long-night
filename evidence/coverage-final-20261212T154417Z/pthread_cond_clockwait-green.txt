@@ -1,0 +1,13 @@
+wrapper: pthread_cond_clockwait
+run: green (expects PASS)
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+library: libwarp/libwarp.so sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b
+warpd sha256 650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d
+wraptest sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad
+guest command: /tmp/ln/cover1.sh /tmp/ln/libwarp.so pthread_cond_clockwait 1000000000
+guest exit: 0
+--- guest output ---
+PASS pthread_cond_clockwait
+wraptest exit 0
+--- end ---
+verdict: as expected

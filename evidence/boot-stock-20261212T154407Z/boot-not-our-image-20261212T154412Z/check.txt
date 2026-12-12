@@ -1,0 +1,3 @@
+$ /tmp/ln-check/longnight check
+longnight check: FAIL image: /proc/boot/ln-image.txt is missing: this is not our boot image
+exit status 10

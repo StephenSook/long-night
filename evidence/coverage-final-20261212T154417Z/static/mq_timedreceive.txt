@@ -1,0 +1,9 @@
+wrapper: mq_timedreceive
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports mq_timedreceive: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-mq_timedreceive.so exports mq_timedreceive: no (sha256 3235331e223caa746bd4cee679b703c759b62200f5904a246fe489520bb65832)
+wraptest imports mq_timedreceive: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): mq_timedreceive TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-mq_timedreceive.so exports none of them: yes
+static hit: yes

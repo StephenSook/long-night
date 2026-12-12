@@ -1,0 +1,4 @@
+$ /proc/boot/longnight check
+longnight check: image: ours (code e55581ead3e2, 18 files match /proc/boot/ln-image.txt)
+longnight check: FAIL warp: /dev/warp is missing: the boot bench's warpd is not up
+exit status 11

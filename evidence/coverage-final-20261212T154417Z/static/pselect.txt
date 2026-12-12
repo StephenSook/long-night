@@ -1,0 +1,9 @@
+wrapper: pselect
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports pselect: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-pselect.so exports pselect: no (sha256 9809e4a094a04ff2d2eb18acb504df724f6a929fe4090a80c22b1c5ae0cbd049)
+wraptest imports pselect: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): pselect ClockTime TimerTimeout TimerTimeout_r
+libwarp.so exports all of them: yes
+libwarp-no-pselect.so exports none of them: yes
+static hit: yes

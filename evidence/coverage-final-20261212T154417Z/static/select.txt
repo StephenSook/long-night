@@ -1,0 +1,9 @@
+wrapper: select
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports select: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-select.so exports select: no (sha256 d00cc3c41f894939c375907008b2fa70f38d291ff4b8b2de8ed70f1b07b42c71)
+wraptest imports select: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): select ClockTime TimerTimeout TimerTimeout_r pselect
+libwarp.so exports all of them: yes
+libwarp-no-select.so exports none of them: yes
+static hit: yes

@@ -9,10 +9,20 @@ CXX      := q++ -Vgcc_ntox86_64_cxx
 CFLAGS   := -std=c11 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 CXXFLAGS := -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror -fPIE
 
-all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/warpctl $(OUT)/lnwatch $(OUT)/lnbridge $(OUT)/longnight
+all: $(OUT)/warpd $(OUT)/warp-run $(OUT)/warpctl $(OUT)/lnwatch $(OUT)/lnbridge $(OUT)/longnight \
+     $(OUT)/planted/warpd-latest-first
 
 $(OUT):
 	mkdir -p $(OUT)
+
+$(OUT)/planted:
+	mkdir -p $@
+
+# Planted failure (tests/guest/planted_p5g.py misorder): a warpd that releases
+# the latest deadline first. Never the warpd any bench or counted run uses.
+$(OUT)/planted/warpd-latest-first: warpd/main.cpp warpd/evlog.hpp warpd/sha256.hpp include/warp_proto.h \
+                                    include/ln_slog.h | $(OUT)/planted
+	$(CXX) $(CXXFLAGS) -DWARP_PLANTED_LATEST_FIRST -pie -o $@ warpd/main.cpp -lslog2
 
 $(OUT)/warpctl: warpctl/warpctl.c include/warp_proto.h | $(OUT)
 	$(CC) $(CFLAGS) -pie -o $@ warpctl/warpctl.c

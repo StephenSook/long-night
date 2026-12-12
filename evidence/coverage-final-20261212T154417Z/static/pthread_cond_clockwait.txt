@@ -1,0 +1,9 @@
+wrapper: pthread_cond_clockwait
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports pthread_cond_clockwait: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-pthread_cond_clockwait.so exports pthread_cond_clockwait: no (sha256 030a4d6891115a2f4c8f6908990501c585d01aec6afccd83787a3fa91da0bc5b)
+wraptest imports pthread_cond_clockwait: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): pthread_cond_clockwait TimerTimeout_r
+libwarp.so exports all of them: yes
+libwarp-no-pthread_cond_clockwait.so exports none of them: yes
+static hit: yes

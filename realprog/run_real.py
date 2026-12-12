@@ -17,7 +17,11 @@ The binaries must come from a full engine/build.py at the pinned commit
 (build-qnx/build-record.json). Real durations go to .private/timing/ only
 (QNX licence 4.6(i)).
 
-Usage: python3 -I realprog/run_real.py [--case mqtt-v2.2.0|mqtt-v2.3.0 ...] [--runs N]
+A repeat (--evidence-dir DIR, a new folder directly under evidence/) writes
+its logs, receipts and surface check to DIR instead, leaving
+evidence/real-program/coremqtt/ as it is.
+
+Usage: python3 -I realprog/run_real.py [--case mqtt-v2.2.0|mqtt-v2.3.0 ...] [--runs N] [--evidence-dir DIR]
 """
 from __future__ import annotations
 
@@ -148,7 +152,15 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", action="append")
     ap.add_argument("--runs", type=int)
+    ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
+                    help="a new folder directly under evidence/ for this repeat")
     args = ap.parse_args(argv)
+    global OUT
+    if args.evidence_dir is not None:
+        repeat = args.evidence_dir.resolve()
+        if repeat.parent != (ROOT / "evidence").resolve() or repeat.exists():
+            ap.error("--evidence-dir must be a new folder directly under evidence/")
+        OUT = repeat
     rundef = json.loads(RUNDEF.read_text(encoding="utf-8"))
     cases = args.case or list(rundef["cases"])
     if not set(cases) <= set(rundef["cases"]):
@@ -232,7 +244,8 @@ def main(argv: list[str]) -> int:
             print(f"{rec['run_id']}: {rec['outcome']} day={rec.get('failure_day')} "
                   f"hash={str(rec.get('normalized_sha256'))[:16]} prog_exit={rec.get('prog_exit')} "
                   f"problems={rec['launch_problems']} verify: {rec.get('verify')}", flush=True)
-    check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_realprog.py"), "--no-prereg"],
+    check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_realprog.py"), "--no-prereg",
+                            "--runs", str(manifest_path)],
                            capture_output=True, text=True)
     print(check.stdout.strip())
     return check.returncode

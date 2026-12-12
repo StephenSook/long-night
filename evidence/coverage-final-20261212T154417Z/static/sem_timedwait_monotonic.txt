@@ -1,0 +1,9 @@
+wrapper: sem_timedwait_monotonic
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports sem_timedwait_monotonic: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-sem_timedwait_monotonic.so exports sem_timedwait_monotonic: no (sha256 3b0f4b718d3370339ce0ed0a0eb244e0716205447a9a2f52a1381efc641b7843)
+wraptest imports sem_timedwait_monotonic: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): sem_timedwait_monotonic TimerTimeout sem_timedwait_np
+libwarp.so exports all of them: yes
+libwarp-no-sem_timedwait_monotonic.so exports none of them: yes
+static hit: yes

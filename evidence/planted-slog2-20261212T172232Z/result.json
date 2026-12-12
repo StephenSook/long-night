@@ -1,0 +1,364 @@
+{
+ "about": "The bench's own checks (tests/guest/bench.py) run on its recorded output, then with one piece taken out at a time. Nothing ran on the guest for this file.",
+ "bench": "evidence/fkey-final-20261212T171311Z/twin-fkey-panel-20261212T171312Z",
+ "code_sha": "b41923647e98dbfb46848e8ae7d3b6a707fe17d5",
+ "controls": [
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "green: the recorded slog2 lines",
+   "failed": [],
+   "must_fail": []
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": false
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'ready: /dev/warp attached'",
+   "failed": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ],
+   "must_fail": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": false
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'member slot 0 joined'",
+   "failed": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ],
+   "must_fail": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": false
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'logged fail {\"reason\":\"table\"}'",
+   "failed": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ],
+   "must_fail": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": false
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'run ended: outcome FAIL_DETECTED'",
+   "failed": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ],
+   "must_fail": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": false
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'rt copy heartbeat FRESH -> STALE'",
+   "failed": [
+    "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE"
+   ],
+   "must_fail": [
+    "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": false
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'refused a hello from pid'",
+   "failed": [
+    "slog2 shows warpd refusing the outside process"
+   ],
+   "must_fail": [
+    "slog2 shows warpd refusing the outside process"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": false
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding \"swap: the aged copy's next start runs the fixed build\"",
+   "failed": [
+    "slog2 shows warpd recording the swap for the next start"
+   ],
+   "must_fail": [
+    "slog2 shows warpd recording the swap for the next start"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": false
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'logged horizon'",
+   "failed": [
+    "slog2 shows the fixed run reaching its horizon"
+   ],
+   "must_fail": [
+    "slog2 shows the fixed run reaching its horizon"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": true
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": false
+    }
+   ],
+   "control": "red: slog2 without its line(s) holding 'run ended: outcome NO_FAILURE'",
+   "failed": [
+    "slog2 shows the fixed run reaching its horizon"
+   ],
+   "must_fail": [
+    "slog2 shows the fixed run reaching its horizon"
+   ]
+  },
+  {
+   "as_expected": true,
+   "checks": [
+    {
+     "name": "slog2 holds warpd's own lines: ready, joined, the fail, the run's end",
+     "pass": false
+    },
+    {
+     "name": "slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd refusing the outside process",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows warpd recording the swap for the next start",
+     "pass": true
+    },
+    {
+     "name": "slog2 shows the fixed run reaching its horizon",
+     "pass": true
+    }
+   ],
+   "control": "red: one slog2 line could not be made public (dropped = 1)",
+   "failed": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ],
+   "must_fail": [
+    "slog2 holds warpd's own lines: ready, joined, the fail, the run's end"
+   ]
+  }
+ ],
+ "inputs_sha256": {
+  "evidence/fkey-final-20261212T171311Z/runs.json": "a3ba7e2bdb5eadf7ecdacab12c1388dbc33a37ec5571398013643c1007ca3588",
+  "evidence/fkey-final-20261212T171311Z/twin-fkey-panel-20261212T171312Z/bench-aged-1-20261212T171407Z.jsonl": "5fa95c0a048b259be32c42f8a50797d590f9eeb1a7b2f024c85ccb0216728d74",
+  "evidence/fkey-final-20261212T171311Z/twin-fkey-panel-20261212T171312Z/forecast-bench-aged-1-20261212T171407Z.json": "27145001ee7ca9ac9730dd2d5726e26326583d9f1be01b9269f386e056dc0ef7",
+  "evidence/fkey-final-20261212T171311Z/twin-fkey-panel-20261212T171312Z/frames.jsonl": "05bcf1dbcf49af259553564778bb8a127fd200858eeb5bdc3b7a8d037becd5bb",
+  "evidence/fkey-final-20261212T171311Z/twin-fkey-panel-20261212T171312Z/slog2.txt": "30111d0486691c00aca4449f3c452cb3c10cd93499c594fd12177a3eff20c485"
+ },
+ "kind": "slog2",
+ "rc": 0
+}

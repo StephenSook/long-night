@@ -1,0 +1,11 @@
+guest command exit: 0
+--- output ---
+real-hashes /tmp/ln/real-bf1e6403a02e-9bd755cb6cd5 ok
+real-launch warp-run --lib /tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/libwarp.so --member 0 --events --one-thread
+real-launch warpd --runmask 8 --admit-only 5107739 --exit-when-empty
+warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)
+warpd: ready path=/dev/warp pid=5120029 prio=30 runmask=0x8 log=/tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/mqtt-v2.2.0-2-20261212T155305Z.jsonl
+warpd: mode hold=0 closed_group=0 quiescence_check=1 real_clock_ties=0 allow_threads=0 admitted=1
+warpd: done outcome=FAIL_DETECTED events=51 releases=4294950 elapsed_ns=4294950000000000
+real-status /tmp/ln/real-bf1e6403a02e-9bd755cb6cd5/mqtt-v2.2.0-2-20261212T155305Z.jsonl prog=3 warpd=0
+--- end ---

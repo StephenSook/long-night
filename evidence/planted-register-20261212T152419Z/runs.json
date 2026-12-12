@@ -1,0 +1,208 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged at virtual 0, step 2 (the timer's signal) at virtual second 3",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-green-20261212T152430Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-green-20261212T152430Z",
+   "test": "register"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged at virtual 0, step 2 (the timer's signal) at virtual second 3",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-green-20261212T152448Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-green-20261212T152448Z",
+   "test": "register"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged at virtual 0, step 2 (the timer's signal) at virtual second 3",
+     "pass": true
+    },
+    {
+     "name": "no void event",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "green",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-green-20261212T152506Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-green-20261212T152506Z",
+   "test": "register"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "2d31988556a6af2ef89a76d48988d563160bece0286d44af56800ff44155748a",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged, step 2 never: the timer's signal was not delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run first because the timer event could not be delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd then ended the member, left waiting for a signal that never comes, as a stall",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-red-20261212T152524Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-red-20261212T152524Z",
+   "test": "register"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "2d31988556a6af2ef89a76d48988d563160bece0286d44af56800ff44155748a",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged, step 2 never: the timer's signal was not delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run first because the timer event could not be delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd then ended the member, left waiting for a signal that never comes, as a stall",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-red-20261212T152542Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-red-20261212T152542Z",
+   "test": "register"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "2d31988556a6af2ef89a76d48988d563160bece0286d44af56800ff44155748a",
+    "planted_register": "3a15903c86f63be658689dc911ec52e3e30df1147744a94f9226094283f61251",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1 logged, step 2 never: the timer's signal was not delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd voided the run first because the timer event could not be delivered",
+     "pass": true
+    },
+    {
+     "name": "warpd then ended the member, left waiting for a signal that never comes, as a stall",
+     "pass": true
+    },
+    {
+     "name": "warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "e55581ead3e2a710feeafaad72cbc864efc8a5e5",
+   "label": "red",
+   "log": "evidence/planted-register-20261212T152419Z/planted-register-red-20261212T152600Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-register-red-20261212T152600Z",
+   "test": "register"
+  }
+ ]
+}

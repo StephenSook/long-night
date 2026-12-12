@@ -1,0 +1,9 @@
+wrapper: usleep
+code_sha: bf1e6403a02e1424525b7fcd42d944c5708c7c74
+libwarp.so exports usleep: yes (sha256 50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b)
+libwarp-no-usleep.so exports usleep: no (sha256 4d7ba15d1eb0765017cb59133cdf0785b3151e4a627af2c10788757d53d17eca)
+wraptest imports usleep: yes (sha256 5c7e908fe0a221997e262d40173c6906d6401ce187a5cd635838ad22b9fb84ad)
+mutant leaves out (docs/coverage-chains.json): usleep TimerTimeout nanosleep
+libwarp.so exports all of them: yes
+libwarp-no-usleep.so exports none of them: yes
+static hit: yes
