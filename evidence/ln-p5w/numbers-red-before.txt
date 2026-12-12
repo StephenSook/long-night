@@ -1,0 +1,8 @@
+== before: tools/numbers.py --check at HEAD (markers only), README says 170.68
+numbers: checked 28 marker(s), 0 error(s)
+exit 0
+== after: tools/numbers.py --headlines on the same edited README
+README.md: expected the evidence's numbers in: 'fail on virtual days 170.67 and 248.55.'
+README.md:5: '170.68' is not the evidence's table_day '170.67'
+numbers: checked 51 headline phrase(s) in 6 file(s), 2 error(s)
+exit 1

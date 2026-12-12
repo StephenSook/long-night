@@ -33,6 +33,8 @@ jobs:
         run: python3 -m unittest discover -s tests/host -v
       - name: Check published numbers
         run: python3 tools/numbers.py --check
+      - name: Check headline numbers against the evidence (README, JUDGES, site page sources)
+        run: python3 tools/numbers.py --headlines
       - name: Rules were written before the runs (append-only PREREG)
         run: python3 -B -I tools/verify_evidence.py --prereg
       - name: Recheck the committed counted runs
@@ -66,6 +68,8 @@ jobs:
         run: npm run test
       - name: Build
         run: npm run build
+      - name: Check headline numbers in the built pages against the evidence
+        run: python3 ../../tools/numbers.py --headlines --pages dist
       - name: Install test browsers
         run: npx playwright install --with-deps chromium webkit
       - name: Browser tests (axe, Chromium and WebKit, 1440 and 390 px, reduced motion)
