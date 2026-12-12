@@ -30,6 +30,36 @@ records, both pidin listings, the LN-T3 output and the recording's SHA-256.
 
 Needs Python Playwright (run with a venv that has it) and ffmpeg.
 Usage: <venv>/bin/python tests/guest/film_take_ln.py <site-dist> <out> [--hold S]
+
+--take ln-t6 (the spine with F, research/private/films/LN-CAPTURE.md Step 2):
+runs `tests/guest/bench.py --wait-for-f SECONDS` as its own process and opens
+the built panel (served on 127.0.0.1) in a HEADED Chromium owned by this
+script, pointed at the live bridge through the panel's Setup form. Two page
+rules while recording, recorded in take.json: the guest date is hidden, and
+in the F block's request line the virtual-day figure is replaced by the words
+"day hidden". Nothing else on the page changes. The script fills the token
+field from .private/bench/swap-token (a password field; the token is never
+printed or logged) and moves focus out of it. Frames start once the bench
+says both copies are ALIVE and the panel shows LIVE with both cards ALIVE.
+
+  --plan a   prints READY; a person clicks the panel's dark background and
+             presses F once. The script waits for the request line.
+  --plan b   the script presses F itself (take.json: "pressed by the harness").
+
+Frames continue through the request line, the fault card, the restart and the
+"Restarted on the fixed build" line, plus --hold seconds (default 5). The
+window ends at once, without that frame, if the watchdog leaves the state it
+showed at the start or the real-time card changes (the bench's own later
+steps stop the watchdog and pause the real-time copy). Then, once the bench
+has resumed both (watchdog DOWN then UP, then the real-time line still and
+moving again, or 60 s after the watchdog's return), LN-T3b is recorded as in
+LN-T1, never after the bench has ended. The bench runs to its end and its exit
+code and evidence path go into take.json. Exit 0 when F was requested, the
+restart line was recorded, the window ended at the hold or at the bench's next
+step, LN-T3b and the encodes succeeded, and the bench exited 0.
+
+Usage: <venv>/bin/python -I tests/guest/film_take_ln.py <site-dist> <out> --take ln-t6 --plan a|b
+       [--hold S] [--wait-for-f S]
 """
 from __future__ import annotations
 
@@ -59,6 +89,9 @@ SR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(SR)
 
 WEB_PORT = 4193
+# LN-T6: tall enough for the F block's two lines, both cards, the fault card and the watchdog in
+# one frame (each frame's states.jsonl row records the page height, to check nothing was cut).
+VIEW_H = 1800
 PIDIN = "sudo -n pidin -p ventd -F '%a %b %N %p'"
 T3 = "uname -a; sudo -n pidin -F '%a %b %N %p %J' | grep -E '^ +pid |lnwatch|ventd|warpd|lnbridge'"
 T3_ARGV = ["python3", "-I", "tools/guest.py", "run", "--", T3]
@@ -71,14 +104,290 @@ def aged_running(frames) -> bool:
     return sum(1 for e, d, _ in frames if e == "breath" and d["twin"] == "aged") >= 5
 
 
-def main(argv: list[str]) -> int:
+# LN-T6's two page rules. Installed before the page's own scripts run, when the document may
+# have no element yet: the observer is set up first and adds the style once there is a place
+# for it. A MutationObserver callback runs before the next paint, so the request line's figure
+# is never drawn. window.__lnFilmRules lets the recorder check the rules are in place.
+PAGE_RULES = r"""
+(() => {
+  const fix = () => {
+    const root = document.head || document.documentElement;
+    if (root && !document.getElementById('ln-film-rules')) {
+      const style = document.createElement('style');
+      style.id = 'ln-film-rules';
+      style.textContent = '#guest-date-block { visibility: hidden !important; }';
+      root.append(style);
+    }
+    const line = document.getElementById('fkey-answer');
+    if (line && /\bday \d/.test(line.textContent))
+      line.textContent = line.textContent.replace(/\bday \d+(?:\.\d+)?/g, 'day hidden');
+  };
+  new MutationObserver(fix).observe(document, { subtree: true, childList: true, characterData: true });
+  fix();
+  window.__lnFilmRules = true;
+})();
+"""
+PAGE_RULE_NOTES = [
+    "The guest date block (#guest-date-block, a real clock) is hidden in every frame.",
+    "In the F block's request line (#fkey-answer) the virtual-day figure is replaced by the words "
+    "'day hidden' (\"Requested at virtual day hidden. ...\"). Nothing else on the page is changed.",
+]
+# What each frame reads from the page, for the take's own checks (never a time).
+PAGE_STATE = r"""() => {
+  const t = (id) => (document.getElementById(id)?.textContent ?? '').trim();
+  const shown = (id) => { const e = document.getElementById(id); return !!e && !e.hidden; };
+  const date = document.getElementById('guest-date-block');
+  return {
+    link: document.getElementById('stream-state')?.dataset.state ?? '', note: t('stream-note'),
+    rt: t('rt-state'), rt_pid: t('rt-pid'), rt_restarts: t('rt-restarts'), rt_exe: t('rt-exe'),
+    aged: t('aged-state'), aged_pid: t('aged-pid'), aged_restarts: t('aged-restarts'), aged_exe: t('aged-exe'),
+    answer: t('fkey-answer'), answer_kind: document.getElementById('fkey-answer')?.dataset.kind ?? '',
+    restart: shown('fkey-restart') ? t('fkey-restart') : '',
+    fault: shown('panel-fault') ? [t('fault-title'), t('fault-day'), t('fault-hash'),
+      shown('fault-forecast-row') ? 'Forecast interval (uncalibrated): ' + t('fault-forecast') : ''] : null,
+    fault_kicker: shown('panel-fault') ? (document.querySelector('#panel-fault')?.innerText ?? '') : '',
+    watchdog: t('panel-watchdog'), rt_line: document.getElementById('rt-line')?.getAttribute('d') ?? '',
+    aged_line: document.getElementById('aged-line')?.getAttribute('d') ?? '',
+    date_visible: !!date && getComputedStyle(date).visibility !== 'hidden',
+    figures: (document.querySelector('main')?.innerText.match(/\b\d+\.\d+\b/g) ?? []),
+    // Any "virtual day <number>" in running text (the fault card puts its day on its own line).
+    day_text: (document.querySelector('main')?.innerText.match(/virtual day [\d,]+(?:\.\d+)?/gi) ?? []),
+    rules: window.__lnFilmRules === true && !!document.getElementById('ln-film-rules'),
+    page_h: Math.ceil(document.documentElement.scrollHeight),
+  };
+}"""
+
+
+def wait_line(log: Path, text: str, proc: subprocess.Popen, bound: float) -> bool:
+    end = time.monotonic() + bound
+    while time.monotonic() < end and proc.poll() is None:
+        if text in log.read_text(errors="replace"):
+            return True
+        time.sleep(0.5)
+    return text in log.read_text(errors="replace")
+
+
+def ln_t6(args) -> int:
     from playwright.sync_api import sync_playwright
 
+    take_id = "ln-t6-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = args.out.resolve() / take_id
+    (out / "frames").mkdir(parents=True)
+    evidence = ROOT / "evidence" / "film" / take_id
+    evidence.mkdir(parents=True)
+    code_sha = git("rev-parse", "HEAD")
+    dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
+    bridge = B.url()
+    marks: list[dict] = []
+    states: list[dict] = []
+    t0 = time.monotonic()
+
+    def mark(name: str, **extra):
+        marks.append({"name": name, "t": round(time.monotonic() - t0, 3), **extra})
+
+    web = subprocess.Popen([sys.executable, "-m", "http.server", str(WEB_PORT), "--bind", "127.0.0.1",
+                            "--directory", str(args.dist.resolve())],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    bench_log = out / "bench.log"
+    bench = None
+    window = {"ended_by": None, "press": None, "restart_frame": None}
+    t3_rc = None
+    try:
+        with bench_log.open("w") as log:
+            bench = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests" / "guest" / "bench.py"),
+                                      "--wait-for-f", f"{args.wait_for_f:g}"], cwd=ROOT,
+                                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        mark("bench started")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=False)
+            ctx = browser.new_context(viewport={"width": 1280, "height": VIEW_H}, device_scale_factor=2)
+            ctx.add_init_script(PAGE_RULES)
+            page = ctx.new_page()
+            # Replay first, so the page never opens the default bridge (another guest's port),
+            # then the panel's own Setup form points it at this bench's bridge.
+            page.goto(f"http://127.0.0.1:{WEB_PORT}/panel.html?source=replay", wait_until="load")
+            if not wait_line(bench_log, "bench: both copies ALIVE; waiting", bench, 1500):
+                print("ln-t6: the bench never said both copies are ALIVE (see bench.log)")
+                return 1
+            mark("bench: both copies ALIVE")
+            page.locator("#panel-setup summary").click()
+            page.locator("#bridge-address").fill(bridge)
+            page.locator("#bridge-form button").click()
+            page.wait_for_selector("#stream-state[data-state='LIVE']", timeout=30000)
+            page.wait_for_selector("#fkey-press:not([disabled])", timeout=30000)
+            page.wait_for_function("() => ['rt-state', 'aged-state'].every((id) => "
+                                   "document.getElementById(id)?.textContent.trim() === 'ALIVE')", timeout=60000)
+            # The window ends when the watchdog leaves its state, so it must have reported first.
+            page.wait_for_function("() => document.getElementById('panel-watchdog')?.textContent.trim() === "
+                                   "'Watchdog UP'", timeout=60000)
+            if not page.evaluate("() => window.__lnFilmRules === true && !!document.getElementById('ln-film-rules')"):
+                print("ln-t6: the page rules are not in place; not recording")
+                return 1
+            page.locator("#fkey-token").fill(B.token())
+            page.evaluate("() => document.activeElement && document.activeElement.blur()")
+            page.wait_for_timeout(1500)
+            n = 0
+
+            def shot() -> dict:
+                nonlocal n
+                page.screenshot(path=str(out / "frames" / f"{n:05d}.png"))
+                st = page.evaluate(PAGE_STATE)
+                st["n"] = n
+                marks.append({"name": "frame", "n": n, "t": round(time.monotonic() - t0, 3)})
+                n += 1
+                return st
+
+            mark("recording starts")
+            first = shot()
+            states.append(first)
+            start_watchdog, start_rt = first["watchdog"], (first["rt"], first["rt_pid"], first["rt_restarts"])
+            if args.plan == "a":
+                print("READY", flush=True)
+            restart_seen = None
+            pressed = False
+            # The real-time line's normal gap between redraws, for LN-T3b's pause detector below.
+            rt_changed, rt_gap = time.monotonic(), 0.0
+            bound = time.monotonic() + args.wait_for_f + 1800
+            while time.monotonic() < bound and bench.poll() is None:
+                if args.plan == "b" and not pressed and n >= 15:
+                    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+                    page.keyboard.press("f")
+                    pressed = True
+                    mark("F pressed by the harness")
+                st = shot()
+                if st["watchdog"] != start_watchdog or (st["rt"], st["rt_pid"], st["rt_restarts"]) != start_rt:
+                    window["ended_by"] = f"left the window at frame {st['n']}: watchdog {st['watchdog']!r}, " \
+                                         f"real-time card {st['rt']} {st['rt_pid']} {st['rt_restarts']}"
+                    marks[-1]["dropped"] = True
+                    break
+                states.append(st)
+                if st["rt_line"] != states[-2]["rt_line"]:
+                    rt_gap = max(rt_gap, time.monotonic() - rt_changed)
+                    rt_changed = time.monotonic()
+                if st["answer"] and st["answer_kind"] != "wait" and window["press"] is None:
+                    window["press"] = {"frame": st["n"], "line": st["answer"], "kind": st["answer_kind"]}
+                    mark("request line shown", frame=st["n"])
+                if st["restart"] and restart_seen is None:
+                    restart_seen = time.monotonic()
+                    window["restart_frame"] = st["n"]
+                    mark("restart line shown", frame=st["n"])
+                if restart_seen is not None and time.monotonic() - restart_seen >= args.hold:
+                    window["ended_by"] = "hold done"
+                    break
+            mark("recording ends", reason=window["ended_by"])
+            # LN-T3b once the bench has resumed what its later steps stop: the watchdog DOWN then
+            # UP, then the real-time line still and moving again (its heartbeat check).
+            # A pause is the line still for four times its longest normal gap, at least 1 s (the
+            # bench's real-time pause is short). If none is seen within 60 s of the watchdog's
+            # return, the bench is past those steps and waits for the fixed build's horizon with
+            # every process running, so LN-T3b is recorded then.
+            pause = max(4 * rt_gap, 1.0)
+            seen_down = seen_up = paused = resumed = False
+            up_at = None
+            last_d, last_change = None, time.monotonic()
+            quiet_end = time.monotonic() + 600
+            while time.monotonic() < quiet_end and bench.poll() is None and not resumed:
+                st = page.evaluate(PAGE_STATE)
+                seen_down = seen_down or st["watchdog"] == "Watchdog DOWN"
+                if not seen_up and seen_down and st["watchdog"] == "Watchdog UP":
+                    seen_up, up_at = True, time.monotonic()
+                if st["rt_line"] != last_d:
+                    resumed = seen_up and paused
+                    last_d, last_change = st["rt_line"], time.monotonic()
+                elif seen_up and time.monotonic() - last_change > pause:
+                    paused = True
+                if up_at is not None and time.monotonic() - up_at > 60:
+                    break
+                time.sleep(0.1)
+            mark("LN-T3b quiet moment", watchdog_down_up=seen_up, rt_paused_and_resumed=resumed)
+            browser.close()
+        if bench.poll() is not None:
+            print("ln-t6: the bench ended before LN-T3b; its processes are gone, so it is not recorded")
+            return 1
+        mark("LN-T3 terminal recording starts")
+        term = subprocess.Popen(["script", "-q", "-r", str(out / "ln-t3.script"), *T3_ARGV], cwd=ROOT,
+                                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            t3_rc = term.wait(timeout=240)
+        except subprocess.TimeoutExpired:
+            term.kill()
+            t3_rc = term.wait()
+        term.stdin.close()
+        mark("LN-T3 terminal recording ends", exit_status=t3_rc)
+        bench_rc = bench.wait(timeout=args.wait_for_f + 3600)
+    finally:
+        if bench is not None and bench.poll() is None:
+            bench.terminate()
+            bench.wait()
+        web.terminate()
+        web.wait()
+    mark("bench ended", rc=bench_rc)
+    text = bench_log.read_text(errors="replace")
+    bench_ev = next((ln.split()[1] for ln in text.splitlines() if ln.startswith("evidence: ")), None)
+
+    (out / "marks.json").write_text(json.dumps(marks, indent=1) + "\n")
+    (out / "states.jsonl").write_text("".join(json.dumps(st) + "\n" for st in states))
+    raw = (out / "ln-t3.script").read_bytes()
+    (evidence / "ln-t3.txt").write_text(SR.text(SR.parse(raw)))
+    (evidence / "ln-t3-terminal.json").write_text(json.dumps({
+        "recording": "macOS script -r, kept with the private captures",
+        "recording_sha256": hashlib.sha256(raw).hexdigest(), "argv": T3_ARGV, "exit_status": t3_rc,
+        "label": T3_LABEL,
+    }, indent=1) + "\n")
+    t3_enc = SR.render(out / "ln-t3.script", out / "ln-t3-terminal", T3_LINE, T3_LABEL, hold=4.0)
+    frames = [m for m in marks if m["name"] == "frame" and not m.get("dropped")]
+    lines = []
+    for i, fr in enumerate(frames):
+        dur = (frames[i + 1]["t"] - fr["t"]) if i + 1 < len(frames) else 0.1
+        lines += [f"file 'frames/{fr['n']:05d}.png'", f"duration {dur:.3f}"]
+    lines.append(f"file 'frames/{frames[-1]['n']:05d}.png'")
+    (out / "concat.txt").write_text("\n".join(lines) + "\n")
+    enc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                          "-i", "concat.txt", "-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0",
+                          "-fps_mode", "vfr", "take.mkv"], cwd=out)
+    (evidence / "take.json").write_text(json.dumps({
+        "take": "ln-t6", "take_id": take_id, "commit": code_sha,
+        "tree": "clean" if not dirty.strip() else "uncommitted changes: " + " ".join(
+            ln[3:] for ln in dirty.splitlines()),
+        "bench": {"argv": ["python3", "-I", "tests/guest/bench.py", "--wait-for-f", f"{args.wait_for_f:g}"],
+                  "exit_status": bench_rc, "evidence": bench_ev},
+        "pressed_by": "pressed by the harness" if args.plan == "b" else "plan A: a person at the keyboard",
+        "page": {"url": f"http://127.0.0.1:{WEB_PORT}/panel.html?source=replay, then Setup: {bridge}",
+                 "browser": "Chromium, headed", "viewport": [1280, VIEW_H], "scale": 2, "rules": PAGE_RULE_NOTES},
+        "window": {"frames": len(frames), "ended_by": window["ended_by"], "request_line": window["press"],
+                   "restart_line_frame": window["restart_frame"],
+                   "first": states[0] if states else None, "last": states[-1] if states else None},
+        "ln_t3": {"exit_status": t3_rc, "render_rc": t3_enc},
+        "encode_rc": enc.returncode,
+    }, indent=1) + "\n")
+    print(f"take: {out} ({len(frames)} frames, ffmpeg rc {enc.returncode})")
+    print(f"evidence: {evidence.relative_to(ROOT)}; bench rc {bench_rc}, bench evidence {bench_ev}")
+    print(f"window ended by: {window['ended_by']}; LN-T3 exit {t3_rc}, render rc {t3_enc}")
+    # After the restart line the window ends at the hold, or earlier when the bench's own next
+    # step (the watchdog stopped) reaches the picture: both are the end the take asks for.
+    ended_well = window["ended_by"] == "hold done" or (
+        window["restart_frame"] is not None and (window["ended_by"] or "").startswith("left the window"))
+    ok = (enc.returncode == 0 and t3_rc == 0 and t3_enc == 0 and bench_rc == 0 and ended_well
+          and window["press"] is not None and window["press"]["kind"] == "requested")
+    return 0 if ok else 1
+
+
+def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dist", type=Path)
     ap.add_argument("out", type=Path)
-    ap.add_argument("--hold", type=float, default=10.0)
+    ap.add_argument("--hold", type=float, default=None)
+    ap.add_argument("--take", choices=["ln-t1", "ln-t6"], default="ln-t1")
+    ap.add_argument("--plan", choices=["a", "b"], help="ln-t6: a, a person presses F; b, the script does")
+    ap.add_argument("--wait-for-f", type=float, default=900.0, help="ln-t6: the bench's wait for F")
     args = ap.parse_args(argv)
+    if args.take == "ln-t6":
+        if args.plan is None:
+            ap.error("--take ln-t6 needs --plan a or --plan b")
+        args.hold = 5.0 if args.hold is None else args.hold
+        return ln_t6(args)
+    args.hold = 10.0 if args.hold is None else args.hold
+    from playwright.sync_api import sync_playwright
     take_id = "ln-t1-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = args.out.resolve() / take_id
     (out / "frames").mkdir(parents=True)
