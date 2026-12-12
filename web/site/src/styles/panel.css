@@ -104,6 +104,8 @@
 .panel-twin .pill[data-state="ALIVE"] { color: var(--ok); }
 .panel-twin .pill[data-state="STOPPED"] { background: var(--alarm-deep); color: var(--paper); }
 .panel-twin .pill[data-state="RESTARTING"] { color: var(--lamp); }
+/* A run that reached its horizon: the bridge says STOPPED, the run's own record says it ended well. */
+.panel-twin .pill[data-state="ENDED"] { background: var(--ok); color: var(--ink); }
 .panel-trace {
   position: relative;
   isolation: isolate;
@@ -159,7 +161,22 @@
 .panel-fault-facts dt { font-weight: 700; }
 .panel-fault-facts dd { overflow-wrap: anywhere; }
 #fault-day { font-size: clamp(1.55rem, 1.05rem + 1.7vw, 2.6rem); font-weight: 600; line-height: 1.1; }
-#fault-hash { font-size: clamp(.76rem, .67rem + .4vw, 1rem); }
+#fault-hash, #horizon-hash { font-size: clamp(.76rem, .67rem + .4vw, 1rem); }
+/* The recorded F press holds the fault's place until the fault arrives, so nothing below it moves. */
+.panel-fault-wait[data-kind="press"] { border-style: solid; border-color: var(--ok); color: var(--paper); text-align: center; }
+.panel-horizon {
+  display: grid;
+  grid-template-columns: minmax(185px, .6fr) 1.4fr;
+  align-items: center;
+  gap: 12px 24px;
+  padding: clamp(12px, 1.6vw, 22px);
+  border: var(--stroke-bold) solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--ok);
+  color: var(--ink);
+  box-shadow: 5px 5px 0 var(--twilight);
+}
+.panel-horizon h2 { margin-top: 9px; font-size: clamp(1.55rem, 1.12rem + 1.6vw, 2.45rem); }
 .panel-twin[data-state="STOPPED"] .panel-trace { background-color: #2a0c0a; }
 
 .panel-ledger { display: grid; gap: 12px; padding: clamp(12px, 1.6vw, 22px); border: var(--stroke) solid var(--paper); border-radius: var(--radius); }
@@ -184,7 +201,7 @@
 .panel-prototype { color: var(--moon); font-size: .88rem; }
 
 @media (max-width: 620px) {
-  .panel-twins, .panel-fault, .panel-fkey, .ledger-facts div { grid-template-columns: 1fr; }
+  .panel-twins, .panel-fault, .panel-horizon, .panel-fkey, .ledger-facts div { grid-template-columns: 1fr; }
   .panel-heading { flex-wrap: wrap; }
   /* Two steps to a row on a phone, and room held for three rows of them. */
   .panel-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

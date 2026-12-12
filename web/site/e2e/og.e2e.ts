@@ -21,6 +21,8 @@ test('writes the link preview image from real frames', async ({ page }, info) =>
   const clock = await page.locator('#machine .machine-screen').screenshot()
 
   await page.goto('/panel?source=replay')
+  // The committed image shows the watchdog bench after its restart. Pick it, so a rewrite shows the same frames.
+  await page.locator('#bench-picker button', { hasText: 'Twin bench with the watchdog test' }).click()
   await page.locator('.panel-step').nth(3).click()
   await expect(page.locator('#aged-pid')).toHaveText('22392864')
   const twins = await page.locator('.panel-twins').screenshot()

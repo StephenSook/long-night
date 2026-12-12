@@ -1,5 +1,6 @@
 import './styles/panel.css'
-import { benchSteps, benchStory, loadBenches, virtualDay, type Bench, type BenchStep } from './bench'
+import { agedRun, benchSteps, benchStory, horizonRun, loadBenches, virtualDay, type AgedRun, type Bench,
+  type BenchStep } from './bench'
 import { alreadyRequested, fkeyView, isFKeyPress, restartLine, sendSwap, tokenKey, tokenProblem, type Press,
   type SwapAnswer } from './panel-fkey'
 import { bridgeAddress, defaultBridge, faultHashRow, guestDateView, PanelLink, startMode, type Fault, type Hello,
@@ -29,6 +30,8 @@ let selectedBridge = bridgeAddress(defaultBridge)
 let linkState: LinkState = 'CONNECTING'
 let lastGuestDate: string | undefined
 let recorded = false
+/** The recorded bench being replayed, for the facts its run records add. */
+let replayBench: Bench | undefined
 /** The F key's state, for the current connection only. */
 let liveHello = false
 let agedNow: Twin | undefined
@@ -40,7 +43,7 @@ class Trace {
   private points: { seq: number; value: number }[] = []
   private dirty = false
   private alive: Twin | undefined
-  private state: Twin['state'] | 'NO DATA' = 'NO DATA'
+  private state: Twin['state'] | 'NO DATA' | 'ENDED' = 'NO DATA'
   private line: Element
   private empty: HTMLElement
   private chip: HTMLElement
@@ -59,6 +62,13 @@ class Trace {
   }
 
   get running() { return this.state === 'ALIVE' }
+
+  /** A run that reached its horizon. The bridge marks it STOPPED; its own record says it ended well. */
+  finish(text: string) {
+    this.status('ENDED')
+    this.clear()
+    this.empty.textContent = text
+  }
 
   status(state: Trace['state']) {
     this.state = state
@@ -93,7 +103,8 @@ class Trace {
   }
 
   sample(seq: number, value: number) {
-    if (this.state === 'STOPPED' || this.state === 'RESTARTING' || seq <= (this.points.at(-1)?.seq ?? -1)) return
+    if (this.state === 'STOPPED' || this.state === 'RESTARTING' || this.state === 'ENDED' ||
+      seq <= (this.points.at(-1)?.seq ?? -1)) return
     this.points.push({ seq, value })
     if (this.points.length > windowSamples) this.points.shift()
     this.dirty = true
@@ -282,6 +293,7 @@ function reset() {
   cancel()
   hello = undefined
   recorded = false
+  replayBench = undefined
   connection++
   liveHello = false
   agedNow = undefined
@@ -306,6 +318,42 @@ function reset() {
 function hideFault() {
   faultCard.hidden = true
   faultWait.hidden = false
+  drawPress(false)
+  drawHorizon(undefined)
+  byId('aged-build-row').hidden = true
+}
+
+/** The recorded F press, in the fault's place until the fault arrives, then as a row on the fault card. */
+function drawPress(shown: boolean) {
+  const press = shown ? replayBench?.fkey : undefined
+  faultWait.textContent = press ?
+    `F pressed in the live panel. ${press.answer ?? `warpd recorded it at virtual day ${press.virtualDay}.`}` :
+    'No fault reported so far.'
+  if (press) faultWait.dataset.kind = 'press'
+  else delete faultWait.dataset.kind
+  byId('fault-press-row').hidden = !press
+  byId('fault-press').textContent = press ? `Virtual day ${press.virtualDay}, before this fault` : ''
+}
+
+/** The fixed run's end, from its own log: outcome, exit, binary and event hash. */
+function drawHorizon(run: AgedRun | undefined) {
+  const card = byId('panel-horizon')
+  card.hidden = !run
+  if (!run || run.horizonDay === null) return
+  byId('horizon-title').textContent = `${run.binary} reached virtual day ${run.horizonDay.toLocaleString('en-US')}`
+  byId('horizon-outcome').textContent = `${run.outcome}, ${run.events.toLocaleString('en-US')} events`
+  byId('horizon-exit').textContent = String(run.exit)
+  byId('horizon-exe').textContent = run.exeSha256
+  byId('horizon-hash').textContent = run.eventSha256
+}
+
+/** The aged copy's build, named only where a run record for this PID names the binary the frame shows. */
+function drawBuild(twin: Twin) {
+  const run = replayBench ? agedRun(replayBench, twin.pid) : undefined
+  const named = run && run.exeSha256 === twin.exe_sha256 ? run : undefined
+  byId('aged-build-row').hidden = !named
+  byId('aged-build').textContent = !named ? '' :
+    named.build === 'fixed' ? `${named.binary}, the fixed build` : `${named.binary}, with the planted fault`
 }
 
 function showFault(fault: Fault) {
@@ -349,6 +397,7 @@ function applyEvent(event: PanelEvent) {
       if (event.twin === 'aged') {
         agedNow = event
         drawRestart()
+        drawBuild(event)
       }
       break
     case 'fault':
@@ -463,6 +512,17 @@ function drawLedger(bench: Bench) {
     facts.append(fact('Planted fault', `${told.fault.defect === 'table' ? 'Alarm table full' : 'Counter wrap'} on virtual day ${virtualDay(told.fault)}.`))
   }
   if (told.watchdog.length) facts.append(fact('Watchdog', told.watchdog.join(', then ')))
+  if (bench.fkey) {
+    const press = bench.fkey
+    facts.append(fact('F key', `A test browser pressed F in the live panel. warpd recorded it on virtual day ${press.virtualDay}, ` +
+      `before the fault. The bench also sent ${press.refused} planted presses without the right token or from inside the guest: ` +
+      `all refused. Records: ${press.panelSource ?? press.source}.`))
+  }
+  for (const [number, run] of (bench.agedRuns ?? []).entries()) {
+    const end = run.horizonDay !== null ? `reached virtual day ${run.horizonDay.toLocaleString('en-US')}` : `failed on virtual day ${run.endDay}`
+    facts.append(fact(`Aged run ${number + 1}`, `${run.binary} (${run.build}), PID ${run.pid}: ${run.outcome}, ${end}, exit ${run.exit}, ` +
+      `${run.events.toLocaleString('en-US')} events. Log: ${run.log}.`))
+  }
   if (bench.checks) {
     facts.append(fact('Bench checks', `${bench.checks.passed} of ${bench.checks.total} passed, in ${bench.checks.source}.`))
   }
@@ -526,8 +586,9 @@ async function replay(fromStep?: number) {
     benches ??= await loadBenches(fetch, controller.signal)
     if (controller.signal.aborted) return
     const bench = benches[benchAt] ?? benches[0]
+    replayBench = bench
     const steps = benchSteps(bench)
-    showLink('REPLAY', 'QNX GUEST, recorded bench. PIDs, restarts, the fault and the watchdog are as recorded. Breath shapes are illustrative.')
+    showLink('REPLAY', 'Replay of a recorded run on the QNX 8.0 guest in QEMU. PIDs, restarts, builds, the fault and the watchdog are as recorded. Breath shapes are illustrative.')
     replayFile.textContent = `REPLAY / QNX GUEST / ${bench.source}`
     replayFile.hidden = false
     drawPicker()
@@ -548,6 +609,10 @@ async function replay(fromStep?: number) {
       for (applied += 1; applied <= step.through; applied++) applyEvent(bench.events[applied])
       applied = step.through
       current = index
+      drawPress(steps.slice(0, index + 1).some((told) => told.kind === 'press'))
+      const ended = step.kind === 'horizon' ? horizonRun(bench, bench.events[step.through]) : undefined
+      drawHorizon(ended)
+      if (ended?.horizonDay != null) traces.aged.finish(`Reached virtual day ${ended.horizonDay.toLocaleString('en-US')}`)
       for (const [at, item] of Array.from(stepList.children).entries()) {
         item.classList.toggle('done', at < index)
         item.querySelector('button')?.setAttribute('aria-current', at === index ? 'step' : 'false')

@@ -1,0 +1,128 @@
+...EE.EEEEEEEEE
+======================================================================
+ERROR: test_each_aged_run_is_read_from_its_own_log (tests.host.test_site_bench_frames.FKeyDefault.test_each_aged_run_is_read_from_its_own_log)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 68, in test_each_aged_run_is_read_from_its_own_log
+    first, second = self.bench["aged_runs"]
+                    ~~~~~~~~~~^^^^^^^^^^^^^
+KeyError: 'aged_runs'
+
+======================================================================
+ERROR: test_the_fkey_bench_is_the_default_and_first (tests.host.test_site_bench_frames.FKeyDefault.test_the_fkey_bench_is_the_default_and_first)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 54, in test_the_fkey_bench_is_the_default_and_first
+    self.assertEqual(self.index["default"], FKEY_ID)
+                     ~~~~~~~~~~^^^^^^^^^^^
+KeyError: 'default'
+
+======================================================================
+ERROR: test_the_press_comes_from_the_bridge_and_panel_records (tests.host.test_site_bench_frames.FKeyDefault.test_the_press_comes_from_the_bridge_and_panel_records)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 59, in test_the_press_comes_from_the_bridge_and_panel_records
+    fkey = self.bench["fkey"]
+           ~~~~~~~~~~^^^^^^^^
+KeyError: 'fkey'
+
+======================================================================
+ERROR: test_a_default_given_as_an_unlisted_fkey_folder_is_added_first (tests.host.test_site_bench_frames.FKeyRefusals.test_a_default_given_as_an_unlisted_fkey_folder_is_added_first)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 163, in test_a_default_given_as_an_unlisted_fkey_folder_is_added_first
+    index = json.loads(bench_evidence.build(config, tmp))
+                       ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_a_changed_log_byte (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_changed_log_byte)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 142, in test_refuses_a_changed_log_byte
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_a_fault_hash_that_is_not_the_runs_own (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_fault_hash_that_is_not_the_runs_own)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 129, in test_refuses_a_fault_hash_that_is_not_the_runs_own
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_a_fixed_run_that_did_not_exit_cleanly (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_fixed_run_that_did_not_exit_cleanly)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 149, in test_refuses_a_fixed_run_that_did_not_exit_cleanly
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_a_press_recorded_after_the_fault (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_press_recorded_after_the_fault)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 122, in test_refuses_a_press_recorded_after_the_fault
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_a_restart_on_a_binary_the_build_record_does_not_name (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_restart_on_a_binary_the_build_record_does_not_name)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 135, in test_refuses_a_restart_on_a_binary_the_build_record_does_not_name
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_refuses_an_unknown_default (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_an_unknown_default)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 175, in test_refuses_an_unknown_default
+    bench_evidence.build(config, tmp)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+======================================================================
+ERROR: test_the_untouched_copy_builds (tests.host.test_site_bench_frames.FKeyRefusals.test_the_untouched_copy_builds)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/tests/host/test_site_bench_frames.py", line 109, in test_the_untouched_copy_builds
+    bench = json.loads(bench_evidence.build(config, tmp))["benches"][0]
+                       ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "<repo>/web/site/scripts/bench_evidence.py", line 71, in build
+    bench_id = entry["id"]
+               ~~~~~^^^^^^
+TypeError: string indices must be integers, not 'str'
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.059s
+
+FAILED (errors=11)

@@ -1,0 +1,114 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/site-content" without a file extension (vite.config.ts:4:66). Add the file extension
+  - import "./how-diagram" without a file extension (src/site-content.ts:2:28). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 <repo>/web/site
+
+ ❯ tests/bench.test.ts (14 tests | 4 failed) 7ms
+     × carries the recorded press and both aged runs, read from the bench records 2ms
+     × puts the run's own event hash and forecast on the fault 0ms
+     × walks the press, the fault, the restart on the fixed build and the horizon in recorded order 1ms
+     × refuses an F-key entry whose added facts break their shape 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/bench.test.ts > the F-key bench, the default replay > carries the recorded press and both aged runs, read from the bench records
+AssertionError: expected undefined to deeply equal { …(6) }
+
+- Expected:
+{
+  "answer": "Requested at virtual day 25.534722. The aged copy's next start runs the fixed build.",
+  "panelSource": "evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json",
+  "refused": 4,
+  "source": "evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/fkey.json",
+  "status": 200,
+  "virtualDay": "25.534722",
+}
+
++ Received:
+undefined
+
+ ❯ tests/bench.test.ts:91:23
+     89|   it('carries the recorded press and both aged runs, read from the ben…
+     90|     expect(fkey.title).toBe('F key, then the fixed build to virtual da…
+     91|     expect(fkey.fkey).toEqual({
+       |                       ^
+     92|       source: 'evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/fk…
+     93|       panelSource: 'evidence/fkey-panel/twin-fkey-panel-20261212T03073…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/bench.test.ts > the F-key bench, the default replay > puts the run's own event hash and forecast on the fault
+AssertionError: expected 'b7fa115f14a21f4d1e9f37e0faf34802dbd7a…' to be undefined // Object.is equality
+
+- Expected:
+undefined
+
++ Received:
+"b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb"
+
+ ❯ tests/bench.test.ts:109:41
+    107|     const story = benchStory(fkey)
+    108|     expect(story.fault && virtualDay(story.fault)).toBe('170.666667')
+    109|     expect(story.fault?.receipt_sha256).toBe(fkey.agedRuns?.[0].eventS…
+       |                                         ^
+    110|     expect(story.fault?.forecast_interval).toEqual([170.666667, 170.66…
+    111|     expect(faultHashRow(story.fault as Fault, true)).toEqual({ label: …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/bench.test.ts > the F-key bench, the default replay > walks the press, the fault, the restart on the fixed build and the horizon in recorded order
+AssertionError: expected [ 'Both copies alive', …(6) ] to deeply equal [ 'Both copies alive', …(7) ]
+
+- Expected
++ Received
+
+  [
+    "Both copies alive",
+-   "F pressed on virtual day 25.534722",
+    "Planted fault on virtual day 170.666667",
+    "ventd-aged stopped",
+-   "ventd-aged is back on the fixed build",
++   "ventd-aged is back",
+    "Watchdog down",
+    "Watchdog up again",
+-   "Fixed build reached virtual day 3,652",
++   "ventd-aged stopped",
+  ]
+
+ ❯ tests/bench.test.ts:119:45
+    117|   it('walks the press, the fault, the restart on the fixed build and t…
+    118|     const steps = benchSteps(fkey)
+    119|     expect(steps.map((step) => step.title)).toEqual([
+       |                                             ^
+    120|       'Both copies alive', 'F pressed on virtual day 25.534722', 'Plan…
+    121|       'ventd-aged stopped', 'ventd-aged is back on the fixed build', '…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/bench.test.ts > the F-key bench, the default replay > refuses an F-key entry whose added facts break their shape
+AssertionError: expected [Function] to throw an error
+
+- Expected:
+null
+
++ Received:
+undefined
+
+ ❯ tests/bench.test.ts:151:38
+    149|     const noDay = index()
+    150|     noDay.benches[0].fkey.virtual_day = 'soon'
+    151|     expect(() => readBenches(noDay)).toThrow('F press')
+       |                                      ^
+    152|     const badRun = index()
+    153|     badRun.benches[0].aged_runs[1].event_sha256 = 'x'
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 10 passed (14)
+   Start at  09:44:35
+   Duration  107ms (transform 32ms, setup 0ms, import 41ms, tests 7ms, environment 0ms)
+
