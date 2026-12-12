@@ -355,6 +355,37 @@ class PanelFTest(unittest.TestCase):
         self.assertGreaterEqual(len(reads), 2, "the bridge's log was read once only")
         self.assertEqual([(e, d["twin"]) for e, d, _ in stream.frames], [("twin", "aged")] * 4)
 
+    def test_a_frame_cut_by_the_deadline_is_finished_by_the_next_wait(self):
+        import bench
+
+        class Clock:
+            now = 0.0
+
+            def monotonic(self):
+                return self.now
+
+        clock = Clock()
+
+        class Lines:
+            lines = [b'event: fault\n', b'data: {"v":1,"twin":"aged","defect":"table"}\n', b'\n',
+                     b'event: twin\n', b'data: {"v":1,"twin":"aged"}\n', b'\n']
+
+            def readline(self):
+                clock.now += 0.3
+                return self.lines.pop(0) if self.lines else b""
+
+        stream = Stream.__new__(Stream)
+        stream.resp, stream.frames, stream.aborted, stream.broken, stream.silences = Lines(), [], False, False, 0
+        saved = bench.time
+        bench.time = clock
+        try:
+            stream.until(lambda frames: False, 0.5)  # ends after the fault's data line, before its blank line
+            self.assertEqual(stream.frames, [])
+            stream.until(lambda frames: len(frames) >= 2, 5)
+        finally:
+            bench.time = saved
+        self.assertEqual([e for e, _, _ in stream.frames], ["fault", "twin"])
+
     def test_wait_for_f_goes_with_neither_no_fkey_nor_fault(self):
         for argv in (["--wait-for-f", "60", "--no-fkey"], ["--wait-for-f", "60", "--fault", "rt"],
                      ["--wait-for-f", "0"], ["--wait-for-f", "-5"]):

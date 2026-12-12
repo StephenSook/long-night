@@ -508,41 +508,46 @@ class Stream:
         """
         deadline = time.monotonic() + seconds
         next_check = time.monotonic() + every
-        event, data, size = None, None, 0
-        while time.monotonic() < deadline:
-            if done(self.frames):
-                return True
-            if abort is not None and time.monotonic() >= next_check:
-                if abort():
-                    self.aborted = True
+        # A frame that a return cut short (done, abort or the deadline between its lines)
+        # is finished by the next call instead of being dropped.
+        event, data, size = getattr(self, "partial", (None, None, 0))
+        try:
+            while time.monotonic() < deadline:
+                if done(self.frames):
+                    return True
+                if abort is not None and time.monotonic() >= next_check:
+                    if abort():
+                        self.aborted = True
+                        return False
+                    next_check = time.monotonic() + every
+                if self.broken:
+                    return done(self.frames)
+                try:
+                    raw = self.resp.readline()
+                except (TimeoutError, OSError) as error:
+                    # Heartbeats come every 400 ms, so 5 s of silence is a defect.
+                    # A timed-out response cannot be read again: record the
+                    # silence (a check fails on it) and stop reading this stream.
+                    self.silences += isinstance(error, TimeoutError)
+                    self.broken = True
+                    tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
+                    print(f"bench: the stream stopped ({error}) after {len(self.frames)} frames; last: {tail}",
+                          file=sys.stderr)
+                    return done(self.frames)
+                if not raw:
                     return False
-                next_check = time.monotonic() + every
-            if self.broken:
-                return done(self.frames)
-            try:
-                raw = self.resp.readline()
-            except (TimeoutError, OSError) as error:
-                # Heartbeats come every 400 ms, so 5 s of silence is a defect.
-                # A timed-out response cannot be read again: record the
-                # silence (a check fails on it) and stop reading this stream.
-                self.silences += isinstance(error, TimeoutError)
-                self.broken = True
-                tail = [(e, d.get("twin"), d.get("state")) for e, d, _ in self.frames[-12:]]
-                print(f"bench: the stream stopped ({error}) after {len(self.frames)} frames; last: {tail}",
-                      file=sys.stderr)
-                return done(self.frames)
-            if not raw:
-                return False
-            size += len(raw)
-            line = raw.decode("utf-8").rstrip("\r\n")
-            if line.startswith("event: "):
-                event = line[7:]
-            elif line.startswith("data: "):
-                data = json.loads(line[6:])
-            elif line == "" and event is not None:
-                self.frames.append((event, data, size))
-                event, data, size = None, None, 0
-        return done(self.frames)
+                size += len(raw)
+                line = raw.decode("utf-8").rstrip("\r\n")
+                if line.startswith("event: "):
+                    event = line[7:]
+                elif line.startswith("data: "):
+                    data = json.loads(line[6:])
+                elif line == "" and event is not None:
+                    self.frames.append((event, data, size))
+                    event, data, size = None, None, 0
+            return done(self.frames)
+        finally:
+            self.partial = (event, data, size)
 
     def close(self):
         self.resp.close()
@@ -836,7 +841,8 @@ def run_bench(args) -> int:
             recorded = [s for s in bridge_swaps(err) if s["warpctl_exit"] == 0]
             fkey = bool(recorded)
             swap = answer_from_log(recorded[0]) if recorded else {}
-            print(f"bench: {'F from the panel: warpd recorded it' if fkey else 'no F from the panel'}", flush=True)
+            print(f"bench: {'an F from outside the bench: warpd recorded it' if fkey else 'no F from outside the bench'}",
+                  flush=True)
         elif fkey and both_alive(stream.frames):
             swap = post_swap(token())
         # The first run fails on its day and SLM restarts the copy. slogger2
@@ -887,12 +893,13 @@ def run_bench(args) -> int:
     (out / "placement.txt").write_text(placed)
     public_slog2, dropped = slog2_public(slog2)
     (out / "slog2.txt").write_text(public_slog2)
-    bridge_err = (private / "lnbridge.err").read_text() if (private / "lnbridge.err").exists() else ""
+    bridge_log = private / "lnbridge.err"
+    bridge_err = bridge_log.read_text() if bridge_log.exists() else ""
     # With --wait-for-f the bench knows only that an F reached warpd from outside the bench; the
     # browser's own record (fkey_panel.py) says it was the panel. Every warpctl the bridge ran,
     # read again at the end, sits beside it, so a press after the wait ended is not hidden.
     outside = {"pressed_by": "outside the bench" if fkey else None,
-               "bridge_swaps_at_end": bridge_swaps(bridge_err)} if panel else {}
+               "bridge_swaps_at_end": bridge_swaps(bridge_err) if bridge_log.exists() else None} if panel else {}
     (out / "fkey.json").write_text(json.dumps({"pressed": fkey, **outside, **swap, "planted_refusals": planted},
                                               indent=1, sort_keys=True) + "\n")
     (out / "heartbeat.json").write_text(json.dumps({k: v for k, v in heart.items() if k != "pid"}, indent=1,
@@ -1014,8 +1021,10 @@ def run_bench(args) -> int:
              all(d["exe_sha256"] == vfaulty for d in aged_frames if d["state"] == "ALIVE")),
         ]
         if panel:
+            # Read from the bridge's own log, which must have been pulled and be this bridge's.
             checks += [("no F key: the bridge never ran warpctl (no F reached warpd)",
-                        not bridge_swaps(bridge_err) and "swap: the aged copy" not in public_slog2)]
+                        "lnbridge: ready" in bridge_err and not bridge_swaps(bridge_err)
+                        and "swap: the aged copy" not in public_slog2)]
     for name, ok in checks:
         print(f"{'PASS' if ok else 'FAIL'} {name}")
     rc = 0 if checks and all(ok for _, ok in checks) else 1
@@ -1023,7 +1032,7 @@ def run_bench(args) -> int:
         print(f"trial: {out.relative_to(ROOT).as_posix()} rc={rc}")
         return rc
     record(evidence / "runs.json", {
-        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, **({"f_from": "outside the bench (--wait-for-f)"} if panel else {}),
+        "run_id": run_id, "code_sha": code_sha, "fkey": fkey, **({"f_mode": "wait-for-f"} if panel else {}),
         "binary_sha256": hashes, "config_sha256": config,
         "stopped_boot_bench": stopped_boot, "checks": [{"name": n, "pass": ok} for n, ok in checks],
         "aged_runs": [{"run_id": r, "status": st} for r, st in statuses], "rc": rc})
