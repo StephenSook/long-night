@@ -1,0 +1,472 @@
+{
+ "runs": [
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "green",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-green-20261212T153658Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-green-20261212T153658Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "green",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-green-20261212T153719Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-green-20261212T153719Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "green",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-green-20261212T153740Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-green-20261212T153740Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "one uncovered event under the warpd slot, for member 0 thread 0 in NANOSLEEP",
+     "pass": true
+    },
+    {
+     "name": "virtual time held across the escaped wait; the libwarp sleep landed one day later",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the uncovered wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "red",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-red-20261212T153801Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-red-20261212T153801Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "one uncovered event under the warpd slot, for member 0 thread 0 in NANOSLEEP",
+     "pass": true
+    },
+    {
+     "name": "virtual time held across the escaped wait; the libwarp sleep landed one day later",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the uncovered wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "red",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-red-20261212T153824Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-red-20261212T153824Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "one uncovered event under the warpd slot, for member 0 thread 0 in NANOSLEEP",
+     "pass": true
+    },
+    {
+     "name": "virtual time held across the escaped wait; the libwarp sleep landed one day later",
+     "pass": true
+    },
+    {
+     "name": "one void event under the warpd slot names the uncovered wait",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say VOID",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "red",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-red-20261212T153846Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-red-20261212T153846Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "dlsym(RTLD_NEXT) from a library loaded after libwarp landed in libwarp.so (not an escape on this guest)",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "next",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-next-20261212T153909Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-next-20261212T153909Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "dlsym(RTLD_NEXT) from a library loaded after libwarp landed in libwarp.so (not an escape on this guest)",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "next",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-next-20261212T153931Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-next-20261212T153931Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "dlsym(RTLD_NEXT) from a library loaded after libwarp landed in libwarp.so (not an escape on this guest)",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "next",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-next-20261212T153952Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-next-20261212T153952Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "libc",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-libc-20261212T154013Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-libc-20261212T154013Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "libc",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-libc-20261212T154034Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-libc-20261212T154034Z",
+   "test": "bypass"
+  },
+  {
+   "binary_sha256": {
+    "libplanted_next.so": "8416e8ad46f725985d235168e3a1e78d6cdd47c32b708681ddf76d95f179a213",
+    "libwarp.so": "50278283e0e862f750e6962c95c23827fd10950c09871a0d5f607a9d32b47a9b",
+    "planted_bypass": "b718ae81f1502e0f5bc86d1a6800311d913df668d10d270255b1c9c33dbe3c9d",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "650c6aecfedf8232d610c2619664ade8dbf1a9cb4f77053a46bc3ed213aabf6d"
+   },
+   "checks": [
+    {
+     "name": "step 1: dlsym(RTLD_NEXT) landed in libwarp.so, clock_nanosleep and TimerTimeout_r on a libc.so.6 handle in libc.so.6 and libc.so.6, the program's own clock_nanosleep in libwarp.so",
+     "pass": true
+    },
+    {
+     "name": "the member and warpd exited 0",
+     "pass": true
+    },
+    {
+     "name": "steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+     "pass": true
+    },
+    {
+     "name": "no uncovered event and no void",
+     "pass": true
+    },
+    {
+     "name": "warpd footer and verifier say NO_FAILURE",
+     "pass": true
+    }
+   ],
+   "code_sha": "fb7d83e85236be7e5a001fafa6ba0dcac334d22e",
+   "label": "libc",
+   "log": "evidence/planted-bypass-20261212T153645Z/planted-bypass-libc-20261212T154054Z.jsonl",
+   "rc": 0,
+   "run_id": "planted-bypass-libc-20261212T154054Z",
+   "test": "bypass"
+  }
+ ]
+}
