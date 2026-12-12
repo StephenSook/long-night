@@ -206,8 +206,11 @@ def ln_t6(args) -> int:
     t3_rc = None
     try:
         with bench_log.open("w") as log:
+            # Its own session: a Ctrl+C at the terminal reaches only this script, which then
+            # stops the bench once (SIGINT, below), never twice in the middle of its teardown.
             bench = subprocess.Popen([sys.executable, "-I", str(ROOT / "tests" / "guest" / "bench.py"), *bench_args],
-                                     cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                                     cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     start_new_session=True)
         mark("bench started")
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=False)
@@ -260,6 +263,16 @@ def ln_t6(args) -> int:
 
             mark("recording starts")
             first = shot()
+            # The same precondition on the first frame's own state: a restart that arrived between
+            # the check above and this frame must not become the window's starting state.
+            if ((first["rt_restarts"], first["aged_restarts"]) != ("0", "0") or first["link"] != "LIVE"
+                    or (first["rt"], first["aged"]) != ("ALIVE", "ALIVE")):
+                print(f"ln-t6: not recording: the first frame shows {first['link']}, real-time {first['rt']} "
+                      f"Restarts {first['rt_restarts']!r}, aged {first['aged']} Restarts {first['aged_restarts']!r}, "
+                      f"not LIVE with both ALIVE at Restarts 0 (see bench.log)", flush=True)
+                mark("refused at the first frame", state={k: first[k] for k in
+                                                         ("link", "rt", "rt_restarts", "aged", "aged_restarts")})
+                return 1
             states.append(first)
             start_watchdog, start_rt = first["watchdog"], (first["rt"], first["rt_pid"], first["rt_restarts"])
             if args.plan == "a":
