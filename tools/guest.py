@@ -264,7 +264,10 @@ def login(sock_path: str, timeout: float = 60) -> int:
 
 def selftest(sock_path: str) -> int:
     """Prove the wrapper reports the guest's real exit code, red and green."""
-    cases = [("true", 0), ("false", 1), ("sh -c 'exit 7'", 7), ("echo hello-guest", 0)]
+    # Two- and three-digit statuses with no output: the end marker's digits can
+    # reach the host in two pieces, and only these show a short read.
+    cases = [("true", 0), ("false", 1), ("sh -c 'exit 7'", 7), ("echo hello-guest", 0),
+             ("(exit 11)", 11), ("sh -c 'exit 137'", 137), ("(exit 255)", 255)]
     ok = True
     for cmd, want in cases:
         rc, out = run(sock_path, cmd, 30)
