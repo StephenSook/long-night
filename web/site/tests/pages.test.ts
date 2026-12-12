@@ -101,16 +101,20 @@ it('says the Home player replays a QNX guest log by default and labels the host 
   const clock = read('src/home/clock.ts')
   expect(clock).toContain("'qnx-guest': 'This replays a log recorded on the QNX 8.0 guest. The page sets the pace. The log sets the failure day.'")
   expect(clock).toContain("'reference-model': 'This replays the host reference model, not a QNX run. The page sets the pace.'")
-  expect(read('index.html')).toContain('The demonstration uses planted faults in a ventilator-style test program.')
+  // One short line under the hero says what the replay is: recorded, QNX 8.0 in QEMU, planted faults.
+  expect(read('index.html')).toContain('Recorded replay: QNX 8.0 in QEMU, planted faults. Prototype, not for real-world use. Not a medical device.')
   expect(read('index.html')).not.toMatch(/host-model replay/)
   expect(read('judge.html')).toContain('Press Play to see a QNX guest log reach the planted failure day.')
 })
 
-it('opens Home on a poster line, names who it is for, and keeps the long sentence as the lede', () => {
+it('opens Home on a poster line, names who it is for, and opens the lede on the job', () => {
   const home = read('index.html')
   expect(home).toContain('<p class="pill pill-ink">For engineers who keep ventilators running</p>')
   expect(home).toMatch(/<h1 id="headline">See the day it <mark>breaks\.<\/mark><\/h1>/)
-  expect(home).toContain('Watch a ventilator-style test program live months in a QNX guest and see the virtual day it breaks, while a real-time copy keeps going.')
+  expect(home).toContain('<p class="lede">Watch a ventilator-style program live months in a QNX guest, and you see the virtual day this test program breaks while a real-time copy keeps going.</p>')
+  // The hero carries one disclaimer line, not three blocks.
+  expect(home).not.toContain('hero-note')
+  expect(home.match(/<p class="proto mono">/g)).toHaveLength(1)
   expect(home.match(/real long soak still runs for sign-off/g)).toHaveLength(1)
 })
 

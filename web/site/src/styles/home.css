@@ -85,7 +85,6 @@ html.booting .shutter {
   transform: rotate(-1.5deg);
 }
 .hero .lede { max-width: 40ch; }
-.hero-note { max-width: 52ch; font-size: .92rem; font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; gap: 14px; }
 .proto {
   display: inline-flex;
