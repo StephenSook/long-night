@@ -169,7 +169,7 @@ function saveToken(value: string) {
 
 /** The F control: built only while fkeyView allows it, and removed otherwise (so a replay has none). */
 function drawFKey() {
-  const view = fkeyView(linkState, location.hostname, liveHello)
+  const view = fkeyView(linkState, location.hostname, liveHello, selectedBridge)
   let block = document.getElementById('fkey-block')
   if (!view.show) {
     block?.remove()
@@ -232,7 +232,7 @@ function drawRestart() {
 
 /** Sends F once. After a "requested" answer, a second press is answered here and sends nothing. */
 async function pressF() {
-  if (pressing || !fkeyView(linkState, location.hostname, liveHello).enabled) return
+  if (pressing || !fkeyView(linkState, location.hostname, liveHello, selectedBridge).enabled) return
   if (press) {
     showAnswer(alreadyRequested)
     return
@@ -250,15 +250,17 @@ async function pressF() {
   drawFKey()
   showAnswer({ kind: 'wait', text: 'Asking the bridge.' })
   const answer = await sendSwap(fetch, selectedBridge, token)
-  pressing = false
+  // An answer for an earlier connection changes nothing: that connection's reset already
+  // cleared pressing, and a press on the new connection may be in flight.
   if (asked !== connection) return
+  pressing = false
   if (answer.kind === 'requested') press = { restarts: before?.restarts ?? 0, exe: before?.exe_sha256 ?? null }
   showAnswer(answer)
   drawFKey()
 }
 
 document.addEventListener('keydown', (event) => {
-  if (!isFKeyPress(event) || !fkeyView(linkState, location.hostname, liveHello).enabled) return
+  if (!isFKeyPress(event) || !fkeyView(linkState, location.hostname, liveHello, selectedBridge).enabled) return
   event.preventDefault()
   void pressF()
 })

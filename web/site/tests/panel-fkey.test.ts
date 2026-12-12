@@ -5,26 +5,35 @@ import type { LinkState, Twin } from '../src/panel-protocol'
 
 const token = '5f'.repeat(32)
 const bridge = new URL('http://127.0.0.1:8091')
+const local = bridge
 const key = (over: Partial<Parameters<typeof isFKeyPress>[0]> = {}) =>
   ({ key: 'f', ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: { tagName: 'BODY' }, ...over })
 
 describe('where the F key exists', () => {
   it('is shown and pressable only on a live bench served from this machine', () => {
-    expect(fkeyView('LIVE', '127.0.0.1', true)).toEqual({ show: true, enabled: true })
-    expect(fkeyView('LIVE', 'localhost', true)).toEqual({ show: true, enabled: true })
+    expect(fkeyView('LIVE', '127.0.0.1', true, local)).toEqual({ show: true, enabled: true })
+    expect(fkeyView('LIVE', 'localhost', true, local)).toEqual({ show: true, enabled: true })
   })
 
   it.each<LinkState>(['REPLAY', 'CONNECTING', 'STREAM LOST', 'STREAM ERROR'])(
     'is never shown in %s without a live hello (a replay or a recorded bench)', (state) => {
-      expect(fkeyView(state, '127.0.0.1', false)).toEqual({ show: false, enabled: false })
+      expect(fkeyView(state, '127.0.0.1', false, local)).toEqual({ show: false, enabled: false })
     })
 
   it('is never shown on the public site, even live', () => {
-    expect(fkeyView('LIVE', 'long-night-web.vercel.app', true)).toEqual({ show: false, enabled: false })
+    expect(fkeyView('LIVE', 'long-night-web.vercel.app', true, local)).toEqual({ show: false, enabled: false })
+  })
+
+  it('is never shown for a bridge off this machine, so the token never leaves it', () => {
+    for (const address of ['http://192.168.1.20:8091', 'http://10.0.0.5:8091', 'http://[fd00::1]:8091']) {
+      expect(fkeyView('LIVE', '127.0.0.1', true, new URL(address)), address).toEqual({ show: false, enabled: false })
+    }
+    expect(fkeyView('LIVE', '127.0.0.1', true, new URL('http://localhost:9000'))).toEqual({ show: true, enabled: true })
+    expect(fkeyView('LIVE', '127.0.0.1', true, new URL('http://[::1]:8091'))).toEqual({ show: true, enabled: true })
   })
 
   it('stays on screen but cannot be pressed once a live stream is lost', () => {
-    expect(fkeyView('STREAM LOST', '127.0.0.1', true)).toEqual({ show: true, enabled: false })
+    expect(fkeyView('STREAM LOST', '127.0.0.1', true, local)).toEqual({ show: true, enabled: false })
   })
 })
 
@@ -49,7 +58,7 @@ describe('the F key press', () => {
 
   it('does nothing in replay: the panel acts only when the key is a press and the control is enabled', () => {
     // The panel's handler is `isFKeyPress(event) && fkeyView(...).enabled`; in replay that is false.
-    expect(isFKeyPress(key()) && fkeyView('REPLAY', '127.0.0.1', false).enabled).toBe(false)
+    expect(isFKeyPress(key()) && fkeyView('REPLAY', '127.0.0.1', false, local).enabled).toBe(false)
   })
 })
 

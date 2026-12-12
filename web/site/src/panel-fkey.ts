@@ -5,8 +5,11 @@ import { onBenchMachine, type LinkState, type Twin } from './panel-protocol'
  * the aged copy's next start. It exists only for a live bench on this machine. A replay,
  * a recorded bench and the public site never show it and never send it.
  */
-export function fkeyView(state: LinkState, hostname: string, liveHello: boolean): { show: boolean; enabled: boolean } {
-  const show = liveHello && onBenchMachine(hostname)
+export function fkeyView(state: LinkState, hostname: string, liveHello: boolean, bridge: URL):
+  { show: boolean; enabled: boolean } {
+  // The bench's bridge is always the guest's forward on this Mac. A bridge elsewhere (Setup
+  // takes private network addresses for reading) never gets the token.
+  const show = liveHello && onBenchMachine(hostname) && onBenchMachine(bridge.hostname)
   return { show, enabled: show && state === 'LIVE' }
 }
 
