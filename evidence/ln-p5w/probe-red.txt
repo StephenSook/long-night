@@ -1,0 +1,9 @@
+saved pages: web/site/*.html, but /panel serves the home page (index.html), status 200
+$ python3 -I tools/judging_probe.py --base http://127.0.0.1:54067
+PASS 200 http://127.0.0.1:54067/: <title>Long Night | See the day it breaks</title>
+FAIL 200 http://127.0.0.1:54067/panel: missing ['<title>Twin panel | Long Night</title>', '<h1>Twin panel']
+PASS 200 http://127.0.0.1:54067/evidence: <title>Evidence | Long Night</title>
+PASS 200 http://127.0.0.1:54067/judge: <title>Judge guide | Long Night</title>
+PASS 200 http://127.0.0.1:54067/art/og.png: PNG 1200x630, 142655 bytes
+judging-probe: 4 of 5 checks passed
+exit 1

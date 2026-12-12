@@ -87,7 +87,8 @@ describe.each(pages)('%s', (file) => {
 it('calls the panel binary hash what the protocol sends: a 12-character prefix', () => {
   const panel = read('panel.html')
   expect(panel).not.toMatch(/<dt>Binary SHA-256<\/dt>/)
-  expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(2)
+  // One per twin card, and one on the card for a run that reached its horizon.
+  expect(panel.match(/<dt>Binary SHA-256 prefix<\/dt>/g)).toHaveLength(3)
 })
 
 it('labels an uncalibrated forecast as uncalibrated', () => {

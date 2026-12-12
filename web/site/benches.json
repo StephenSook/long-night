@@ -1,15 +1,8 @@
-[
-  {
-    "id": "bench-20261211T065311Z",
-    "title": "Twin bench with the watchdog test",
-    "dir": "evidence/bench/bench-20261211T065311Z",
-    "receipts": "evidence/bench/runs.json",
-    "records": ["slm.log", "aged.starts", "rt.starts"]
-  },
-  {
-    "id": "ln-t1-20261211T073206Z",
-    "title": "Film take LN-T1",
-    "dir": "evidence/film/ln-t1-20261211T073206Z",
-    "records": ["slm.log", "pidin-before.txt", "pidin-after.txt"]
-  }
-]
+{
+ "default": "twin-fkey-panel-20261212T030730Z",
+ "benches": [
+  {"id": "twin-fkey-panel-20261212T030730Z", "title": "F key, then the fixed build to virtual day 3,652", "dir": "evidence/fkey-panel/twin-fkey-panel-20261212T030730Z", "profile": "fkey", "receipts": "evidence/fkey-panel/runs.json", "records": ["slm.log", "aged.builds", "aged.exits", "slog2.txt"]},
+  {"id": "bench-20261211T065311Z", "title": "Twin bench with the watchdog test", "dir": "evidence/bench/bench-20261211T065311Z", "receipts": "evidence/bench/runs.json", "records": ["slm.log", "aged.starts", "rt.starts"]},
+  {"id": "ln-t1-20261211T073206Z", "title": "Film take LN-T1", "dir": "evidence/film/ln-t1-20261211T073206Z", "records": ["slm.log", "pidin-before.txt", "pidin-after.txt"]}
+ ]
+}

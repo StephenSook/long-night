@@ -1,0 +1,9 @@
+Clean copy of 37d2981271e6. Both guards pass.
+
+$ python3 -B -I tools/check_repo.py
+check_repo: walked 997 files, 0 violations
+exit 0
+
+$ python3 -B -I tools/check_banned_api.py
+check_banned_api: 0 violation(s), 51 C/C++ file(s) scanned
+exit 0

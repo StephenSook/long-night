@@ -1,11 +1,11 @@
 /* PLANTED: a member that escapes libwarp with a real kernel timeout.
  *
- * sigtimedwait() arms its timeout through TimerTimeout, which libwarp does not
- * wrap yet, so this 2-second wait runs on real time. warpd must notice the
- * thread blocked with a kernel timeout, refuse to advance virtual time past
- * it, and log one `uncovered` event under its own slot. Then the program
- * sleeps one virtual day through libwarp to show the run carries on. Run by
- * tests/guest/uncovered.py. Test fixture only.
+ * sigtimedwait() arms its timeout through TimerTimeout. libwarp passes a
+ * timeout still in the future to the kernel (libwarp/warp_tt.c), so this
+ * 2-second wait runs on real time. warpd must notice the thread blocked with
+ * a kernel timeout, refuse to advance virtual time past it, and log one
+ * `uncovered` event under its own slot. Then it sleeps one virtual day through
+ * libwarp to show the run carries on. Run by tests/guest/uncovered.py. Fixture.
  */
 #include <errno.h>
 #include <signal.h>

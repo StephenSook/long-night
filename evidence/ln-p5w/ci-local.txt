@@ -1,0 +1,74 @@
+Local mirror of .github/workflows/ci.yml at 3781fcb865c5 plus the lane note, 2026-12-12 15:12 UTC. Host steps on Python 3.12.5.
+
+== guard and host-python
+guard-repo: check_repo: walked 1006 files, 0 violations
+guard-banned: check_banned_api: 0 violation(s), 51 C/C++ file(s) scanned
+guard-trailers: check_trailers: 484 commits, 0 with AI attribution lines []
+host-tests: OK (skipped=2)
+numbers-check: numbers: checked 28 marker(s), 0 error(s)
+numbers-headlines: numbers: checked 51 headline phrase(s) in 6 file(s), 0 error(s)
+prereg: verdict: PASS
+counted: verdict: PASS
+counted-mp: verdict: PASS
+forecast: verdict: PASS
+coverage: verdict: PASS
+realprog: verdict: PASS
+bench-check: bench_evidence: index.json matches the benches in web/site/benches.json
+(exit codes: all 0, see host.sh output in the lane note)
+
+== web
+web-npm-ci exit 0
+web-lint exit 0
+web-test exit 0
+web-build exit 0
+web-numbers-dist exit 0
+web-pw-install exit 0
+web-e2e exit 1
+web done
+
+== first browser run, the failure
+  1) [chromium-1440] › e2e/site.e2e.ts:110:3 › Home › drops the bench restart line and the twin lines when the host model takes over 
+
+    Error: expect(locator).toHaveClass(expected) failed
+
+    Locator: locator('#twin-stamp')
+    Expected pattern: /show/
+    Received string:  "stamp twin-stamp"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveClass" locator('#twin-stamp') with timeout 5000ms
+      - waiting for locator('#twin-stamp')
+        14 × locator resolved to <span id="twin-stamp" aria-hidden="true" class="stamp twin-stamp">SLM restarted it</span>
+           - unexpected value "stamp twin-stamp"
+
+
+      113 |     await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
+      114 |     await page.locator('#jump').click()
+    > 115 |     await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
+          |                                               ^
+      116 |     await expect(page.locator('#clock-status')).toContainText('In the recorded bench, SLM restarted it')
+      117 |     await page.locator('#source-toggle').click()
+      118 |     await expect(page.locator('#clock-source')).toHaveText('REPLAY · REFERENCE MODEL, not a QNX run')
+        at <repo>/web/site/e2e/site.e2e.ts:115:47
+
+    Error Context: test-results/site.e2e.ts-Home-drops-the-1ff64-n-the-host-model-takes-over-chromium-1440/error-context.md
+  1 failed
+    [chromium-1440] › e2e/site.e2e.ts:110:3 › Home › drops the bench restart line and the twin lines when the host model takes over 
+  4 skipped
+  71 passed (33.2s)
+
+== the same test alone, 8 repeats
+
+  8 passed (2.1s)
+
+== second full browser run
+
+  4 skipped
+  72 passed (32.0s)
+exit 0
+
+== Home tests, --repeat-each 6, all four projects
+
+  144 passed (1.0m)
+exit 0

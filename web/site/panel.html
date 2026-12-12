@@ -25,7 +25,7 @@
     <div class="panel-heading">
       <div>
         <h1>Twin panel</h1>
-        <p class="panel-lede">On QNX 8.0 in a QEMU virtual machine, SLM restarted the aged copy after its planted fault. The real-time copy kept its PID with zero restarts.</p>
+        <p class="panel-lede">On QNX 8.0 in a QEMU virtual machine, SLM restarted the aged copy after its planted fault. The real-time copy kept its PID with zero restarts. In the default replay, F was pressed first, so the aged copy came back on the fixed build and ran to virtual day 3,652.</p>
       </div>
       <details id="panel-setup">
         <summary class="button button-small">Setup</summary>
@@ -92,6 +92,7 @@
           <div><dt>PID</dt><dd id="aged-pid">Unavailable</dd></div>
           <div><dt>Restarts</dt><dd id="aged-restarts">Unavailable</dd></div>
           <div id="aged-exe-row" hidden><dt>Binary SHA-256 prefix</dt><dd id="aged-exe"></dd></div>
+          <div id="aged-build-row" hidden><dt>Build</dt><dd id="aged-build"></dd></div>
         </dl>
       </section>
     </div>
@@ -105,7 +106,20 @@
       <dl class="panel-fault-facts">
         <div><dt>Virtual day</dt><dd id="fault-day" class="mono"></dd></div>
         <div id="fault-forecast-row" hidden><dt>Forecast interval (uncalibrated)</dt><dd id="fault-forecast" class="mono"></dd></div>
-        <div><dt id="fault-hash-label">Receipt SHA-256</dt><dd id="fault-hash" class="mono"></dd></div>
+        <div id="fault-press-row" hidden><dt>F pressed</dt><dd id="fault-press" class="mono"></dd></div>
+        <div><dt id="fault-hash-label">Event SHA-256</dt><dd id="fault-hash" class="mono"></dd></div>
+      </dl>
+    </section>
+    <section id="panel-horizon" class="panel-horizon" aria-labelledby="horizon-title" hidden>
+      <div>
+        <p class="pill pill-ink">Run complete</p>
+        <h2 id="horizon-title"></h2>
+      </div>
+      <dl class="panel-fault-facts">
+        <div><dt>Outcome</dt><dd id="horizon-outcome" class="mono"></dd></div>
+        <div><dt>Exit</dt><dd id="horizon-exit" class="mono"></dd></div>
+        <div><dt>Binary SHA-256 prefix</dt><dd id="horizon-exe" class="mono"></dd></div>
+        <div><dt>Event SHA-256</dt><dd id="horizon-hash" class="mono"></dd></div>
       </dl>
     </section>
     <p id="fault-announcement" class="sr-only" role="status"></p>
@@ -124,7 +138,7 @@
       </details>
       <p id="ledger-note" class="ledger-note"></p>
     </section>
-    <noscript><p>This panel needs JavaScript to replay the recorded bench. The frames are in the repository under evidence/bench.</p></noscript>
+    <noscript><p>This panel needs JavaScript to replay the recorded bench. The frames are in the repository under evidence/fkey-panel and evidence/bench.</p></noscript>
   </main>
   <script type="module" src="/src/panel.ts"></script>
 </body>

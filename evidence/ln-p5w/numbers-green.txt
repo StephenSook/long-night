@@ -1,0 +1,24 @@
+== python3 -m unittest -v tests.host.test_numbers_headlines
+test_a_changed_count_fails (tests.host.test_numbers_headlines.Headlines.test_a_changed_count_fails) ... ok
+test_a_page_that_lost_its_claim_fails (tests.host.test_numbers_headlines.Headlines.test_a_page_that_lost_its_claim_fails) ... ok
+test_a_readme_copy_with_one_changed_number_fails (tests.host.test_numbers_headlines.Headlines.test_a_readme_copy_with_one_changed_number_fails) ... ok
+test_a_stray_drifted_number_anywhere_fails (tests.host.test_numbers_headlines.Headlines.test_a_stray_drifted_number_anywhere_fails) ... ok
+test_svg_coordinates_are_not_read_as_claims (tests.host.test_numbers_headlines.Headlines.test_svg_coordinates_are_not_read_as_claims) ... ok
+test_the_cli_runs_it_with_a_bare_exit_code (tests.host.test_numbers_headlines.Headlines.test_the_cli_runs_it_with_a_bare_exit_code) ... ok
+test_the_committed_files_pass (tests.host.test_numbers_headlines.Headlines.test_the_committed_files_pass) ... ok
+test_values_come_from_the_receipts_and_logs (tests.host.test_numbers_headlines.Headlines.test_values_come_from_the_receipts_and_logs) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.797s
+
+OK
+exit 0
+== python3 tools/numbers.py --headlines
+numbers: checked 51 headline phrase(s) in 6 file(s), 0 error(s)
+exit 0
+== (cd web/site && npm run build) then python3 ../../tools/numbers.py --headlines --pages dist
+numbers: checked 51 headline phrase(s) in 6 file(s), 0 error(s)
+exit 0
+== python3 tools/numbers.py --check
+numbers: checked 28 marker(s), 0 error(s)
+exit 0

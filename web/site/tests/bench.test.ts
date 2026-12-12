@@ -5,19 +5,27 @@ import { faultHashRow, startMode, type Fault } from '../src/panel-protocol'
 
 const index = () => JSON.parse(readFileSync(new URL('../public/evidence/bench/index.json', import.meta.url), 'utf8'))
 const benches = readBenches(index())
+const bench = (id: string) => {
+  const found = benches.find((item) => item.id === id)
+  if (!found) throw new Error(`No bench ${id}`)
+  return found
+}
+const fkey = bench('twin-fkey-panel-20261212T030730Z')
+const watchdogBench = bench('bench-20261211T065311Z')
+const film = bench('ln-t1-20261211T073206Z')
 
 describe('recorded twin benches', () => {
-  it('reads the committed frames with the live protocol parser, the watchdog bench first', () => {
-    expect(benches.map((bench) => bench.id)).toEqual(['bench-20261211T065311Z', 'ln-t1-20261211T073206Z'])
-    for (const bench of benches) {
-      expect(bench.events[0].type).toBe('hello')
-      expect(bench.events.every((event) => ['hello', 'twin', 'fault', 'watchdog'].includes(event.type))).toBe(true)
-      expect(bench.source).toMatch(/^evidence\/(bench|film)\/[^/]+\/frames\.jsonl$/)
+  it('reads the committed frames with the live protocol parser, the F-key bench first as the default', () => {
+    expect(benches.map((item) => item.id)).toEqual(['twin-fkey-panel-20261212T030730Z', 'bench-20261211T065311Z', 'ln-t1-20261211T073206Z'])
+    for (const item of benches) {
+      expect(item.events[0].type).toBe('hello')
+      expect(item.events.every((event) => ['hello', 'twin', 'fault', 'watchdog'].includes(event.type))).toBe(true)
+      expect(item.source).toMatch(/^evidence\/(bench|film|fkey-panel)\/[^/]+\/frames\.jsonl$/)
     }
   })
 
   it('tells the bench as recorded: fault day, a new aged PID, restarts 1, the real-time PID unchanged', () => {
-    const story = benchStory(benches[0])
+    const story = benchStory(watchdogBench)
     expect(story.fault && virtualDay(story.fault)).toBe('170.666667')
     expect(story.fault?.defect).toBe('table')
     expect(story.rt).toEqual({ pid: 22147102, restarts: 0, steady: true })
@@ -28,37 +36,39 @@ describe('recorded twin benches', () => {
     expect(story.aged?.newBinary).toBe(false)
     expect(story.watchdog).toEqual(['UP', 'DOWN', 'UP'])
     expect(showsRestart(story)).toBe(true)
-    expect(benches[0].checks).toMatchObject({ passed: 25, total: 25, source: 'evidence/bench/runs.json' })
+    expect(watchdogBench.checks).toMatchObject({ passed: 25, total: 25, source: 'evidence/bench/runs.json' })
+    expect(watchdogBench.fkey).toBeUndefined()
+    expect(watchdogBench.agedRuns).toBeUndefined()
   })
 
   it('tells the film take the same way with its own PIDs', () => {
-    const story = benchStory(benches[1])
+    const story = benchStory(film)
     expect([story.rt?.pid, story.aged?.before.pid, story.aged?.after?.pid]).toEqual([6094878, 6201377, 6344736])
-    expect(benches[1].records.map((record) => record.name)).toEqual(['slm.log', 'pidin-before.txt', 'pidin-after.txt'])
-    expect(benches[1].checks).toBeUndefined()
+    expect(film.records.map((record) => record.name)).toEqual(['slm.log', 'pidin-before.txt', 'pidin-after.txt'])
+    expect(film.checks).toBeUndefined()
   })
 
   it('walks the bench in recorded order', () => {
-    expect(benchSteps(benches[0]).map((step) => step.title)).toEqual([
+    expect(benchSteps(watchdogBench).map((step) => step.title)).toEqual([
       'Both copies alive', 'Planted fault on virtual day 170.666667', 'ventd-aged stopped', 'ventd-aged is back',
       'Watchdog down', 'Watchdog up again',
     ])
-    const steps = benchSteps(benches[0])
-    expect(steps.at(-1)?.through).toBe(benches[0].events.length - 1)
+    const steps = benchSteps(watchdogBench)
+    expect(steps.at(-1)?.through).toBe(watchdogBench.events.length - 1)
     expect(steps[3].detail).toBe('New PID 22392864. Restarts 1. ventd-rt still PID 22147102, restarts 0.')
     // Only a bench whose own checks tested the watchdog says the stop was on purpose.
     expect(steps[4].detail).toContain('on purpose')
-    const untested = { ...benches[0], checks: undefined }
+    const untested = { ...watchdogBench, checks: undefined }
     expect(benchSteps(untested)[4].detail).toBe('The bridge saw no fresh beat.')
   })
 
   it('does not claim a restart the frames do not show', () => {
-    const cut = { ...benches[0], events: benches[0].events.filter((event) => !(event.type === 'twin' && event.restarts > 0)) }
+    const cut = { ...watchdogBench, events: watchdogBench.events.filter((event) => !(event.type === 'twin' && event.restarts > 0)) }
     expect(showsRestart(benchStory(cut))).toBe(false)
-    const rt = benches[0].events.find((event) => event.type === 'twin' && event.twin === 'rt')
+    const rt = watchdogBench.events.find((event) => event.type === 'twin' && event.twin === 'rt')
     if (rt?.type !== 'twin') throw new Error('The bench has no real-time frame')
     // A second real-time frame with another PID means that copy restarted too: the claim no longer holds.
-    const moved = { ...benches[0], events: [...benches[0].events, { ...rt, pid: 1, restarts: 1 }] }
+    const moved = { ...watchdogBench, events: [...watchdogBench.events, { ...rt, pid: 1, restarts: 1 }] }
     expect(showsRestart(benchStory(moved))).toBe(false)
   })
 
@@ -75,6 +85,79 @@ describe('recorded twin benches', () => {
   })
 })
 
+describe('the F-key bench, the default replay', () => {
+  it('carries the recorded press and both aged runs, read from the bench records', () => {
+    expect(fkey.title).toBe('F key, then the fixed build to virtual day 3,652')
+    expect(fkey.fkey).toEqual({
+      source: 'evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/fkey.json',
+      panelSource: 'evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json',
+      status: 200, virtualDay: '25.534722',
+      answer: "Requested at virtual day 25.534722. The aged copy's next start runs the fixed build.", refused: 4,
+    })
+    expect(fkey.agedRuns?.map((run) => [run.build, run.exeSha256, run.pid, run.outcome, run.exit, run.endDay, run.horizonDay])).toEqual([
+      ['faulty', '874e24e4a154', 11059230, 'FAIL_DETECTED', 3, '170.666667', null],
+      ['fixed', 'bef66bcd220d', 11280414, 'NO_FAILURE', 0, '3652.000000', 3652],
+    ])
+    expect(fkey.agedRuns?.[0].eventSha256).toBe('b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb')
+    expect(fkey.agedRuns?.[1].eventSha256).toBe('357f1adaebf26de8c14e5acaa889ba03ce96ec3f60ad527c10cf36e85c51e613')
+    expect(fkey.checks).toMatchObject({ passed: 39, total: 39, source: 'evidence/fkey-panel/runs.json' })
+  })
+
+  it('puts the run\'s own event hash and forecast on the fault', () => {
+    const story = benchStory(fkey)
+    expect(story.fault && virtualDay(story.fault)).toBe('170.666667')
+    expect(story.fault?.receipt_sha256).toBe(fkey.agedRuns?.[0].eventSha256)
+    expect(story.fault?.forecast_interval).toEqual([170.666667, 170.666667])
+    expect(faultHashRow(story.fault as Fault, true)).toEqual({ label: 'Event SHA-256', value: 'b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb' })
+    expect(story.rt).toEqual({ pid: 10948629, restarts: 0, steady: true })
+    expect(story.aged?.newBinary).toBe(true)
+    expect(showsRestart(story)).toBe(true)
+  })
+
+  it('walks the press, the fault, the restart on the fixed build and the horizon in recorded order', () => {
+    const steps = benchSteps(fkey)
+    expect(steps.map((step) => step.title)).toEqual([
+      'Both copies alive', 'F pressed on virtual day 25.534722', 'Planted fault on virtual day 170.666667',
+      'ventd-aged stopped', 'ventd-aged is back on the fixed build', 'Watchdog down', 'Watchdog up again',
+      'Fixed build reached virtual day 3,652',
+    ])
+    expect(steps.map((step) => step.kind)).toEqual([undefined, 'press', undefined, undefined, 'restart', undefined, undefined, 'horizon'])
+    // The press adds no frame: it sits between the frames it was recorded between.
+    expect(steps[1].through).toBe(steps[0].through)
+    expect(steps[1].detail).toBe("In the live panel, before the fault. warpd recorded it: the aged copy's next start runs the fixed build.")
+    expect(steps[4].detail).toBe('New PID 11280414. Restarts 1. SHA-256 prefix bef66bcd220d, was 874e24e4a154.')
+    expect(steps[7]).toMatchObject({ tone: 'ok', through: fkey.events.length - 1,
+      detail: 'NO_FAILURE, exit 0. Its run is over, so the bridge shows it STOPPED. ventd-rt still PID 10948629, restarts 0.' })
+  })
+
+  it('tells no F press, no fixed build and no horizon that the records do not hold', () => {
+    const plain = { ...fkey, fkey: undefined, agedRuns: undefined }
+    const titles = benchSteps(plain).map((step) => step.title)
+    expect(titles).not.toContain('F pressed on virtual day 25.534722')
+    expect(titles).toContain('ventd-aged is back')
+    expect(titles.at(-1)).toBe('ventd-aged stopped')
+    // A run record that names another binary than the frame shows: no "fixed build" claim.
+    const runs = fkey.agedRuns?.map((run) => run.build === 'fixed' ? { ...run, exeSha256: '000000000000' } : run)
+    const wrong = { ...fkey, agedRuns: runs }
+    expect(benchSteps(wrong).map((step) => step.title)).toContain('ventd-aged is back')
+    // A fixed run whose log does not end at its horizon gets no success step.
+    const unfinished = { ...fkey, agedRuns: fkey.agedRuns?.map((run) => ({ ...run, outcome: 'FAIL_DETECTED' as const, horizonDay: null })) }
+    expect(benchSteps(unfinished).at(-1)?.title).toBe('ventd-aged stopped')
+  })
+
+  it('refuses an F-key entry whose added facts break their shape', () => {
+    const noDay = index()
+    noDay.benches[0].fkey.virtual_day = 'soon'
+    expect(() => readBenches(noDay)).toThrow('F press')
+    const badRun = index()
+    badRun.benches[0].aged_runs[1].event_sha256 = 'x'
+    expect(() => readBenches(badRun)).toThrow('aged run')
+    const lonely = index()
+    delete lonely.benches[0].aged_runs
+    expect(() => readBenches(lonely)).toThrow('aged run')
+  })
+})
+
 describe('where the panel starts', () => {
   it('opens a public page on the recorded bench and calls no local address', () => {
     expect(startMode('long-night-web.vercel.app', '')).toBe('replay')
@@ -88,10 +171,10 @@ describe('where the panel starts', () => {
     expect(startMode('127.0.0.1', '?source=replay')).toBe('replay')
   })
 
-  it('says a recorded bench sent no receipt hash, and shows one when a bench sends it', () => {
+  it('says a recorded bench sent no hash, and names the event hash when a bench sent one', () => {
     const fault: Fault = { type: 'fault', twin: 'aged', defect: 'table', virtual_day: 170.666667, receipt_sha256: null }
-    expect(faultHashRow(fault, true)).toEqual({ label: 'Receipt SHA-256', value: 'None sent in this recorded bench' })
-    expect(faultHashRow({ ...fault, receipt_sha256: 'a'.repeat(64) }, true).value).toBe('a'.repeat(64))
-    expect(faultHashRow(fault).value).toBe('No receipt hash for this live bench')
+    expect(faultHashRow(fault, true)).toEqual({ label: 'Event SHA-256', value: 'None sent in this recorded bench' })
+    expect(faultHashRow({ ...fault, receipt_sha256: 'a'.repeat(64) }, true)).toEqual({ label: 'Event SHA-256', value: 'a'.repeat(64) })
+    expect(faultHashRow(fault).value).toBe('Not sent yet. The bridge sends it once warpd closes the run log.')
   })
 })

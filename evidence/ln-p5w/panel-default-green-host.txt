@@ -1,0 +1,20 @@
+test_committed_frames_match_the_benches (tests.host.test_site_bench_frames.BenchFrames.test_committed_frames_match_the_benches) ... ok
+test_keeps_state_frames_only_and_no_guest_date (tests.host.test_site_bench_frames.BenchFrames.test_keeps_state_frames_only_and_no_guest_date) ... ok
+test_refuses_a_guest_date_frame (tests.host.test_site_bench_frames.BenchFrames.test_refuses_a_guest_date_frame) ... ok
+test_each_aged_run_is_read_from_its_own_log (tests.host.test_site_bench_frames.FKeyDefault.test_each_aged_run_is_read_from_its_own_log) ... ok
+test_the_fkey_bench_is_the_default_and_first (tests.host.test_site_bench_frames.FKeyDefault.test_the_fkey_bench_is_the_default_and_first) ... ok
+test_the_older_benches_add_nothing (tests.host.test_site_bench_frames.FKeyDefault.test_the_older_benches_add_nothing) ... ok
+test_the_press_comes_from_the_bridge_and_panel_records (tests.host.test_site_bench_frames.FKeyDefault.test_the_press_comes_from_the_bridge_and_panel_records) ... ok
+test_a_default_given_as_an_unlisted_fkey_folder_is_added_first (tests.host.test_site_bench_frames.FKeyRefusals.test_a_default_given_as_an_unlisted_fkey_folder_is_added_first) ... ok
+test_refuses_a_changed_log_byte (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_changed_log_byte) ... ok
+test_refuses_a_fault_hash_that_is_not_the_runs_own (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_fault_hash_that_is_not_the_runs_own) ... ok
+test_refuses_a_fixed_run_that_did_not_exit_cleanly (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_fixed_run_that_did_not_exit_cleanly) ... ok
+test_refuses_a_press_recorded_after_the_fault (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_press_recorded_after_the_fault) ... ok
+test_refuses_a_restart_on_a_binary_the_build_record_does_not_name (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_a_restart_on_a_binary_the_build_record_does_not_name) ... ok
+test_refuses_an_unknown_default (tests.host.test_site_bench_frames.FKeyRefusals.test_refuses_an_unknown_default) ... ok
+test_the_untouched_copy_builds (tests.host.test_site_bench_frames.FKeyRefusals.test_the_untouched_copy_builds) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 1.285s
+
+OK

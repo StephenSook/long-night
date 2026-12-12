@@ -1,0 +1,35 @@
+saved pages: web/site/index.html, panel.html, evidence.html, judge.html, public/art/og.png
+$ python3 -I tools/judging_probe.py --base http://127.0.0.1:54074
+PASS 200 http://127.0.0.1:54074/: <title>Long Night | See the day it breaks</title>
+PASS 200 http://127.0.0.1:54074/panel: <title>Twin panel | Long Night</title>
+PASS 200 http://127.0.0.1:54074/evidence: <title>Evidence | Long Night</title>
+PASS 200 http://127.0.0.1:54074/judge: <title>Judge guide | Long Night</title>
+PASS 200 http://127.0.0.1:54074/art/og.png: PNG 1200x630, 142655 bytes
+judging-probe: 5 of 5 checks passed
+exit 0
+
+== the deployed site, read on 2026-12-12 14:58 UTC
+$ python3 -I tools/judging_probe.py --base https://long-night-web.vercel.app
+PASS 200 https://long-night-web.vercel.app/: <title>Long Night | See the day it breaks</title>
+PASS 200 https://long-night-web.vercel.app/panel: <title>Twin panel | Long Night</title>
+PASS 200 https://long-night-web.vercel.app/evidence: <title>Evidence | Long Night</title>
+PASS 200 https://long-night-web.vercel.app/judge: <title>Judge guide | Long Night</title>
+PASS 200 https://long-night-web.vercel.app/art/og.png: PNG 1200x630, 142655 bytes
+judging-probe: 5 of 5 checks passed
+exit 0
+
+== python3 -m unittest -v tests.host.test_judging_probe
+test_a_challenge_page_with_status_200_fails (tests.host.test_judging_probe.JudgingProbe.test_a_challenge_page_with_status_200_fails) ... ok
+test_a_missing_page_fails (tests.host.test_judging_probe.JudgingProbe.test_a_missing_page_fails) ... ok
+test_an_image_that_is_not_the_share_png_fails (tests.host.test_judging_probe.JudgingProbe.test_an_image_that_is_not_the_share_png_fails) ... ok
+test_no_server_fails (tests.host.test_judging_probe.JudgingProbe.test_no_server_fails) ... ok
+test_the_cli_exit_code (tests.host.test_judging_probe.JudgingProbe.test_the_cli_exit_code) ... ok
+test_the_home_page_on_another_route_fails (tests.host.test_judging_probe.JudgingProbe.test_the_home_page_on_another_route_fails) ... ok
+test_the_right_pages_pass (tests.host.test_judging_probe.JudgingProbe.test_the_right_pages_pass) ... ok
+test_the_routes_and_marks_match_the_site (tests.host.test_judging_probe.JudgingProbe.test_the_routes_and_marks_match_the_site) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.203s
+
+OK
+exit 0

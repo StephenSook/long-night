@@ -1,5 +1,7 @@
 # Lane LN-DOCS-FOLD: the shared docs after PRs #17 to #23
 
+> Update 2026-12-12 (LN-P5W): two items below are done. The newer F-key bench is the `/panel` default replay in source (`e7723de`, live after the next deploy), and the Python 3.9 verifier failure was fixed in `faa25f4`. The site is deployed at https://long-night-web.vercel.app (it answered on 2026-12-12). The note below is kept as written.
+
 Branch `lane/ln-docs-fold`, from `origin/main` at `340784e`. Docs and site text only: no QNX guest work, no new evidence, no PREREG change. Prototype, not for real-world use.
 
 ## What changed

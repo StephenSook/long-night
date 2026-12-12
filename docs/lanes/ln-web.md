@@ -1,5 +1,7 @@
 # Lane LN-WEB: the Long Night site
 
+> Update 2026-12-12 (LN-P5W): the site was deployed after this note (https://long-night-web.vercel.app answered on 2026-12-12), README and JUDGES no longer say the site shows only the reference model, and the newer bench is the `/panel` default replay in source (`e7723de`, live after the next deploy). The note below is kept as written.
+
 Branch `lane/ln-web`. This note lists what the lane changed on the site, where
 the code is, and where the proof is. The shared files (README, JUDGES, the QNX
 map) are updated from it after the merge. Nothing was deployed from this branch.
