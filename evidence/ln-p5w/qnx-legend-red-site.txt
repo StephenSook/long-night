@@ -1,0 +1,37 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./src/site-content" without a file extension (vite.config.ts:4:66). Add the file extension
+  - import "./how-diagram" without a file extension (src/site-content.ts:2:28). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.12 <repo>/web/site
+
+ ❯ tests/site-content.test.ts (35 tests | 1 failed) 41ms
+   × explains only the statuses the QNX map uses 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/site-content.test.ts > explains only the statuses the QNX map uses
+AssertionError: expected undefined to be 'Wired means a committed log shows it …' // Object.is equality
+
+- Expected:
+"Wired means a committed log shows it ran."
+
++ Received:
+undefined
+
+ ❯ tests/site-content.test.ts:68:38
+     66|     return html.match(/<p class="qnx-legend">([^<]*)<\/p>/)?.[1]
+     67|   }
+     68|   expect(legend(['WIRED', 'WIRED'])).toBe('Wired means a committed log…
+       |                                      ^
+     69|   expect(legend(['WIRED', 'PLANNED'])).toBe('Wired means a committed l…
+     70|   expect(legend(['CUT', 'WIRED'])).toBe('Wired means a committed log s…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 34 passed (35)
+   Start at  09:51:19
+   Duration  234ms (transform 58ms, setup 0ms, import 83ms, tests 41ms, environment 0ms)
+

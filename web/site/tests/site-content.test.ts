@@ -60,6 +60,19 @@ it('draws the QNX map on the evidence page only, with a word beside every status
   expect(() => qnxList([{ name: 'A', sentence: 'B', status: 'DONE' as Piece['status'] }])).toThrow(/Unknown status/)
 })
 
+it('explains only the statuses the QNX map uses', () => {
+  const legend = (statuses: Piece['status'][]) => {
+    const html = fillPage(read('evidence.html'), site(), statuses.map((status, at) => ({ name: `P${at}`, sentence: 'A sentence.', status })))
+    return html.match(/<p class="qnx-legend">([^<]*)<\/p>/)?.[1]
+  }
+  expect(legend(['WIRED', 'WIRED'])).toBe('Wired means a committed log shows it ran.')
+  expect(legend(['WIRED', 'PLANNED'])).toBe('Wired means a committed log shows it ran. Planned means it is not built yet.')
+  expect(legend(['CUT', 'WIRED'])).toBe('Wired means a committed log shows it ran. Cut means it was dropped, and the card says why.')
+  // The committed map has no Planned row, so the page says nothing about Planned.
+  expect(fillPage(read('evidence.html'), site(), pieces)).not.toMatch(/Planned means/)
+  expect(fillPage(read('evidence.html'), site(), pieces)).not.toContain('<!--qnx-legend-->')
+})
+
 it('writes a robots.txt that blocks every crawler until the site is indexable', () => {
   expect(robotsTxt(site())).toBe('User-agent: *\nDisallow: /\n')
   expect(robotsTxt(site('', true))).toBe('User-agent: *\nAllow: /\n')

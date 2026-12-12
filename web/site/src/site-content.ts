@@ -24,6 +24,19 @@ const chips: Record<Piece['status'], [string, string]> = {
   CUT: ['&#x2715;', 'Cut'],
 }
 
+// What each status means, said only for the statuses the map uses (docs/QNX-MAP.md, Status words).
+const meanings: [Piece['status'], string][] = [
+  ['WIRED', 'Wired means a committed log shows it ran.'],
+  ['PLANNED', 'Planned means it is not built yet.'],
+  ['CUT', 'Cut means it was dropped, and the card says why.'],
+]
+
+/** The legend above the QNX map: one sentence per status present, none for a status no row uses. */
+export function qnxLegend(pieces: Piece[]): string {
+  const used = new Set(pieces.map((piece) => piece.status))
+  return `<p class="qnx-legend">${meanings.filter(([status]) => used.has(status)).map(([, text]) => text).join(' ')}</p>`
+}
+
 /** Escapes text and draws `backtick` spans as code, so a command reads as a command. */
 export function withCode(text: string): string {
   return text.split('`').map((span, index) => index % 2 ? `<code>${escapeHtml(span)}</code>` : escapeHtml(span)).join('')
@@ -112,6 +125,7 @@ export function fillPage(html: string, site: SiteConfig, pieces: Piece[], path =
   const codelab = escapeHtml(site.codelabUrl)
   const filled = html
     .replaceAll('__REPO_URL__', escapeHtml(site.repoUrl))
+    .replace('<!--qnx-legend-->', qnxLegend(pieces))
     .replace('<!--qnx-map-->', qnxList(pieces))
     .replace('<!--how-diagram-->', howDiagram())
     .replace('</head>', `${socialTags(html, site, path)}${site.indexable ? '' : '  <meta name="robots" content="noindex, nofollow">\n'}</head>`)
