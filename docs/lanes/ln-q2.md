@@ -1,5 +1,7 @@
 # Lane LN-Q2: wrappers and a real program
 
+> Update 2026-12-12 (LN-P5W): README and JUDGES now give the new register numbers (33 COVERED of 49 rows), so the hand-off under "Shared files touched" is done. The note below is kept as written.
+
 Branch `lane/ln-wrap`. Guest `ln-b` (QNX 8.0 x86_64 quickstart image, QEMU under TCG, 2 GB). Written for the docs lane to fold into the shared files; nothing here edits README, JUDGES or QNX-MAP.
 
 ## What is new

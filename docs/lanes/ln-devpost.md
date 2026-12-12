@@ -1,5 +1,7 @@
 # Long Night Devpost images lane, 2026-12-11
 
+> Update 2026-12-12 (LN-P5W): the twin panel's default replay is now the F-key bench in source (`e7723de`). The deployed site changes after the next deploy. The note below is kept as written.
+
 - **What is new.** [docs/devpost/](../devpost/README.md) holds the Devpost images: 13 gallery slides (3:2, 2400x1600), 6 wide strips for the write-up (2400 px wide), a 3:2 cover and a 1280x720 video thumbnail. [docs/diagrams/](../diagrams/) holds the three Mermaid sources the diagram images are drawn from.
 - **One look.** White background, one amber accent taken from the site, one sans font. Product pixels are real captures of the live site at double pixel density. The chart and the scorecard are computed from `evidence/counted-3/runs.json`, `evidence/counted-mp/runs.json`, `evidence/real-program/coremqtt/runs.json` and `docs/coverage.json`.
 - **Checks run at `6c7e027`.** The counted, counted-mp, forecast, coverage, real-program and prereg verifiers each exited 0. The host tests ran 287 and passed. One changed nanosecond in a counted log made the verifier exit 1, and the restored log exited 0.

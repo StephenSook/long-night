@@ -1,5 +1,7 @@
 # Lane LN-Q3: QNX depth and the twin product
 
+> Update 2026-12-12 (LN-P5W): two notes below are done. `docs/QNX-MAP.md` shows the boot image, ability drop and slog2 rows as WIRED, and `tools/verify_evidence.py --prereg` passes at `ec9ef57`. The note below is kept as written.
+
 Branch `lane/ln-depth`. Every guest run below ran on guest ln-c (QNX 8.0
 x86_64 under QEMU TCG on the Mac, 4 vCPUs) from binaries built by
 `engine/build.py` at commit `92eb9bb`, the commit each record names.
