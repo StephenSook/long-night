@@ -11,12 +11,15 @@
             warpd voids the run ("virtual timer event could not be
             delivered"), and the member never wakes (warpd ends it as a stall).
   bypass    tests/guest/planted_bypass.c with libplanted_next.so. Red
-            (bypass): a 2-second clock_nanosleep through the pointer
-            dlsym(RTLD_NEXT) returned in a library loaded after libwarp, which
-            lands in libc, so the wait is a real kernel timeout: warpd logs an
-            `uncovered` event (NANOSLEEP) for member 0 and the run is VOID.
-            Green (covered): the same call through libwarp's wrapper, a
-            virtual sleep, NO_FAILURE with step 2 at virtual second 2.
+            (handle): a 2-second clock_nanosleep through the pointer that
+            dlsym returns on a dlopen handle to libc.so.6, so the wait is a
+            real kernel timeout libwarp never sees: warpd logs an `uncovered`
+            event (NANOSLEEP) for member 0 and the run is VOID. Green
+            (covered): the same call through libwarp's wrapper, a virtual
+            sleep, NO_FAILURE with step 2 at virtual second 2. A third arm
+            (next) runs the plan's own bypass, dlsym(RTLD_NEXT) from
+            libplanted_next.so: on this guest that lookup lands in libwarp.so,
+            so it is no escape and the run is NO_FAILURE like the green arm.
   misorder  tests/guest/planted_pingpong.c (three members) under warpd --hold:
             the parker waits for ten virtual seconds while a and b pass a
             semaphore back and forth, then a waits for one. Green (warpd): a
@@ -107,7 +110,7 @@ def t_register(args, out: Path) -> int:
 
 def t_bypass(args, out: Path) -> int:
     rc = 0
-    for arm, mode in (("green", "covered"), ("red", "bypass")):
+    for arm, mode in (("green", "covered"), ("red", "handle"), ("next", "next")):
         for _ in range(args.repeat):
             p = run_planted("planted_bypass", f"planted-bypass-{arm}", timeout=180, prog_args=mode, out_dir=out,
                             also=("libplanted_next.so",))
@@ -117,17 +120,22 @@ def t_bypass(args, out: Path) -> int:
             unc = [e for e in events if e["kind"] == "uncovered"]
             voids = warpd_voids(events)
             exits = re.findall(r"(member|warpd) exit (\d+)", p.stdout)
-            common = [("step 1: dlsym(RTLD_NEXT) from libplanted_next.so landed in libc, "
-                       "and the program's own clock_nanosleep in libwarp",
-                       first.get("next_in", "").startswith("libc.") and first.get("wrapper_in") == "libwarp.so"),
+            lookups = (f"step 1: dlsym(RTLD_NEXT) landed in {first.get('next_in')}, "
+                       f"dlsym on a libc.so.6 handle in {first.get('handle_in')}, "
+                       f"the program's own clock_nanosleep in {first.get('wrapper_in')}")
+            common = [(lookups, first.get("handle_in", "").startswith("libc.")
+                       and first.get("wrapper_in") == "libwarp.so"),
                       ("the member and warpd exited 0", exits == [("member", "0"), ("warpd", "0")])]
+            virtual = [("steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
+                        got == {1: 0, 2: 2 * NS, 3: 2 * NS + DAY}),
+                       ("no uncovered event and no void", not unc and not voids),
+                       ("warpd footer and verifier say NO_FAILURE",
+                        footer["outcome"] == "NO_FAILURE" and verdict(p.log) == "NO_FAILURE")]
             if arm == "green":
-                checks = common + [
-                    ("steps 1, 2 and 3 at virtual 0, 2 s, and 2 s plus one day",
-                     got == {1: 0, 2: 2 * NS, 3: 2 * NS + DAY}),
-                    ("no uncovered event and no void", not unc and not voids),
-                    ("warpd footer and verifier say NO_FAILURE",
-                     footer["outcome"] == "NO_FAILURE" and verdict(p.log) == "NO_FAILURE")]
+                checks = common + virtual
+            elif arm == "next":
+                checks = common + [("dlsym(RTLD_NEXT) from a library loaded after libwarp landed in libwarp.so "
+                                    "(not an escape on this guest)", first.get("next_in") == "libwarp.so")] + virtual
             else:
                 checks = common + [
                     ("one uncovered event under the warpd slot, for member 0 thread 0 in NANOSLEEP",
