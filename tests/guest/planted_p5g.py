@@ -52,10 +52,14 @@
             .private/old/warpd-dd14b06): warpd closes admission at one wrong
             answer, voids the run "no admitted process joined" and exits, and
             warp-run, finding /dev/warp gone, prints WARP LOST and exits 86.
-            Green (this commit's warpd): the member joins and exits 0,
-            NO_FAILURE. Gone (this commit's warpd): the launcher execs a path
-            that does not exist and exits 127 before it joins; warpd still
-            voids the run "no admitted process joined".
+            Green (this commit's warpd): warpd says once on stderr that the
+            handle answered wrong and then right again, the member joins and
+            exits 0, NO_FAILURE. Gone (this commit's warpd): the launcher execs
+            a path that does not exist and exits 127 before it joins; warpd
+            still voids the run "no admitted process joined". Stopped (this
+            commit's warpd): the same launcher, and warpd is stopped (slay) as
+            soon as /dev/warp exists; the run is VOID ("warpd stopped before an
+            admitted process joined"), not NO_FAILURE.
 
 The binaries must come from engine/build.py at this commit
 (build-qnx/build-record.json). Each test writes its logs and a runs.json to a
@@ -283,16 +287,25 @@ def t_admitexec(args, out: Path) -> int:
     rc |= finish(p, "admitexec", "probe", checks, out / "runs.json")
 
     chain = f"/tmp/ln/admit_exec --chain {args.chain} -- "
-    arms = [("red", args.old_warpd, chain)] * args.repeat + [("green", None, chain)] * args.repeat + \
-           [("gone", None, "/tmp/ln/admit_exec --chain 3 -- /tmp/ln/no-such-program ")]
-    for arm, warpd, pre in arms:
+    gone = "/tmp/ln/admit_exec --chain 3 -- /tmp/ln/no-such-program "
+    stop = "sudo -n slay -f warpd >/dev/null 2>&1;"
+    arms = [("red", args.old_warpd, chain, "")] * args.repeat + [("green", None, chain, "")] * args.repeat + \
+           [("gone", None, gone, ""), ("stopped", None, gone, stop)]
+    for arm, warpd, pre, extra in arms:
         p = run_planted("planted_utf8", f"planted-admitexec-{arm}", timeout=900, warpd=warpd, admit="--admit-only",
-                        pre=pre, prog_args="2>&1", also=("admit_exec",), out_dir=out)
+                        pre=pre, prog_args="2>&1", also=("admit_exec",), out_dir=out, extra=extra)
         events, footer = load(p.log)
         voids = warpd_voids(events)
         joined = any(e.get("member") == 0 for e in events)
         if arm == "green":
+            # warpd's own line (stderr, kept private; the line is copied next to the log): during
+            # the launcher's execs a poll found the handle wrong, and admission held.
+            err = ROOT / ".private" / "planted" / f"{p.run_id}.err"
+            said = [ln for ln in (err.read_text(errors="replace") if err.exists() else "").splitlines()
+                    if "answered wrong and then right again" in ln]
+            (out / f"{p.run_id}.recovered.txt").write_text("".join(f"{ln}\n" for ln in said))
             checks = [("member exited 0 and warpd exited 0", "member exit 0" in p.stdout and "warpd exit 0" in p.stdout),
+                      ("warpd met a wrong answer during the launcher's execs and kept admission", len(said) == 1),
                       ("the member joined and logged its lines", joined),
                       ("no void event", not voids),
                       ("warpd footer and verifier say NO_FAILURE",
@@ -304,10 +317,16 @@ def t_admitexec(args, out: Path) -> int:
                       ("the member never joined", not joined),
                       ("warpd exited 0", "warpd exit 0" in p.stdout),
                       ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
-        else:
+        elif arm == "gone":
             checks = [("the admitted process exited 127 before it joined", "member exit 127" in p.stdout and not joined),
                       ("warpd voided the run: no admitted process joined", voids == ["no admitted process joined"]),
                       ("warpd exited 0", "warpd exit 0" in p.stdout),
+                      ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
+        else:
+            # Stopped (slay) as soon as /dev/warp exists, before anything joined.
+            checks = [("no member joined", not joined),
+                      ("warpd voided the run: stopped before an admitted process joined",
+                       voids == ["warpd stopped before an admitted process joined"]),
                       ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
         rc |= finish(p, "admitexec", arm, checks, out / "runs.json")
     return rc
@@ -335,6 +354,9 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
     if args.test == "admitexec" and not args.old_warpd.is_file():
         print(f"planted_p5g: admitexec needs the warpd before the fix at {args.old_warpd}")
+        return 2
+    if args.test == "admitexec" and min(args.repeat, args.chain, args.probe_rounds) < 1:
+        print("planted_p5g: admitexec needs --repeat, --chain and --probe-rounds of at least 1")
         return 2
     run, extra = TESTS[args.test]
     problem = built_problem(extra)
