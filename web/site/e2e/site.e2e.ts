@@ -355,6 +355,8 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
     await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
     await page.locator('#bridge-form button').click()
     await expect(page.locator('#stream-state')).toHaveText('LIVE')
+    // The lede's replay sentence (F pressed, virtual day 3,652) describes the recording, not this bench.
+    await expect(page.locator('#lede-replay')).toBeHidden()
     await expect(page.locator('#rt-pid')).toHaveText('4101')
     await expect(page.locator('#aged-pid')).toHaveText('4202')
     await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog UP')
@@ -379,6 +381,7 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
     await expect(page.locator('#panel-reconnect')).toBeVisible()
     await page.locator('#panel-replay').click()
     await expect(page.locator('#stream-state')).toHaveText('REPLAY')
+    await expect(page.locator('#lede-replay')).toBeVisible()
     await expect(page.locator('#rt-pid')).toHaveText('10948629')
   } finally {
     clearInterval(beat)

@@ -22,6 +22,7 @@ const stepList = byId('panel-steps')
 const picker = byId('bench-picker')
 const ledger = byId('panel-ledger')
 const repo = byId('main').dataset.repo ?? ''
+const ledeReplay = byId('lede-replay')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const windowSamples = 48
 /** The pace of a replay is set here, by the page. It says nothing about the bench. */
@@ -385,6 +386,8 @@ function applyEvent(event: PanelEvent) {
         replayFile.hidden = false
       } else if (!recorded) {
         liveHello = true
+        // The lede's last sentence describes the recorded bench, not a live one.
+        ledeReplay.hidden = true
         showLink('LIVE', 'Guest connected.')
       }
       break
@@ -581,6 +584,7 @@ async function replay(fromStep?: number) {
     window.clearTimeout(stepper)
   }
   recorded = true
+  ledeReplay.hidden = false
   showLink('REPLAY', 'Loading the recorded bench.')
   try {
     benches ??= await loadBenches(fetch, controller.signal)
