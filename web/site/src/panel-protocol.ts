@@ -27,6 +27,11 @@ export type Fault = ReplayMode & {
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+/** A page served from the bench machine itself, the only place a live bench runs. */
+export function onBenchMachine(hostname: string): boolean {
+  return localHosts.has(hostname)
+}
+
 /**
  * The hash row on the fault card. A replay carries the log's normalized event hash.
  * The live bench sends no receipt hash, and the row says so instead of "Pending".

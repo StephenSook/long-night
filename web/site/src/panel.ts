@@ -1,5 +1,7 @@
 import './styles/panel.css'
 import { benchSteps, benchStory, loadBenches, virtualDay, type Bench, type BenchStep } from './bench'
+import { alreadyRequested, fkeyView, isFKeyPress, restartLine, sendSwap, tokenKey, tokenProblem, type Press,
+  type SwapAnswer } from './panel-fkey'
 import { bridgeAddress, defaultBridge, faultHashRow, guestDateView, PanelLink, startMode, type Fault, type Hello,
   type LinkState, type PanelEvent, type Twin, type TwinName } from './panel-protocol'
 import { byId, node } from './shared'
@@ -27,6 +29,12 @@ let selectedBridge = bridgeAddress(defaultBridge)
 let linkState: LinkState = 'CONNECTING'
 let lastGuestDate: string | undefined
 let recorded = false
+/** The F key's state, for the current connection only. */
+let liveHello = false
+let agedNow: Twin | undefined
+let press: Press | undefined
+let pressing = false
+let connection = 0
 
 class Trace {
   private points: { seq: number; value: number }[] = []
@@ -142,9 +150,123 @@ function drawGuestDate() {
   if (value.textContent !== view.text) value.textContent = view.text
 }
 
+function savedToken(): string {
+  try {
+    return sessionStorage.getItem(tokenKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function saveToken(value: string) {
+  try {
+    if (value) sessionStorage.setItem(tokenKey, value)
+    else sessionStorage.removeItem(tokenKey)
+  } catch {
+    // No sessionStorage: the field still holds the token for this page.
+  }
+}
+
+/** The F control: built only while fkeyView allows it, and removed otherwise (so a replay has none). */
+function drawFKey() {
+  const view = fkeyView(linkState, location.hostname, liveHello)
+  let block = document.getElementById('fkey-block')
+  if (!view.show) {
+    block?.remove()
+    return
+  }
+  if (!block) {
+    block = node('section', '', 'panel-fkey')
+    block.id = 'fkey-block'
+    block.setAttribute('aria-labelledby', 'fkey-title')
+    const heading = node('h2', 'F key')
+    heading.id = 'fkey-title'
+    const form = node('form', '', 'fkey-form')
+    form.id = 'fkey-form'
+    const label = node('label', 'Bench token')
+    label.htmlFor = 'fkey-token'
+    const input = node('input', '')
+    input.id = 'fkey-token'
+    input.type = 'password'
+    input.autocomplete = 'off'
+    input.spellcheck = false
+    input.placeholder = 'From .private/bench/swap-token'
+    input.value = savedToken()
+    input.addEventListener('input', () => saveToken(input.value.trim()))
+    const button = node('button', 'Run the fixed build (F)', 'button button-lamp button-small')
+    button.id = 'fkey-press'
+    button.type = 'submit'
+    button.setAttribute('aria-keyshortcuts', 'F')
+    form.append(label, input, button)
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      void pressF()
+    })
+    const answer = node('p', '', 'fkey-answer mono')
+    answer.id = 'fkey-answer'
+    answer.setAttribute('role', 'status')
+    const restart = node('p', '', 'fkey-restart mono')
+    restart.id = 'fkey-restart'
+    restart.hidden = true
+    block.append(heading, form, answer, restart)
+    document.querySelector('.panel-link')?.after(block)
+  }
+  byId<HTMLButtonElement>('fkey-press').disabled = !view.enabled || pressing
+  drawRestart()
+}
+
+function showAnswer(answer: SwapAnswer | { kind: 'wait'; text: string }) {
+  const line = document.getElementById('fkey-answer')
+  if (!line) return
+  line.textContent = answer.text
+  line.dataset.kind = answer.kind
+}
+
+function drawRestart() {
+  const line = document.getElementById('fkey-restart')
+  if (!line) return
+  const text = restartLine(press, agedNow)
+  line.hidden = !text
+  line.textContent = text ?? ''
+}
+
+/** Sends F once. After a "requested" answer, a second press is answered here and sends nothing. */
+async function pressF() {
+  if (pressing || !fkeyView(linkState, location.hostname, liveHello).enabled) return
+  if (press) {
+    showAnswer(alreadyRequested)
+    return
+  }
+  const input = document.getElementById('fkey-token') as HTMLInputElement | null
+  const token = (input?.value ?? '').trim()
+  const problem = tokenProblem(token)
+  if (problem) {
+    showAnswer({ kind: 'refused', text: problem })
+    return
+  }
+  const asked = connection
+  const before = agedNow
+  pressing = true
+  drawFKey()
+  showAnswer({ kind: 'wait', text: 'Asking the bridge.' })
+  const answer = await sendSwap(fetch, selectedBridge, token)
+  pressing = false
+  if (asked !== connection) return
+  if (answer.kind === 'requested') press = { restarts: before?.restarts ?? 0, exe: before?.exe_sha256 ?? null }
+  showAnswer(answer)
+  drawFKey()
+}
+
+document.addEventListener('keydown', (event) => {
+  if (!isFKeyPress(event) || !fkeyView(linkState, location.hostname, liveHello).enabled) return
+  event.preventDefault()
+  void pressF()
+})
+
 function showLink(state: LinkState, note: string, finished = false) {
   linkState = state
   drawGuestDate()
+  drawFKey()
   if (stateChip.textContent !== state) stateChip.textContent = state
   stateChip.dataset.state = state
   if (streamNote.textContent !== note) streamNote.textContent = note
@@ -158,6 +280,12 @@ function reset() {
   cancel()
   hello = undefined
   recorded = false
+  connection++
+  liveHello = false
+  agedNow = undefined
+  press = undefined
+  pressing = false
+  drawFKey()
   replayFile.hidden = true
   hideFault()
   stepList.replaceChildren()
@@ -206,6 +334,7 @@ function applyEvent(event: PanelEvent) {
         replayFile.textContent = `REPLAY / ${source} / ${event.source_file}`
         replayFile.hidden = false
       } else if (!recorded) {
+        liveHello = true
         showLink('LIVE', 'Guest connected.')
       }
       break
@@ -215,6 +344,10 @@ function applyEvent(event: PanelEvent) {
       break
     case 'twin':
       traces[event.twin].update(event)
+      if (event.twin === 'aged') {
+        agedNow = event
+        drawRestart()
+      }
       break
     case 'fault':
       showFault(event)

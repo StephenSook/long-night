@@ -33,6 +33,27 @@
 
 /* The recorded bench, step by step. Each step is a button that jumps to it. */
 /* Room is held for the steps, so the twins do not jump when the frames arrive. */
+/* The F key: only on a live bench served from this machine (src/panel-fkey.ts). */
+.panel-fkey {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 20px;
+  padding: clamp(10px, 1.4vw, 18px);
+  border: var(--stroke-bold) solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 5px 5px 0 var(--twilight);
+}
+.panel-fkey h2 { font-size: clamp(1.35rem, 1rem + 1.3vw, 2.1rem); }
+.fkey-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.fkey-form label { font-weight: 700; }
+#fkey-token { width: min(24em, 100%); min-height: 44px; padding: 6px 10px; font-family: var(--mono); }
+.fkey-answer, .fkey-restart { grid-column: 1 / -1; overflow-wrap: anywhere; font-weight: 600; font-size: clamp(.9rem, .82rem + .4vw, 1.15rem); }
+.fkey-answer:empty { display: none; }
+.fkey-answer[data-kind="requested"], .fkey-restart { padding: 6px 10px; border: var(--stroke) solid var(--ink); border-radius: 8px; background: var(--ok); }
+.fkey-answer[data-kind="refused"], .fkey-answer[data-kind="error"], .fkey-answer[data-kind="no-run"] { padding: 6px 10px; border-radius: 8px; background: var(--alarm-deep); color: var(--paper); }
 .panel-story { display: grid; align-content: start; gap: 12px; min-height: clamp(150px, 14vw, 190px); }
 .bench-picker { display: flex; flex-wrap: wrap; gap: 8px; }
 .bench-picker .button { --shadow-color: var(--twilight); }
@@ -163,7 +184,7 @@
 .panel-prototype { color: var(--moon); font-size: .88rem; }
 
 @media (max-width: 620px) {
-  .panel-twins, .panel-fault, .ledger-facts div { grid-template-columns: 1fr; }
+  .panel-twins, .panel-fault, .panel-fkey, .ledger-facts div { grid-template-columns: 1fr; }
   .panel-heading { flex-wrap: wrap; }
   /* Two steps to a row on a phone, and room held for three rows of them. */
   .panel-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
