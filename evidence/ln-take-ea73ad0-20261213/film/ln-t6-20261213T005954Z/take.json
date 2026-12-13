@@ -1,0 +1,162 @@
+{
+ "take": "ln-t6",
+ "take_id": "ln-t6-20261213T005954Z",
+ "commit": "ea73ad0718f020db9f2756669c1b908c2fb44d06",
+ "tree": "uncommitted changes: tests/guest/film_take_ln.py",
+ "bench": {
+  "argv": [
+   "python3",
+   "-I",
+   "tests/guest/bench.py",
+   "--wait-for-f",
+   "900",
+   "--evidence-dir",
+   "evidence/ln-take-k3"
+  ],
+  "exit_status": 0,
+  "evidence": "evidence/ln-take-k3/twin-fkey-panel-20261213T005954Z"
+ },
+ "pressed_by": "pressed by the harness",
+ "page": {
+  "url": "http://127.0.0.1:4193/panel.html?source=replay, then Setup: http://127.0.0.1:8094",
+  "browser": "Chromium, headed",
+  "viewport": [
+   1904,
+   1071
+  ],
+  "scale": 1.3445378151260505,
+  "rules": [
+   "The guest date block (#guest-date-block, a real clock) is hidden in every frame.",
+   "In the F block's request line (#fkey-answer) the virtual-day figure is replaced by the words 'day hidden' (\"Requested at virtual day hidden. ...\"). Nothing else on the page is changed."
+  ],
+  "view": "Scrolled once before the first frame so #stream-status sits 18 CSS px below the top of the window (scrollY 175). The view moves; nothing on the page changes."
+ },
+ "window": {
+  "frames": 396,
+  "ended_by": "left the window at frame 396: watchdog 'Watchdog DOWN', real-time card ALIVE 20029467 0",
+  "request_line": {
+   "frame": 16,
+   "line": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "kind": "requested"
+  },
+  "restart_line_frame": 353,
+  "first": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "20029467",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "20148243",
+   "aged_restarts": "0",
+   "aged_exe": "874e24e4a154",
+   "answer": "",
+   "answer_kind": "",
+   "restart": "",
+   "fault": null,
+   "fault_kicker": "",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M420 69.5h0 L432 58.5 L444 48.3 L456 39.5 L468 31.9 L480 26.2 L492 22.3 M504 20.3h0 L516 22.3 L528 26.2 L540 32.1 L552 39.5 L564 48.5 L576 58.5",
+   "aged_line": "M420 159.0h0 M432 156.0h0 M444 159.0h0 M456 48.4h0 M468 20.3h0 M480 151.1h0 M492 160.0h0 M504 20.3h0 M516 39.5h0 M528 48.4h0 M540 104.7h0 M552 48.4h0 M564 126.7h0 M576 32.0h0",
+   "date_visible": false,
+   "figures": [],
+   "day_text": [
+    "virtual day 3,652"
+   ],
+   "rules": true,
+   "page_h": 1246,
+   "scroll_y": 175,
+   "view_h": 1071,
+   "boxes": {
+    "stream-status": [
+     18,
+     57
+    ],
+    "fkey-block": [
+     84,
+     172
+    ],
+    "rt-twin": [
+     194,
+     622
+    ],
+    "aged-twin": [
+     194,
+     622
+    ],
+    "fault-wait": [
+     762,
+     934
+    ]
+   },
+   "n": 0
+  },
+  "last": {
+   "link": "LIVE",
+   "note": "Guest connected.",
+   "rt": "ALIVE",
+   "rt_pid": "20029467",
+   "rt_restarts": "0",
+   "rt_exe": "874e24e4a154",
+   "aged": "ALIVE",
+   "aged_pid": "20369429",
+   "aged_restarts": "1",
+   "aged_exe": "bef66bcd220d",
+   "answer": "Requested at virtual day hidden. The aged copy's next start runs the fixed build.",
+   "answer_kind": "requested",
+   "restart": "Restarted on the fixed build. SHA-256 prefix bef66bcd220d, was 874e24e4a154.",
+   "fault": [
+    "Alarm table full in ventd-aged",
+    "170.666667",
+    "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+    ""
+   ],
+   "fault_kicker": "PLANTED DEFECT\n\nAlarm table full in ventd-aged\nVirtual day\n170.666667\nEvent SHA-256\nb7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+   "watchdog": "Watchdog UP",
+   "rt_line": "M12 116.1h0 L24 104.6 L36 92.9 L48 81.1 L60 69.4 L72 58.5 L84 48.3 L96 39.5 L108 32.0 L120 26.2 L132 22.2 L144 20.3 L156 20.3 L168 22.3 L180 26.3 L192 32.1 L204 39.5 L216 48.5 L228 58.6 L240 69.6 L252 81.2 L264 93.1 L276 104.7 L288 116.2 L300 126.8 L312 136.2 M324 151.2h0 L336 156.0 L348 159.0 L360 160.0 L372 159.0 L384 156.0 L396 151.1 L408 144.4 L420 136.2 L432 126.6 L444 116.0 L456 104.7 L468 92.9 L480 81.1 L492 69.5 L504 58.4 L516 48.3 L528 39.4 L540 31.9 L552 26.2 L564 22.2 L576 20.2",
+   "aged_line": "M300 58.5h0 M312 93.0h0 M324 39.5h0 M336 48.4h0 M348 93.0h0 M360 48.4h0 M372 20.3h0 M384 26.2h0 M396 39.5h0 M408 22.3h0 M420 32.0h0 M432 156.0h0 M444 104.7h0 M456 22.3h0 M468 22.3h0 M480 104.7h0 M492 22.3h0 M504 144.5h0 M516 116.1h0 M528 32.0h0 M540 136.2h0 M552 156.0h0 M564 48.4h0 M576 39.5h0",
+   "date_visible": false,
+   "figures": [
+    "170.666667",
+    "170.666667"
+   ],
+   "day_text": [
+    "virtual day 3,652",
+    "Virtual day 170.666667"
+   ],
+   "rules": true,
+   "page_h": 1363,
+   "scroll_y": 175,
+   "view_h": 1071,
+   "boxes": {
+    "stream-status": [
+     18,
+     57
+    ],
+    "fkey-block": [
+     84,
+     283
+    ],
+    "rt-twin": [
+     305,
+     733
+    ],
+    "aged-twin": [
+     305,
+     733
+    ],
+    "panel-fault": [
+     873,
+     1051
+    ]
+   },
+   "n": 395
+  }
+ },
+ "ln_t3": {
+  "exit_status": 0,
+  "render_rc": 0
+ },
+ "encode_rc": 0
+}

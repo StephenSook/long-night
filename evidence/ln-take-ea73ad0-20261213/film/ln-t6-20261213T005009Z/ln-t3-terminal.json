@@ -1,0 +1,14 @@
+{
+ "recording": "macOS script -r, kept with the private captures",
+ "recording_sha256": "4925ea650e7e492d79ddef49f21f351120a4482a33516fca807f7a351a1f49fd",
+ "argv": [
+  "python3",
+  "-I",
+  "tools/guest.py",
+  "run",
+  "--",
+  "uname -a; sudo -n pidin -F '%a %b %N %p %J' | grep -E '^ +pid |lnwatch|ventd|warpd|lnbridge'"
+ ],
+ "exit_status": 0,
+ "label": "Serial console of the QNX guest, through the guest wrapper"
+}
