@@ -118,6 +118,17 @@ it('opens Home on a poster line, names who it is for, and opens the lede on the 
   expect(home.match(/Long Night does not replace the real long soak test\./g)).toHaveLength(1)
 })
 
+it('shows the real coreMQTT bug as a record to read, with its test condition, beside the planted cards', () => {
+  const card = read('index.html').match(/<article class="real-card"[\s\S]*?<\/article>/)?.[0] ?? ''
+  expect(card).toContain('<p class="pill pill-ink">Not planted</p>')
+  expect(card).toContain('issue #286')
+  expect(card).toContain('My test connection accepts one byte per call, to force the partial write this bug needs.')
+  expect(card).toContain('href="/evidence#set-coremqtt"')
+  // It drives nothing on the page, so it has no button and no pick label.
+  expect(card).not.toMatch(/<button|aria-pressed|[Pp]ick/)
+  expect(read('evidence.html')).toContain('id="set-coremqtt"')
+})
+
 it('links the recall to its notice and says those ventilators were never tested', () => {
   const why = read('index.html').match(/<section class="why[\s\S]*?<\/section>/)?.[0] ?? ''
   expect(why).toContain('In 2023, a US recall covered 21,429 ventilators.')

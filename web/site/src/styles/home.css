@@ -465,7 +465,9 @@ html.booting .shutter {
 }
 
 /* Pick the defect */
-.defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: clamp(20px, 3vw, 36px); max-width: 980px; }
+.defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; gap: clamp(20px, 3vw, 36px); }
+/* The planted cards are drawn by defects.ts. They share one row with the real bug. */
+.defect-picks { display: contents; }
 .defect-card {
   position: relative;
   display: grid;
@@ -523,8 +525,12 @@ html.booting .shutter {
 }
 [aria-pressed="false"] .stamp { display: none; }
 .after-pick { margin-top: clamp(24px, 3vw, 40px); }
-.real-bug { max-width: 78ch; margin-top: clamp(20px, 2.5vw, 32px); font-size: 1rem; line-height: 1.5; }
-.real-bug a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
+/* The real bug is a record to read, not a run to pick: no tilt, no lift, no button, a dashed edge. */
+.real-card { display: grid; grid-template-rows: auto 1fr; overflow: hidden; border: var(--stroke-bold) dashed var(--paper); border-radius: var(--radius); }
+.real-art { width: 100%; height: clamp(120px, 16vw, 170px); padding: 14px; border-bottom: var(--stroke-bold) dashed var(--paper); background: var(--dusk); }
+.real-body { display: grid; align-content: start; justify-items: start; gap: 10px; padding: 18px 20px 20px; }
+.real-body .real-terms { font-size: .92rem; color: var(--moon); }
+.real-link { color: var(--lamp); font-weight: 700; }
 .load-note { margin-top: 18px; font-weight: 600; }
 
 /* Days stack up */

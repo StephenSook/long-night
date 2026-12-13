@@ -272,8 +272,8 @@ HEADLINES: dict[str, list[str]] = {
         "The fixed build reached virtual day {fkey_horizon} with `NO_FAILURE`",
     ],
     "index.html": [
-        "failed on virtual day {mqtt_day} in {mqtt_runs} of {mqtt_runs} runs",
-        "ran to day {mqtt_horizon} in {mqtt_runs} of {mqtt_runs}.",
+        "Broke on virtual day {mqtt_day} in {mqtt_runs} of {mqtt_runs} runs",
+        "reached virtual day {mqtt_horizon} in {mqtt_runs} of {mqtt_runs} runs.",
     ],
     "judge.html": [
         "rebuilds all {counted_logs} counted logs",
