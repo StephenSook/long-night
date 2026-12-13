@@ -40,7 +40,7 @@ export const parts: Part[] = [
       { pattern: 'setenv\\("LD_PRELOAD"', files: ['engine/warp-run/warp-run.c'] },
     ] },
   { id: 'warpd', title: 'warpd', fill: 'lamp',
-    text: 'The /dev/warp resource manager. It holds each timed call and owns the virtual clock.',
+    text: 'The /dev/warp resource manager. It holds supported timed calls and owns the virtual clock.',
     proof: [
       { pattern: '#define WARP_PATH "/dev/warp"', files: ['engine/include/warp_proto.h'] },
       { pattern: 'resmgr_attach\\(', files: [warpd] },
@@ -221,7 +221,7 @@ function frame(label: string, at: Box, size: number, dashed = false): string {
   </g>`
 }
 
-const summary = 'Diagram. Inside the QNX 8.0 guest, the aged copy of the test program parks each timed call on warpd, ' +
+const summary = 'Diagram. Inside the QNX 8.0 guest, the aged copy of the test program parks supported timed calls on warpd, ' +
   'the /dev/warp resource manager, with a devctl. warpd answers with MsgReply and owns the virtual clock. ' +
   'SLM restarts warpd and the aged copy after the planted failure. The real-time copy runs the same file on the real clock. ' +
   'A watchdog and a bridge report both copies to the twin panel in your browser. verify_evidence.py rechecks each run log.'
