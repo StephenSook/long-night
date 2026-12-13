@@ -209,7 +209,7 @@ html.booting .shutter {
 .breath { width: 100%; height: 100%; }
 
 /* Sections */
-.clock, .defects, .stack-section, .receipt-section, .how, .codelab-band { padding-block: clamp(48px, 7vw, 104px); }
+.clock, .why, .defects, .stack-section, .receipt-section, .how, .codelab-band { padding-block: clamp(48px, 7vw, 104px); }
 .section-head { display: grid; gap: 14px; margin-bottom: clamp(28px, 4vw, 48px); }
 
 /* Uptime clock */
@@ -454,6 +454,16 @@ html.booting .shutter {
 /* The twins share the screen with the day, so the day gives up some height on a short window. */
 [data-motion="pinned"] .day { font-size: min(25cqw, 17vh); }
 
+/* Why uptime matters: one sourced fact, on the same ground as the cards under it. */
+.why { padding-bottom: 0; }
+.why-row { display: grid; gap: 18px clamp(28px, 4vw, 64px); }
+.why-copy { display: grid; gap: 12px; }
+.why-copy .lede { max-width: 52ch; }
+.why-copy a { color: var(--lamp); font-weight: 700; }
+@media (min-width: 821px) {
+  .why-row { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+}
+
 /* Pick the defect */
 .defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: clamp(20px, 3vw, 36px); max-width: 980px; }
 .defect-card {
@@ -659,6 +669,7 @@ html.booting .shutter {
 .how-steps li:nth-child(2) .how-num { background: var(--moon); }
 .how-steps li:nth-child(3) .how-num { background: var(--alarm); }
 .how-steps p { font-size: clamp(1rem, .94rem + .3vw, 1.14rem); font-weight: 600; }
+.how-why { max-width: 62ch; margin-bottom: clamp(22px, 3vw, 36px); }
 .how-figure { margin-bottom: clamp(18px, 2.4vw, 30px); }
 .how-diagram { width: 100%; height: auto; overflow: visible; }
 .how-tall { display: none; max-width: 420px; margin-inline: auto; }

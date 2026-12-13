@@ -118,6 +118,13 @@ it('opens Home on a poster line, names who it is for, and opens the lede on the 
   expect(home.match(/Long Night does not replace the real long soak test\./g)).toHaveLength(1)
 })
 
+it('links the recall to its notice and says those ventilators were never tested', () => {
+  const why = read('index.html').match(/<section class="why[\s\S]*?<\/section>/)?.[0] ?? ''
+  expect(why).toContain('In 2023, a US recall covered 21,429 ventilators.')
+  expect(why).toContain('I never tested those ventilators.')
+  expect(why).toMatch(/href="https:\/\/www\.fda\.gov\/medical-devices\//)
+})
+
 it('says which waits count, when a run is VOID, and that a short wait can slip between scans, on the evidence page', () => {
   const evidence = read('evidence.html')
   expect(evidence).toContain('Supported clock reads and sleeps use Long Night. If warpd observes a real kernel timeout during a scan, it marks the run VOID. A short wait can end between scans.')
