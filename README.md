@@ -53,7 +53,7 @@ Each line names the code and a log of it running on the QNX 8.0 guest. `docs/QNX
 - **slog2:** `engine/include/ln_slog.h` `ln_slog_open()` (`slog2_register`) and `ln_slog()`, called by warpd and lnwatch. Log: `evidence/twin-bench/twin-fkey-20261211T195712Z/slog2.txt`.
 - **F key in the live panel.** `web/site/src/panel.ts` calls `pressF()` for the key or button. `lnbridge` checks the token and runs `warpctl swap-fixed`. `engine/warpctl/warpctl.c` sends `DCMD_WARP_SWAP` to `/dev/warp`. warpd accepts it only from root outside the aged group. The choice takes effect on the next start. See the [bridge record](evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/fkey.json) and the [earlier run without F](evidence/twin-bench/twin-nofkey-20261211T192416Z/).
 - **Boot image:** `tools/build_ifs_ln.py` (`mkifs`), `config/ifs/`, and `engine/longnight/main.cpp` `check_image()`, `check_wait()`, `check_threads()`. Logs: `evidence/boot/`.
-- **Codelab:** `docs/codelab/keep-a-qnx-service-alive-with-slm.md`, with its source in `docs/codelab/src/` and its recorded dry run in `docs/codelab/DRYRUN.md`.
+- **Codelab:** `docs/codelab/keep-a-qnx-service-alive-with-slm.md`, with its source in `docs/codelab/src/` and its recorded dry run in `docs/codelab/DRYRUN.md`. It is open as a pull request to QNX: [qnx/codelabs #137](https://github.com/qnx/codelabs/pull/137).
 
 ## Twin panel
 

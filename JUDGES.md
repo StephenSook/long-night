@@ -1,6 +1,6 @@
 # Long Night for judges: three minutes, no QNX setup
 
-Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md).
+Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md), open as a pull request to QNX: [qnx/codelabs #137](https://github.com/qnx/codelabs/pull/137).
 
 ## 1. What it is (20 seconds)
 
