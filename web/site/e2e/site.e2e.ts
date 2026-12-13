@@ -131,7 +131,10 @@ test.describe('Home', () => {
         const scene = document.getElementById('run')
         if (scene) scrollTo(0, scene.getBoundingClientRect().top + scrollY + 2)
       })
-      await expect(page.locator('#play')).toBeInViewport({ ratio: 1 })
+      // The whole button, not only its top edge, is on screen.
+      const play = await page.locator('#play').boundingBox()
+      expect(play?.y ?? -1).toBeGreaterThanOrEqual(0)
+      expect((play?.y ?? size.height) + (play?.height ?? 1)).toBeLessThanOrEqual(size.height)
     }
   })
 
