@@ -6,7 +6,7 @@ Engineers who keep ventilators running can watch a ventilator-style program live
 
 **Judges:** start with [JUDGES.md](JUDGES.md), three minutes with no QNX setup.
 
-Prototype, not for real-world use. Our test program is not a medical device. We tested it in QEMU on a Mac. The counted `ventd` runs use one thread. Only the cases marked COVERED in [the register](docs/coverage.json) are supported. The real long soak still runs for sign-off.
+Prototype, not for real-world use. Our test program is not a medical device. We tested it in QEMU on a Mac. The counted `ventd` runs use one thread. Only the cases marked COVERED in [the register](docs/coverage.json) are supported. Long Night does not replace the real long soak test.
 
 ![How it works on QNX 8.0. A diagram: ventd, the QNX kernel and SLM lead into warpd at /dev/warp. warpd leads to the run log and to slog2. The run log leads to the twin panel and the verifier.](docs/devpost/inline-4-architecture.png)
 

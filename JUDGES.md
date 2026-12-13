@@ -1,5 +1,7 @@
 # Long Night for judges: three minutes, no QNX setup
 
+Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md).
+
 ## 1. What it is (20 seconds)
 
 Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
@@ -13,7 +15,7 @@ We also ran a real open-source MQTT client library, coreMQTT, unmodified, under 
 ## 2. Watch (1 minute)
 
 - Film: [FILM]
-- Site: https://long-night-web.vercel.app (on `/evidence` your browser checks the 15 counted `ventd` logs and the page lists the Python checks for the other sets; the twin panel at `/panel` replays a recorded bench from the QNX guest).
+- Site: https://long-night-web.vercel.app (on `/evidence` your browser checks the 15 counted `ventd` logs and the page lists the Python checks for the other sets). The twin panel at `/panel` replays a recorded bench from the QNX guest.
 
 ## 3. Check it without QNX (1 minute)
 
@@ -170,9 +172,18 @@ In earlier development runs, [the bench sent the request itself](evidence/twin-b
 
 - **Not a medical device, and a prototype.** `ventd` is a ventilator-style test program with planted defects. Long Night is not for real-world use. It runs on QNX 8.0 in QEMU on a Mac and has not been run on hardware.
 - **Groups with several processes or threads.** The counted `ventd` runs have one process with one thread. The multi-process counted runs cover the five cases above, run with `warpd --hold`. A group that a process outside it acts on is not covered: an outside post or message can wake a member after the scan. Without `--hold`, runs with more processes or threads are development runs and are never counted (`docs/ASSUMPTIONS.md`, "Engine limits").
-- **Unsupported cases.** [The coverage register](docs/coverage.json) lists all 49 cases. 33 of 49 coverage cases passed. The other 16 are outside the supported scope. If a scan detects an unsupported kernel timeout, warpd marks the run VOID. A short timeout can escape the scan.
+- **Unsupported cases.** [The coverage register](docs/coverage.json) lists 49 entries. 33 clock, timer and wait calls are tested and pass on QNX 8.0. The other 16 entries are listed as not supported. If a scan detects an unsupported kernel timeout, warpd marks the run VOID. A short timeout can escape the scan.
 - **One real program, one bug.** We reproduced one documented coreMQTT bug. Our test transport accepts one byte per call to force the partial write this bug needs.
 - **Recorded before the last merges.** The coverage register and the coreMQTT runs were recorded at code `4cda82c`, before the multi-process warpd changes were merged. The counted `ventd` runs are at `3b3932f` and the multi-process runs at `370457d`. Each set's receipts name the code it ran at.
 - **The forecast is not calibrated by these runs.** 5 of 5 is the pass rule written in `docs/PREREG.md` before the runs. Five runs do not calibrate a 95% interval. A fresh host calibration met the coverage band for one workload and fell below it for the other (`docs/FORECAST.md`), so the interval stays labelled uncalibrated.
 - **The benches are not counted.** The twin bench under SLM, the boot check and the planted failures are development runs.
 - **Clocks.** Failure days use the program's virtual clock. Public logs carry wall-clock start metadata.
+
+## 6. Where to look for each criterion
+
+| Criterion | Where to look |
+|---|---|
+| Technological Implementation | [The QNX map](docs/QNX-MAP.md) ties each QNX 8.0 feature to my code and to a log from the guest. |
+| Design | [The replay](https://long-night-web.vercel.app/#run) shows the day it breaks. [The evidence page](https://long-night-web.vercel.app/evidence) checks 15 guest logs in your browser. |
+| Potential Impact | [A 2023 US recall](https://www.fda.gov/medical-devices/medical-device-recalls-and-early-alerts/hamilton-medical-inc-recalls-hamilton-c1-c2-c3-t1-ventilators-software-issues-may-cause-ventilators) covered 21,429 ventilators. The fault could occur after more than 91 days without a restart in neonatal use. [A 2015 FAA directive](https://www.federalregister.gov/documents/2015/05/01/2015-10066/airworthiness-directives-the-boeing-company-airplanes) describes a counter that overflows after 248 days of power. I never tested those machines. |
+| Innovation & AI Creativity | My clock holds a QNX reply until the virtual moment comes. It also ran [a real library to its real bug](evidence/real-program/coremqtt/), on a test connection that accepts one byte per call. [The prior art](docs/PRIOR-ART.md) says what came before. No AI runs inside Long Night. I used Claude Code and Codex to write and review code. |

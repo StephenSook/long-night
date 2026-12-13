@@ -209,7 +209,7 @@ html.booting .shutter {
 .breath { width: 100%; height: 100%; }
 
 /* Sections */
-.clock, .defects, .stack-section, .receipt-section, .how, .codelab-band { padding-block: clamp(48px, 7vw, 104px); }
+.clock, .why, .defects, .stack-section, .receipt-section, .how, .codelab-band { padding-block: clamp(48px, 7vw, 104px); }
 .section-head { display: grid; gap: 14px; margin-bottom: clamp(28px, 4vw, 48px); }
 
 /* Uptime clock */
@@ -441,6 +441,10 @@ html.booting .shutter {
   .scrub { grid-area: scrub; }
   .clock-actions { grid-area: actions; }
 }
+/* On a laptop-height window the buttons come before the slider, so Play stays on the pinned screen. */
+@media (min-width: 821px) and (max-height: 860px) {
+  .clock-layout { grid-template-areas: "head machine" "miles machine" "note machine" "actions actions" "scrub scrub"; row-gap: 12px; }
+}
 .if-pinned, [data-motion="pinned"] .if-loose { display: none; }
 [data-motion="pinned"] .if-pinned { display: inline; }
 /* Pinned: the scene fills one screen while scroll moves the playhead. */
@@ -450,8 +454,20 @@ html.booting .shutter {
 /* The twins share the screen with the day, so the day gives up some height on a short window. */
 [data-motion="pinned"] .day { font-size: min(25cqw, 17vh); }
 
+/* Why uptime matters: one sourced fact, on the same ground as the cards under it. */
+.why { padding-bottom: 0; }
+.why-row { display: grid; gap: 18px clamp(28px, 4vw, 64px); }
+.why-copy { display: grid; gap: 12px; }
+.why-copy .lede { max-width: 52ch; }
+.why-copy a { color: var(--lamp); font-weight: 700; }
+@media (min-width: 821px) {
+  .why-row { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+}
+
 /* Pick the defect */
-.defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: clamp(20px, 3vw, 36px); max-width: 980px; }
+.defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; gap: clamp(20px, 3vw, 36px); }
+/* The planted cards are drawn by defects.ts. They share one row with the real bug. */
+.defect-picks { display: contents; }
 .defect-card {
   position: relative;
   display: grid;
@@ -509,8 +525,12 @@ html.booting .shutter {
 }
 [aria-pressed="false"] .stamp { display: none; }
 .after-pick { margin-top: clamp(24px, 3vw, 40px); }
-.real-bug { max-width: 78ch; margin-top: clamp(20px, 2.5vw, 32px); font-size: 1rem; line-height: 1.5; }
-.real-bug a { color: var(--lamp); font-weight: 700; white-space: nowrap; }
+/* The real bug is a record to read, not a run to pick: no tilt, no lift, no button, a dashed edge. */
+.real-card { display: grid; grid-template-rows: auto 1fr; overflow: hidden; border: var(--stroke-bold) dashed var(--paper); border-radius: var(--radius); }
+.real-art { width: 100%; height: clamp(120px, 16vw, 170px); padding: 14px; border-bottom: var(--stroke-bold) dashed var(--paper); background: var(--dusk); }
+.real-body { display: grid; align-content: start; justify-items: start; gap: 10px; padding: 18px 20px 20px; }
+.real-body .real-terms { font-size: .92rem; color: var(--moon); }
+.real-link { color: var(--lamp); font-weight: 700; }
 .load-note { margin-top: 18px; font-weight: 600; }
 
 /* Days stack up */
@@ -655,6 +675,7 @@ html.booting .shutter {
 .how-steps li:nth-child(2) .how-num { background: var(--moon); }
 .how-steps li:nth-child(3) .how-num { background: var(--alarm); }
 .how-steps p { font-size: clamp(1rem, .94rem + .3vw, 1.14rem); font-weight: 600; }
+.how-why { max-width: 62ch; margin-bottom: clamp(22px, 3vw, 36px); }
 .how-figure { margin-bottom: clamp(18px, 2.4vw, 30px); }
 .how-diagram { width: 100%; height: auto; overflow: visible; }
 .how-tall { display: none; max-width: 420px; margin-inline: auto; }

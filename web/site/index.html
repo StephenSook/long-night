@@ -187,14 +187,45 @@
     </section>
     <div class="edge" style="--from:var(--night);--to:var(--twilight)" aria-hidden="true"></div>
 
+    <section class="why ground-twilight" id="why" aria-labelledby="why-heading">
+      <div class="frame why-row">
+        <h2 id="why-heading">Why uptime matters</h2>
+        <div class="why-copy">
+          <p class="lede">In 2023, a US recall covered 21,429 ventilators. Used on newborns, a software fault could stop one from ventilating after more than 91 days without a restart.</p>
+          <p>I never tested those ventilators. <a href="https://www.fda.gov/medical-devices/medical-device-recalls-and-early-alerts/hamilton-medical-inc-recalls-hamilton-c1-c2-c3-t1-ventilators-software-issues-may-cause-ventilators">Read the FDA notice</a></p>
+        </div>
+      </div>
+    </section>
+
     <section class="defects ground-twilight" id="defects" aria-labelledby="defect-heading">
       <div class="frame">
         <div class="section-head">
           <h2 id="defect-heading">Pick the defect</h2>
-          <p class="lede">Each planted defect breaks on its own day.</p>
+          <p class="lede">Pick a planted defect to replay it. The dashed card is a real bug.</p>
         </div>
-        <div class="defect-grid" id="defect-grid"></div>
-        <p class="real-bug">Long Night also reproduces a real bug, not a planted one: coreMQTT v2.2.0, an open-source MQTT client library, failed on virtual day 49.710069 in 5 of 5 runs (its documented issue #286), and v2.3.0, with the upstream fix, ran to day 100 in 5 of 5. Our test transport accepts one byte per call to force the partial write this bug needs. <a href="/evidence#set-coremqtt">See the coreMQTT runs</a></p>
+        <div class="defect-grid">
+          <div class="defect-picks" id="defect-grid"></div>
+          <article class="real-card" id="real-bug" aria-labelledby="real-bug-heading">
+            <svg class="real-art" viewBox="0 0 210 110" aria-hidden="true" focusable="false">
+              <g fill="none" stroke="#0b0e1a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="10" y="31" width="50" height="48" rx="8" fill="#f5ecd7"/>
+                <rect x="150" y="31" width="50" height="48" rx="8" fill="#f5ecd7"/>
+                <path d="M22 47h26M22 59h16M162 47h26M162 59h16"/>
+                <path d="M66 55h18M126 55h18" stroke-dasharray="2 9"/>
+                <path d="M95 45l20 20m0-20l-20 20" stroke="#c8231b" stroke-width="7"/>
+              </g>
+            </svg>
+            <div class="real-body">
+              <p class="pill pill-ink">Not planted</p>
+              <h3 id="real-bug-heading">A real bug in a real library</h3>
+              <p>coreMQTT v2.2.0 has a documented keep-alive bug, issue #286.</p>
+              <p class="defect-day mono">Broke on virtual day 49.710069 in 5 of 5 runs</p>
+              <p>The fixed v2.3.0 reached virtual day 100 in 5 of 5 runs.</p>
+              <p class="real-terms">My test connection accepts one byte per call, to force the partial write this bug needs.</p>
+              <a class="real-link" href="/evidence#set-coremqtt">See the recorded runs</a>
+            </div>
+          </article>
+        </div>
         <p class="after-pick" id="after-pick"><a class="button button-lamp" href="#stack">Watch it stack <span aria-hidden="true">&#x2193;</span></a></p>
         <p id="defect-status" class="sr-only" role="status"></p>
       </div>
@@ -243,6 +274,7 @@
           <li><span class="how-num" aria-hidden="true">2</span><p>Long Night answers with a virtual clock.</p></li>
           <li><span class="how-num" aria-hidden="true">3</span><p>Months pass. The defect shows up.</p></li>
         </ol>
+        <p class="lede how-why">On QNX, a program's sleep can be a message to another program. My clock holds the reply until the virtual moment comes.</p>
         <div class="how-figure">
           <!--how-diagram-->
         </div>
@@ -266,7 +298,7 @@
   <footer class="site-footer ground-ink">
     <div class="frame footer-row">
       <a class="brand" href="/"><img src="/art/mark.svg" alt="" width="30" height="30">Long Night</a>
-      <p class="footer-note"><strong>Prototype, not for real-world use.</strong> Long Night is a development and test tool. Its ventilator-style test program is not a medical device. The real long soak still runs for sign-off.</p>
+      <p class="footer-note"><strong>Prototype, not for real-world use.</strong> Long Night is a development and test tool. Its ventilator-style test program is not a medical device. Long Night does not replace the real long soak test.</p>
       <nav class="footer-links" aria-label="Footer">
         <a href="/panel">Twin panel</a>
         <a href="/evidence">Evidence</a>

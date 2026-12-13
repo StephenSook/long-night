@@ -260,8 +260,8 @@ HEADLINES: dict[str, list[str]] = {
         "mqtt-v2.2.0: {mqtt_runs} runs, 1 hash(es), failure day [{mqtt_day}]: PASS",
         "{coverage_rows} rows. Each of the {coverage_covered} COVERED rows",
         "coverage: checked {coverage_rows} wrapper row(s), {coverage_covered} COVERED: PASS",
-        "lists all {coverage_rows} cases. {coverage_covered} of {coverage_rows} coverage cases passed. "
-        "The other {coverage_uncovered} are outside",
+        "lists {coverage_rows} entries. {coverage_covered} clock, timer and wait calls are tested and pass on QNX 8.0. "
+        "The other {coverage_uncovered} entries are listed as not supported.",
         "{forecast_seed_20000}: PASS",
         "{forecast_seed_20001}: PASS",
         "{forecast_seed_20002}: PASS",
@@ -272,8 +272,8 @@ HEADLINES: dict[str, list[str]] = {
         "The fixed build reached virtual day {fkey_horizon} with `NO_FAILURE`",
     ],
     "index.html": [
-        "failed on virtual day {mqtt_day} in {mqtt_runs} of {mqtt_runs} runs",
-        "ran to day {mqtt_horizon} in {mqtt_runs} of {mqtt_runs}.",
+        "Broke on virtual day {mqtt_day} in {mqtt_runs} of {mqtt_runs} runs",
+        "reached virtual day {mqtt_horizon} in {mqtt_runs} of {mqtt_runs} runs.",
     ],
     "judge.html": [
         "rebuilds all {counted_logs} counted logs",

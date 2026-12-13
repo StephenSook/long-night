@@ -95,6 +95,7 @@
 .panel-twin {
   --trace: var(--ok);
   display: grid;
+  align-content: start;
   gap: 13px;
   padding: clamp(12px, 1.5vw, 22px);
   border: var(--stroke-bold) solid var(--ink);

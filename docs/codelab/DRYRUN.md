@@ -114,6 +114,8 @@ On a fresh boot of the ln QEMU guest (QNX 8.0 x86_64), with the article at `c70a
 
 Two defects were found and fixed on the way (`c70ad18`): `stop_lab` checked for the stopped components before SLM had finished stopping them, and the green blocks skipped the test silently when the lab could not restart.
 
+The clean-up block got one more line after this run. It removes the lab directory, so the first `mkdir` works on a second run. The block for a closed child shell uses the same removal command and has recorded output. The edited clean-up block has not been run again on the guest. The line it prints did not change.
+
 ## Source notes
 
 - The [QNX SLM reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slm.html) supplies the XML syntax, the repair actions and the global recovery option. The [QNX slay reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/slay.html) supplies `slay -m pid`.

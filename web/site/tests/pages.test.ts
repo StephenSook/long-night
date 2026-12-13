@@ -115,7 +115,25 @@ it('opens Home on a poster line, names who it is for, and opens the lede on the 
   // The hero carries one disclaimer line, not three blocks.
   expect(home).not.toContain('hero-note')
   expect(home.match(/<p class="proto mono">/g)).toHaveLength(1)
-  expect(home.match(/real long soak still runs for sign-off/g)).toHaveLength(1)
+  expect(home.match(/Long Night does not replace the real long soak test\./g)).toHaveLength(1)
+})
+
+it('shows the real coreMQTT bug as a record to read, with its test condition, beside the planted cards', () => {
+  const card = read('index.html').match(/<article class="real-card"[\s\S]*?<\/article>/)?.[0] ?? ''
+  expect(card).toContain('<p class="pill pill-ink">Not planted</p>')
+  expect(card).toContain('issue #286')
+  expect(card).toContain('My test connection accepts one byte per call, to force the partial write this bug needs.')
+  expect(card).toContain('href="/evidence#set-coremqtt"')
+  // It drives nothing on the page, so it has no button and no pick label.
+  expect(card).not.toMatch(/<button|aria-pressed|[Pp]ick/)
+  expect(read('evidence.html')).toContain('id="set-coremqtt"')
+})
+
+it('links the recall to its notice and says those ventilators were never tested', () => {
+  const why = read('index.html').match(/<section class="why[\s\S]*?<\/section>/)?.[0] ?? ''
+  expect(why).toContain('In 2023, a US recall covered 21,429 ventilators.')
+  expect(why).toContain('I never tested those ventilators.')
+  expect(why).toMatch(/href="https:\/\/www\.fda\.gov\/medical-devices\//)
 })
 
 it('says which waits count, when a run is VOID, and that a short wait can slip between scans, on the evidence page', () => {
@@ -170,6 +188,12 @@ it('says what the browser check covers and points to the Python verifier', () =>
   expect(read('evidence.html')).toContain(line)
   expect(read('judge.html')).toContain(line)
   expect(read('src/evidence-page.ts')).toContain("'Normalized event SHA-256'")
+})
+
+it('gives each recorded bench on the panel a plain name', () => {
+  const titles = [...read('benches.json').matchAll(/"title": "([^"]+)"/g)].map((match) => match[1])
+  expect(titles).toHaveLength(3)
+  for (const title of titles) expect(title).not.toMatch(/\bLN-T\d|\btake\b/i)
 })
 
 it('ships the panel with no guest date element or placeholder', () => {
