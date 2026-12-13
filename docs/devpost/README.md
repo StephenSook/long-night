@@ -11,7 +11,7 @@ Prototype, not for real-world use.
 - The results tables and the scorecards are computed from the verified run receipts, the Python checks and the coverage register. Ten group runs ended VOID as required.
 - The two diagrams are drawn from the Mermaid sources in `docs/diagrams/`. Every component name on them is in the shipped code.
 - The twin panel captures show a recorded bench. A test browser pressed F in it. Where F shows as pressed, the caption says so.
-- The cover and the YouTube thumbnail use a generated night-corridor backdrop for mood. No other image has generated content, and no image has generated UI, generated QNX output or generated numbers.
+- The cover and the YouTube thumbnail use a 3D-style scene made with GPT Image. The screen on the machine is a real capture. No other image has generated content, and no image has generated UI, generated QNX output or generated numbers.
 - Long Night was never used on the recalled ventilators. Slide 2 summarizes the FDA recall notice linked in the write-up.
 
 ## Gallery (3:2, in this order, after the film)
@@ -49,8 +49,8 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 
 | File | Size | Where it is used | Caption | Source |
 |---|---|---|---|---|
-| `thumbnail-3x2.png` | 2400x1600, 2386 KB | Devpost thumbnail | Long Night. See the day it breaks. | Generated night-corridor backdrop (mood only), with the name and tagline set in type. No product pixels |
-| `youtube-thumbnail.png` | 1280x720, 788 KB | YouTube thumbnail | Long Night. See the day it breaks. | Generated night-corridor backdrop (mood only), with the name and tagline set in type. No product pixels |
+| `thumbnail-3x2.jpg` | 3000x2000, 1404 KB | Devpost thumbnail | Long Night. This bug hides until day 170. | 3D-style scene made with GPT Image. The screen on the machine is a real capture of the deployed site, placed by a script. The knobs, case and label plate are part of the drawing |
+| `youtube-thumbnail.jpg` | 1920x1080, 656 KB | YouTube thumbnail | Long Night. This bug hides until day 170. | 3D-style scene made with GPT Image. The screen on the machine is a real capture of the deployed site, placed by a script. The knobs, case and label plate are part of the drawing |
 
 ## Where the numbers come from
 
