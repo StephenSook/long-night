@@ -66,8 +66,18 @@ code and evidence path go into take.json. Exit 0 when F was requested, the
 restart line was recorded, the window ended at the hold or at the bench's next
 step, LN-T3b and the encodes succeeded, and the bench exited 0.
 
+--viewport WxH and --scale S set the window's size in CSS pixels and the
+device scale (default 1280x1800 at 2, a portrait page). For a landscape film
+frame, --scroll-to SELECTOR scrolls the page once, before the first frame, so
+that element's top sits --scroll-margin CSS pixels below the top of the window
+(window.scrollTo; nothing on the page changes). Each frame's states.jsonl row
+records the scroll position and where the stream row, the F block, the two
+cards and the fault card (or the line that holds its place) sit in the window,
+to check that nothing the film needs was outside the frame.
+
 Usage: <venv>/bin/python -I tests/guest/film_take_ln.py <site-dist> <out> --take ln-t6 --plan a|b
        [--hold S] [--wait-for-f S] [--bench-evidence-dir DIR]
+       [--viewport WxH] [--scale S] [--scroll-to SELECTOR [--scroll-margin PX]]
 """
 from __future__ import annotations
 
@@ -98,8 +108,9 @@ SR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(SR)
 
 WEB_PORT = 4193
-# LN-T6: tall enough for the F block's two lines, both cards, the fault card and the watchdog in
-# one frame (each frame's states.jsonl row records the page height, to check nothing was cut).
+# LN-T6's default window height (--viewport): tall enough for the F block's two lines, both cards,
+# the fault card and the watchdog in one portrait frame (each frame's states.jsonl row records the
+# page height and where those parts sit, to check nothing was cut).
 VIEW_H = 1800
 PIDIN = "sudo -n pidin -p ventd -F '%a %b %N %p'"
 T3 = "uname -a; sudo -n pidin -F '%a %b %N %p %J' | grep -E '^ +pid |lnwatch|ventd|warpd|lnbridge'"
@@ -163,6 +174,11 @@ PAGE_STATE = r"""() => {
     day_text: (document.querySelector('main')?.innerText.match(/virtual day [\d,]+(?:\.\d+)?/gi) ?? []),
     rules: window.__lnFilmRules === true && !!document.getElementById('ln-film-rules'),
     page_h: Math.ceil(document.documentElement.scrollHeight),
+    // Where the parts the film needs sit in the window (CSS pixels, top and bottom).
+    scroll_y: Math.round(window.scrollY), view_h: window.innerHeight,
+    boxes: Object.fromEntries(['stream-status', 'fkey-block', 'rt-twin', 'aged-twin', 'panel-fault', 'fault-wait']
+      .map((id) => [id, document.getElementById(id)]).filter(([, e]) => e && !e.hidden)
+      .map(([id, e]) => { const b = e.getBoundingClientRect(); return [id, [Math.round(b.top), Math.round(b.bottom)]]; })),
   };
 }"""
 
@@ -202,7 +218,7 @@ def ln_t6(args) -> int:
     if args.bench_evidence_dir is not None:
         bench_args += ["--evidence-dir", str(args.bench_evidence_dir)]
     bench = None
-    window = {"ended_by": None, "press": None, "restart_frame": None}
+    window = {"ended_by": None, "press": None, "restart_frame": None, "scroll": None}
     t3_rc = None
     try:
         with bench_log.open("w") as log:
@@ -214,7 +230,8 @@ def ln_t6(args) -> int:
         mark("bench started")
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=False)
-            ctx = browser.new_context(viewport={"width": 1280, "height": VIEW_H}, device_scale_factor=2)
+            ctx = browser.new_context(viewport={"width": args.view_w, "height": args.view_h},
+                                      device_scale_factor=args.scale)
             ctx.add_init_script(PAGE_RULES)
             page = ctx.new_page()
             # Replay first, so the page never opens the default bridge (another guest's port),
@@ -239,6 +256,17 @@ def ln_t6(args) -> int:
                 return 1
             page.locator("#fkey-token").fill(B.token())
             page.evaluate("() => document.activeElement && document.activeElement.blur()")
+            if args.scroll_to:
+                # Once, before the first frame: the window's view moves, the page does not change.
+                scrolled = page.evaluate("([sel, margin]) => { const e = document.querySelector(sel); if (!e) return null; "
+                                         "window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY "
+                                         "- margin)); return Math.round(window.scrollY); }",
+                                         [args.scroll_to, args.scroll_margin])
+                if scrolled is None:
+                    print(f"ln-t6: {args.scroll_to!r} is not on the page; not recording")
+                    return 1
+                window["scroll"] = {"to": args.scroll_to, "margin": args.scroll_margin, "scroll_y": scrolled}
+                mark("scrolled", scroll_y=scrolled)
             page.wait_for_timeout(1500)
             # Precondition: neither copy has restarted yet. A copy that already shows a restart
             # had its first run end before recording (the window would then start mid-story).
@@ -392,7 +420,12 @@ def ln_t6(args) -> int:
                   "exit_status": bench_rc, "evidence": bench_ev},
         "pressed_by": "pressed by the harness" if args.plan == "b" else "plan A: a person at the keyboard",
         "page": {"url": f"http://127.0.0.1:{WEB_PORT}/panel.html?source=replay, then Setup: {bridge}",
-                 "browser": "Chromium, headed", "viewport": [1280, VIEW_H], "scale": 2, "rules": PAGE_RULE_NOTES},
+                 "browser": "Chromium, headed", "viewport": [args.view_w, args.view_h], "scale": args.scale,
+                 "rules": PAGE_RULE_NOTES,
+                 "view": None if window["scroll"] is None else (
+                     f"Scrolled once before the first frame so {window['scroll']['to']} sits "
+                     f"{window['scroll']['margin']} CSS px below the top of the window (scrollY "
+                     f"{window['scroll']['scroll_y']}). The view moves; nothing on the page changes.")},
         "window": {"frames": len(frames), "ended_by": window["ended_by"], "request_line": window["press"],
                    "restart_line_frame": window["restart_frame"],
                    "first": states[0] if states else None, "last": states[-1] if states else None},
@@ -421,10 +454,23 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--wait-for-f", type=float, default=900.0, help="ln-t6: the bench's wait for F")
     ap.add_argument("--bench-evidence-dir", type=Path, metavar="DIR",
                     help="ln-t6: passed to the bench as --evidence-dir (a new folder directly under evidence/)")
+    ap.add_argument("--viewport", default=f"1280x{VIEW_H}", metavar="WxH",
+                    help="ln-t6: the window in CSS pixels (default %(default)s)")
+    ap.add_argument("--scale", type=float, default=2.0, help="ln-t6: device scale factor (default 2)")
+    ap.add_argument("--scroll-to", metavar="SELECTOR",
+                    help="ln-t6: scroll once, before the first frame, so this element's top is near the window's top")
+    ap.add_argument("--scroll-margin", type=int, default=12, metavar="PX",
+                    help="ln-t6: CSS pixels left above that element (default 12)")
     args = ap.parse_args(argv)
     if args.take == "ln-t6":
         if args.plan is None:
             ap.error("--take ln-t6 needs --plan a or --plan b")
+        try:
+            args.view_w, args.view_h = (int(v) for v in args.viewport.lower().split("x"))
+        except ValueError:
+            ap.error("--viewport must be WxH, for example 2000x1125")
+        if min(args.view_w, args.view_h) < 320 or not 1 <= args.scale <= 4:
+            ap.error("--viewport needs both sides at least 320 and --scale must be from 1 to 4")
         args.hold = 5.0 if args.hold is None else args.hold
         return ln_t6(args)
     args.hold = 10.0 if args.hold is None else args.hold
