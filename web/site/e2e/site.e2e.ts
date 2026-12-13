@@ -62,8 +62,10 @@ test.describe('Home', () => {
     await expect(page.locator('#twin-stamp')).not.toHaveClass(/show/)
     await expect(page.locator('#twin-stamp')).toHaveClass(/show/)
     await expect(page.locator('#twin-aged-chip')).toHaveText('● ALIVE')
-    await expect(page.locator('#twins-facts')).toContainText('aged copy PID 11059230 to 11280414, restarts 1')
-    await expect(page.locator('#twins-facts')).toContainText('Real-time copy PID 10948629, restarts 0')
+    // Two recordings share the screen, and the note says so.
+    await expect(page.locator('#twins-facts')).toHaveText('The day and the slots replay a counted run. ' +
+      'The two lines replay a separate bench with the same event hash. Aged PID 11059230 to 11280414, restarts 1. ' +
+      'Real-time PID 10948629, restarts 0. Line shapes are illustrative.')
     await expect(page.locator('.last-failed .milestone-check')).toHaveText('× Failed here')
     await page.locator('#machine').scrollIntoViewIfNeeded()
     await page.waitForTimeout(1300)

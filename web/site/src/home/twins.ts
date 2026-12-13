@@ -45,7 +45,6 @@ export function twinsView(): View & { setBench(bench: Bench): void; unavailable(
   line(byId('twin-rt').querySelector('.twin-line') as Element)
   const agedLine = line(aged.querySelector('.twin-line') as Element)
   let story: BenchStory | undefined
-  let benchId = ''
   let current: Replay | undefined
   let matched = false
   let wasFallen = false
@@ -85,14 +84,16 @@ export function twinsView(): View & { setBench(bench: Bench): void; unavailable(
     }
     const before = story.aged?.before
     const after = story.aged?.after
-    facts.textContent = `Recorded QNX bench ${benchId}: aged copy PID ${before?.pid} to ${after?.pid}, restarts ${after?.restarts}. ` +
-      `Real-time copy PID ${story.rt?.pid}, restarts ${story.rt?.restarts}. Line shapes are illustrative.`
+    // Two recordings share this screen. The hash is claimed only when the bench sent the same one as the run shown.
+    const same = fault?.receipt_sha256 === run?.digest ? ' with the same event hash' : ''
+    facts.textContent = `The day and the slots replay a counted run. The two lines replay a separate bench${same}. ` +
+      `Aged PID ${before?.pid} to ${after?.pid}, restarts ${after?.restarts}. ` +
+      `Real-time PID ${story.rt?.pid}, restarts ${story.rt?.restarts}. Line shapes are illustrative.`
   }
 
   return {
     setBench(bench: Bench) {
       story = benchStory(bench)
-      benchId = bench.id
       match()
       wasFallen = false
       clearRestart()
