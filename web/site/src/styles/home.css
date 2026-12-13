@@ -230,7 +230,8 @@ html.booting .shutter {
   display: grid;
   gap: 6px;
   padding: clamp(14px, 2.2vw, 26px);
-  transition: background-color .25s linear;
+  /* No colour transition: the red ground and the dark text of .failed switch in the same
+     frame. A fade on the ground alone left the text dark on a dark screen for about 150 ms. */
 }
 .screen-top { display: flex; justify-content: space-between; gap: 12px; font-size: clamp(.72rem, 3.4cqw, .92rem); letter-spacing: .08em; text-transform: uppercase; color: var(--steel); }
 .day { color: var(--lamp); font-size: min(25cqw, 21vh); font-weight: 600; line-height: .95; letter-spacing: -.04em; }
