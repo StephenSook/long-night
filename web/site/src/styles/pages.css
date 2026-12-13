@@ -1,6 +1,10 @@
 /* Evidence and judge guide: plain pages, no motion. */
 .doc-hero { display: grid; justify-items: start; gap: 16px; padding-block: clamp(20px, 4vw, 56px) clamp(24px, 3vw, 40px); }
-.doc-hero h1 { max-width: 14ch; font-size: clamp(3rem, 1.4rem + 6.4vw, 6.75rem); line-height: .9; }
+/* The width is in em, not ch: a ch is the width of "0" in whichever font is drawing, so it
+   grew and shrank when the web font arrived and the title re-wrapped after first paint.
+   6.915em is the old 14ch in Bricolage Grotesque at 75% width and weight 800 (0.4939em a ch,
+   measured in Chromium and WebKit), so the loaded page looks as before. */
+.doc-hero h1 { max-width: 6.915em; font-size: clamp(3rem, 1.4rem + 6.4vw, 6.75rem); line-height: .9; }
 .doc-hero .lede { max-width: 46ch; }
 .doc-body { display: grid; gap: clamp(20px, 3vw, 36px); padding-bottom: clamp(40px, 6vw, 80px); scroll-margin-top: 24px; }
 .doc-status { padding: .7em 1em; border: 2px dashed currentColor; border-radius: var(--radius); font-size: .92rem; }
