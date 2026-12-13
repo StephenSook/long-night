@@ -1,5 +1,7 @@
 # Long Night for judges: three minutes, no QNX setup
 
+Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md).
+
 ## 1. What it is (20 seconds)
 
 Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs. Only cases marked COVERED in `docs/coverage.json` are supported. Prototype, not for real-world use.
@@ -176,3 +178,12 @@ In earlier development runs, [the bench sent the request itself](evidence/twin-b
 - **The forecast is not calibrated by these runs.** 5 of 5 is the pass rule written in `docs/PREREG.md` before the runs. Five runs do not calibrate a 95% interval. A fresh host calibration met the coverage band for one workload and fell below it for the other (`docs/FORECAST.md`), so the interval stays labelled uncalibrated.
 - **The benches are not counted.** The twin bench under SLM, the boot check and the planted failures are development runs.
 - **Clocks.** Failure days use the program's virtual clock. Public logs carry wall-clock start metadata.
+
+## 6. Where to look for each criterion
+
+| Criterion | Where to look |
+|---|---|
+| Technological Implementation | [The QNX map](docs/QNX-MAP.md) ties each QNX 8.0 feature to my code and to a log from the guest. |
+| Design | [The replay](https://long-night-web.vercel.app/#run) shows the day it breaks. [The evidence page](https://long-night-web.vercel.app/evidence) checks 15 guest logs in your browser. |
+| Potential Impact | [A 2023 US recall](https://www.fda.gov/medical-devices/medical-device-recalls-and-early-alerts/hamilton-medical-inc-recalls-hamilton-c1-c2-c3-t1-ventilators-software-issues-may-cause-ventilators) covered 21,429 ventilators. The fault could occur after more than 91 days without a restart in neonatal use. [A 2015 FAA directive](https://www.federalregister.gov/documents/2015/05/01/2015-10066/airworthiness-directives-the-boeing-company-airplanes) describes a counter that overflows after 248 days of power. I never tested those machines. |
+| Innovation & AI Creativity | My clock holds a QNX reply until the virtual moment comes. It also ran [a real library to its real bug](evidence/real-program/coremqtt/), on a test connection that accepts one byte per call. [The prior art](docs/PRIOR-ART.md) says what came before. No AI runs inside Long Night. I used Claude Code and Codex to write and review code. |
