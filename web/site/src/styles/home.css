@@ -441,6 +441,10 @@ html.booting .shutter {
   .scrub { grid-area: scrub; }
   .clock-actions { grid-area: actions; }
 }
+/* On a laptop-height window the buttons come before the slider, so Play stays on the pinned screen. */
+@media (min-width: 821px) and (max-height: 860px) {
+  .clock-layout { grid-template-areas: "head machine" "miles machine" "note machine" "actions actions" "scrub scrub"; }
+}
 .if-pinned, [data-motion="pinned"] .if-loose { display: none; }
 [data-motion="pinned"] .if-pinned { display: inline; }
 /* Pinned: the scene fills one screen while scroll moves the playhead. */

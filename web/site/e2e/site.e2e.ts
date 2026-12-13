@@ -117,6 +117,22 @@ test.describe('Home', () => {
     expect(await page.evaluate(() => scrollY)).toBe(0)
   })
 
+  test('keeps Play on the pinned screen at common laptop heights', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 821, 'the clock is pinned on a desk only')
+    for (const size of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 789 }, { width: 1536, height: 730 }]) {
+      await page.setViewportSize(size)
+      await openHome(page)
+      await expect(page.locator('#twins-note')).toHaveAttribute('data-state', 'shown')
+      expect(await page.evaluate(() => document.documentElement.dataset.motion)).toBe('pinned')
+      // Just inside the pin, where "Watch the replay" lands.
+      await page.evaluate(() => {
+        const scene = document.getElementById('run')
+        if (scene) scrollTo(0, scene.getBoundingClientRect().top + scrollY + 2)
+      })
+      await expect(page.locator('#play')).toBeInViewport({ ratio: 1 })
+    }
+  })
+
   test('drops the bench restart line and the twin lines when the host model takes over', async ({ page }) => {
     await openHome(page)
     // The bench record loads after the guest logs. Wait for it, so the twins can be drawn.
