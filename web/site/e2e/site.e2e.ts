@@ -283,7 +283,13 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#stream-state')).toHaveText('REPLAY')
     await expect(page.locator('#stream-note')).toContainText('Replay of a recorded run on the QNX 8.0 guest in QEMU.')
     await expect(page.locator('#stream-note')).toContainText('Breath shapes are illustrative.')
-    await expect(page.locator('#replay-file')).toHaveText('REPLAY / QNX GUEST / evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/frames.jsonl')
+    // The file path and the binary hashes sit in the record under the twins, not on the working cards.
+    await expect(page.locator('#replay-file')).toBeHidden()
+    await expect(page.locator('#rt-exe-row')).toBeHidden()
+    await expect(page.locator('#aged-exe-row')).toBeHidden()
+    await expect(page.locator('#ledger-facts')).toContainText('REPLAY / QNX GUEST / evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/frames.jsonl')
+    await expect(page.locator('#ledger-facts')).toContainText('Both copies: SHA-256 prefix 874e24e4a154.')
+    await expect(page.locator('#ledger-facts')).toContainText('SHA-256 prefix 874e24e4a154, then bef66bcd220d: a different build.')
     await expect(page.locator('.panel-step')).toHaveCount(8)
     await expect(page.locator('#rt-pid')).toHaveText('10948629')
     await expect(page.locator('#aged-pid')).toHaveText('11059230')
@@ -312,7 +318,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#aged-state')).toHaveText('ALIVE')
     await expect(page.locator('#aged-pid')).toHaveText('11280414')
     await expect(page.locator('#aged-restarts')).toHaveText('1')
-    await expect(page.locator('#aged-exe')).toHaveText('bef66bcd220d')
+    await expect(page.locator('#aged-exe-row')).toBeHidden()
     await expect(page.locator('#aged-build')).toHaveText('ventd-fixed, the fixed build')
     await expect(page.locator('.panel-step[aria-current="step"]')).toContainText('SHA-256 prefix bef66bcd220d, was 874e24e4a154.')
     await expect(page.locator('#rt-pid')).toHaveText('10948629')
@@ -351,7 +357,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#aged-state')).toHaveText('ALIVE')
 
     await page.locator('#bench-picker button', { hasText: 'Twin bench with the watchdog test' }).click()
-    await expect(page.locator('#replay-file')).toContainText('evidence/bench/bench-20261211T065311Z/frames.jsonl')
+    await expect(page.locator('#ledger-facts')).toContainText('evidence/bench/bench-20261211T065311Z/frames.jsonl')
     await expect(page.locator('.panel-step')).toHaveCount(6)
     await expect(page.locator('#rt-pid')).toHaveText('22147102')
     await page.locator('.panel-step').nth(2).click()
@@ -362,8 +368,8 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#panel-horizon')).toBeHidden()
     await expect(page.locator('#ledger-facts')).toContainText('25 of 25 passed')
 
-    await page.locator('#bench-picker button', { hasText: 'Film take LN-T1' }).click()
-    await expect(page.locator('#replay-file')).toContainText('evidence/film/ln-t1-20261211T073206Z/frames.jsonl')
+    await page.locator('#bench-picker button', { hasText: 'Twin bench with process lists' }).click()
+    await expect(page.locator('#ledger-facts')).toContainText('evidence/film/ln-t1-20261211T073206Z/frames.jsonl')
     await expect(page.locator('#rt-pid')).toHaveText('6094878')
     expect(local).toEqual([])
     expect(problems).toEqual([])
@@ -428,6 +434,8 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
     await expect(page.locator('#lede-replay')).toBeHidden()
     await expect(page.locator('#rt-pid')).toHaveText('4101')
     await expect(page.locator('#aged-pid')).toHaveText('4202')
+    // A live bench has no record under it yet, so each card names the file its copy runs.
+    await expect(page.locator('#aged-exe-row')).toBeVisible()
     await expect(page.locator('#panel-watchdog')).toHaveText('Watchdog UP')
     // Live means live: the recorded bench's steps and record are gone.
     await expect(page.locator('.panel-step')).toHaveCount(0)

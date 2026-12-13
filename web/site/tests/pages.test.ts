@@ -172,6 +172,12 @@ it('says what the browser check covers and points to the Python verifier', () =>
   expect(read('src/evidence-page.ts')).toContain("'Normalized event SHA-256'")
 })
 
+it('gives each recorded bench on the panel a plain name', () => {
+  const titles = [...read('benches.json').matchAll(/"title": "([^"]+)"/g)].map((match) => match[1])
+  expect(titles).toHaveLength(3)
+  for (const title of titles) expect(title).not.toMatch(/\bLN-T\d|\btake\b/i)
+})
+
 it('ships the panel with no guest date element or placeholder', () => {
   const panel = read('panel.html')
   expect(panel).not.toMatch(/guest-date|Guest date/)

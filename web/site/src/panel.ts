@@ -94,7 +94,8 @@ class Trace {
     byId(`${this.twin}-pid`).textContent = twin?.pid == null ? 'Unavailable' : String(twin.pid)
     byId(`${this.twin}-restarts`).textContent = twin ? String(twin.restarts) : 'Unavailable'
     byId(`${this.twin}-exe`).textContent = twin?.exe_sha256 ?? ''
-    byId(`${this.twin}-exe-row`).hidden = !twin?.exe_sha256
+    // A recorded bench names its files under the twins, in drawLedger(). The card names them on a live bench.
+    byId(`${this.twin}-exe-row`).hidden = recorded || !twin?.exe_sha256
   }
 
   private clear() {
@@ -504,11 +505,16 @@ function drawLedger(bench: Bench) {
     facts.append(fact('ventd-rt, real time', told.rt.steady ?
       `PID ${told.rt.pid} from first frame to last. Restarts ${told.rt.restarts}.` : `PID ${told.rt.pid}. Its state changed during the bench.`))
   }
+  let rtExe: string | null = null
+  for (const event of bench.events) {
+    if (event.type === 'twin' && event.twin === 'rt') rtExe ??= event.exe_sha256
+  }
   if (told.aged) {
     const { before, after } = told.aged
     facts.append(fact('ventd-aged, virtual time', after ?
       `PID ${before.pid}, then PID ${after.pid} after the fault. Restarts ${before.restarts}, then ${after.restarts}.` :
       `PID ${before.pid}. Restarts ${before.restarts}.`))
+    if (rtExe && rtExe === before.exe_sha256) facts.append(fact('Binary at the start', `Both copies: SHA-256 prefix ${rtExe}.`))
     if (after && told.aged.newBinary) {
       facts.append(fact('Binary after the restart', `SHA-256 prefix ${before.exe_sha256}, then ${after.exe_sha256}: a different build.`))
     }
@@ -531,6 +537,7 @@ function drawLedger(bench: Bench) {
   if (bench.checks) {
     facts.append(fact('Bench checks', `${bench.checks.passed} of ${bench.checks.total} passed, in ${bench.checks.source}.`))
   }
+  facts.append(fact('Recorded frames', `REPLAY / QNX GUEST / ${bench.source}`))
 
   const files = byId('ledger-files')
   files.replaceChildren()
@@ -595,8 +602,6 @@ async function replay(fromStep?: number) {
     replayBench = bench
     const steps = benchSteps(bench)
     showLink('REPLAY', 'Replay of a recorded run on the QNX 8.0 guest in QEMU. PIDs, restarts, builds, the fault and the watchdog are as recorded. Breath shapes are illustrative.')
-    replayFile.textContent = `REPLAY / QNX GUEST / ${bench.source}`
-    replayFile.hidden = false
     drawPicker()
     drawLedger(bench)
 
