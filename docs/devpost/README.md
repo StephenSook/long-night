@@ -18,12 +18,12 @@ Prototype, not for real-world use.
 
 | File | Size | Where it is used | Caption | Source |
 |---|---|---|---|---|
-| `gallery-01-title.png` | 2400x1600, 311 KB | Gallery 1 | Watch a recorded QNX guest run of ventd stop on the day a planted defect fills the alarm table. | caps2/clock-fail.png (live site, 2026-12-12) |
+| `gallery-01-title.png` | 2400x1600, 313 KB | Gallery 1 | Watch a recorded QNX guest run of ventd stop on the day a planted defect fills the alarm table. | caps2/clock-fail.png (live site, 2026-12-12) |
 | `gallery-02-problem.png` | 2400x1600, 152 KB | Gallery 2 | The US recall covered 21,429 ventilators. The fault could occur after more than 91 days without a restart in neonatal use. | FDA recall notice (FACTS W1 to W4) |
-| `gallery-03-the-day-it-breaks.png` | 2400x1600, 363 KB | Gallery 3 | A recorded, counted QNX log sets the day and the slots. The two lines replay a separate recorded bench with the same event hash. | caps2/clock-fail.png (live site, 2026-12-12) |
-| `gallery-04-two-copies.png` | 2400x1600, 289 KB | Gallery 4 | Recorded bench. Two copies start from one program file. One uses virtual time. Breath lines are illustrative. | caps2/panel-step1.png (recorded bench twin-fkey-panel-20261212T030730Z) |
-| `gallery-05-aged-copy-stops.png` | 2400x1600, 405 KB | Gallery 5 | Recorded bench. The aged copy stops on virtual day 170.666667. A test browser pressed F earlier. Breath lines are illustrative. | caps2/panel-step4.png (recorded bench twin-fkey-panel-20261212T030730Z) |
-| `gallery-06-slm-restart.png` | 2400x1600, 316 KB | Gallery 6 | Recorded bench. SLM restarts only the aged copy. A test browser pressed F, so it runs the fixed build. Breath lines are illustrative. | caps2/panel-step5.png (recorded bench twin-fkey-panel-20261212T030730Z) |
+| `gallery-03-the-day-it-breaks.png` | 2400x1600, 366 KB | Gallery 3 | A recorded, counted QNX log sets the day and the slots. The two lines replay a separate recorded bench with the same event hash. | caps2/clock-fail.png (live site, 2026-12-12) |
+| `gallery-04-two-copies.png` | 2400x1600, 256 KB | Gallery 4 | Recorded bench. Two copies start from one program file. One uses virtual time. Breath lines are illustrative. | caps2/panel-step1.png (recorded bench twin-fkey-panel-20261212T030730Z) |
+| `gallery-05-aged-copy-stops.png` | 2400x1600, 385 KB | Gallery 5 | Recorded bench. The aged copy stops on virtual day 170.666667. A test browser pressed F earlier. Breath lines are illustrative. | caps2/panel-step4.png (recorded bench twin-fkey-panel-20261212T030730Z) |
+| `gallery-06-slm-restart.png` | 2400x1600, 283 KB | Gallery 6 | Recorded bench. SLM restarts only the aged copy. A test browser pressed F, so it runs the fixed build. Breath lines are illustrative. | caps2/panel-step5.png (recorded bench twin-fkey-panel-20261212T030730Z) |
 | `gallery-07-press-f.png` | 2400x1600, 256 KB | Gallery 7 | I use Playwright to press F in the live panel. After the planted fault, SLM restarts the aged copy on the fixed build. | evidence/fkey-panel/twin-fkey-panel-20261212T030730Z/browser/answers.json, slog2.txt and aged.builds |
 | `gallery-08-replay-check.png` | 2400x1600, 441 KB | Gallery 8 | The browser rebuilds and checks 15 logs from the QNX 8.0 guest in QEMU. | caps2/ev-guest.png (live site, 2026-12-12) |
 | `gallery-09-a-real-bug.png` | 2400x1600, 247 KB | Gallery 9 | Not planted. Recorded coreMQTT runs. My test connection accepts one byte per call, to force the partial write this bug needs. | evidence/real-program/coremqtt/runs.json and the two logs named on the slide |
@@ -38,8 +38,8 @@ Each one sits under the heading it supports and is linked as `https://raw.github
 
 | File | Size | Where it is used | Caption | Source |
 |---|---|---|---|---|
-| `inline-1-screens.png` | 2400x784, 376 KB | Write-up, under the opening | Two recorded replays and the browser evidence check. In the panel bench, a test browser pressed F. Breath lines are illustrative. | caps2/clock-fail.png, panel-step4.png, ev-guest.png (live site, 2026-12-12) |
-| `inline-2-key-moment.png` | 2400x660, 205 KB | Write-up, under The key moment | Recorded bench. SLM restarts the aged copy after its planted fault. A test browser pressed F earlier. Breath lines are illustrative. | caps2/panel-step1.png, panel-step4.png, panel-step5.png (recorded bench twin-fkey-panel-20261212T030730Z) |
+| `inline-1-screens.png` | 2400x784, 373 KB | Write-up, under the opening | Two recorded replays and the browser evidence check. In the panel bench, a test browser pressed F. Breath lines are illustrative. | caps2/clock-fail.png, panel-step4.png, ev-guest.png (live site, 2026-12-12) |
+| `inline-2-key-moment.png` | 2400x660, 195 KB | Write-up, under The key moment | Recorded bench. SLM restarts the aged copy after its planted fault. A test browser pressed F earlier. Breath lines are illustrative. | caps2/panel-step1.png, panel-step4.png, panel-step5.png (recorded bench twin-fkey-panel-20261212T030730Z) |
 | `inline-3-loop.png` | 2400x600, 101 KB | Write-up, under What it does | Pick one of two planted defects in ventd. Check the recorded guest logs in your browser. | docs/diagrams/loop.mmd |
 | `inline-4-architecture.png` | 2400x1280, 186 KB | Write-up, under How I built it | Supported waits that need to block can park through a QNX message to warpd. | docs/diagrams/architecture.mmd |
 | `inline-5-results.png` | 2400x940, 153 KB | Write-up, under Accomplishments | Five recorded cases, 5 runs each. For coreMQTT, my test connection accepts one byte per call, to force the partial write this bug needs. | evidence/counted-3/runs.json, evidence/real-program/coremqtt/runs.json |

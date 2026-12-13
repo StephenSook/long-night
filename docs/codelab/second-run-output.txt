@@ -1,0 +1,94 @@
+Output of the codelab on a QNX 8.0 x86_64 guest in QEMU, 2026-12-12.
+The lab ran two times in one shell. The control left out the new clean-up line.
+The names in brackets and the Check, Install and [complete] lines come from my run script.
+Trailing spaces are removed. DRYRUN.md explains the runs.
+
+== first run ==
+
+[install]
+
+[launch]
+
+[startup]
+reporterd
+heartbeatd
+heartbeatd 909342
+reporterd 909344
+heartbeatd pid=909342 tick=0
+heartbeatd pid=909342 tick=1
+
+[manual]
+heartbeatd 909342
+reporterd 909344
+heartbeatd 1126431
+heartbeatd pid=1126431 tick=0
+heartbeatd pid=1126431 tick=1
+
+[first-green]
+PASS: heartbeatd PID 1314847 -> 1511457, restarts 0 -> 1, reporterd PID 1314848
+
+[red]
+FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID 1654816
+Negative control exit status 1
+
+[restored-green]
+PASS: heartbeatd PID 2588703 -> 2785313, restarts 0 -> 1, reporterd PID 2588704
+
+[cleanup]
+System SLM PID 16386 still running; lab services stopped
+Check: the lab directory and the private node are gone
+
+== second run ==
+
+[install]
+
+[launch]
+
+[startup]
+reporterd
+heartbeatd
+heartbeatd 2981919
+reporterd 2981920
+heartbeatd pid=2981919 tick=0
+heartbeatd pid=2981919 tick=1
+
+[manual]
+heartbeatd 2981919
+reporterd 2981920
+heartbeatd 3199007
+heartbeatd pid=3199007 tick=0
+heartbeatd pid=3199007 tick=1
+
+[first-green]
+PASS: heartbeatd PID 3362847 -> 3559457, restarts 0 -> 1, reporterd PID 3362848
+
+[red]
+FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID 3702816
+Negative control exit status 1
+
+[restored-green]
+PASS: heartbeatd PID 4636702 -> 4833313, restarts 0 -> 1, reporterd PID 4636704
+
+[cleanup]
+System SLM PID 16386 still running; lab services stopped
+Check: the lab directory and the private node are gone
+
+[complete]
+
+== control ==
+
+[install]
+
+[launch]
+
+[cleanup without the new line]
+System SLM PID 16386 still running; lab services stopped
+
+[install again]
+mkdir: '/tmp/qnx-slm-lab': File exists
+Install exit status 1
+
+[recover]
+Lab removed. System SLM PID 16386 still running
+
+[complete]

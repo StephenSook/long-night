@@ -114,7 +114,15 @@ On a fresh boot of the ln QEMU guest (QNX 8.0 x86_64), with the article at `c70a
 
 Two defects were found and fixed on the way (`c70ad18`): `stop_lab` checked for the stopped components before SLM had finished stopping them, and the green blocks skipped the test silently when the lab could not restart.
 
-The clean-up block got one more line after this run. It removes the lab directory, so the first `mkdir` works on a second run. The block for a closed child shell uses the same removal command and has recorded output. The edited clean-up block has not been run again on the guest. The line it prints did not change.
+The clean-up block got one more line after this run. It removes the lab directory, so the first `mkdir` works on a second run. The line it prints did not change. The next section records the edited block on the guest.
+
+## Second run with the edited clean-up (2026-12-12)
+
+I ran the lab two times in a row on a fresh boot of a QNX 8.0 x86_64 quickstart guest, with the article at `81edae4`. The lab's guest steps ran as written, in order, in one shell. The second run started at the first guest step and used the same staging directory. I removed nothing by hand between the two runs. The [full output](second-run-output.txt) has trailing spaces removed.
+
+- **Both runs** passed every step. The test gave PASS, then the expected FAIL with exit status 1, then PASS. The lab PIDs are new in each run.
+- **Clean-up** printed its line both times. After each run the lab directory and the private node were gone, and the system SLM PID stayed the same.
+- **Control.** I ran the clean-up block without the new line, then the first guest step again. `mkdir` failed with `File exists`, and the step gave exit status 1. The block for a closed child shell then removed the lab.
 
 ## Source notes
 

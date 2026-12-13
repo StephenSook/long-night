@@ -26,7 +26,7 @@
  *   absolute deadline). coreMQTT itself decides when to send each PINGREQ.
  *
  * Under Long Night the program's clock reads and sleeps run on virtual time
- * (libwarp.so), so 49.7 days of uptime pass in minutes.
+ * (libwarp.so), so the 49.7 days of uptime are virtual days.
  *
  * Events, one line each on standard output (under warp-run --events they go
  * to /dev/warp, and warpd stamps each with virtual time):
