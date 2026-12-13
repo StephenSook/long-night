@@ -115,7 +115,7 @@ it('opens Home on a poster line, names who it is for, and opens the lede on the 
   // The hero carries one disclaimer line, not three blocks.
   expect(home).not.toContain('hero-note')
   expect(home.match(/<p class="proto mono">/g)).toHaveLength(1)
-  expect(home.match(/real long soak still runs for sign-off/g)).toHaveLength(1)
+  expect(home.match(/Long Night does not replace the real long soak test\./g)).toHaveLength(1)
 })
 
 it('says which waits count, when a run is VOID, and that a short wait can slip between scans, on the evidence page', () => {
