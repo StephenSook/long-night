@@ -337,8 +337,14 @@ const char *state_name(unsigned s)
         finished = true;
         const char *outcome = "NONE";
         if (elog.is_open()) {
-            elog.finish(&outcome);
-            elog.close_file();
+            bool written = elog.finish(&outcome);
+            if (!(elog.close_file() && written)) {
+                // Without its footer the log is no evidence, so warpd names no outcome and fails.
+                outcome = "NOT_WRITTEN";
+                code = 1;
+                std::fprintf(stderr, "warpd: the event log %s could not be written to its end\n", opt.log_path);
+                ln_slog("the event log could not be written to its end; the run has no result");
+            }
         }
         page->alive = 0;
         // No scan or poll counts: polls come at a real-time interval, so either
