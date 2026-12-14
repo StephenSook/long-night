@@ -917,6 +917,7 @@ void try_release()
 //   condvar  in pthread_cond_wait, with no timeout;
 //   timed    in pthread_cond_timedwait, with a kernel timeout armed.
 // If any reads back otherwise the run is VOID: a scan could not be trusted.
+// With no --log there is no run to void, and warpd exits 1 instead.
 // --selftest-fault expects the park in SEND instead (tests only), to show the
 // check can fail.
 namespace selftest {
@@ -1565,7 +1566,13 @@ int main(int argc, char **argv)
         std::string detail = "{\"reason\":";
         evlog::escape_into(detail, "reader self-test failed: " + problem);
         detail += "}";
-        if (opt.log_path) elog.void_run(0, detail);
+        // With a log the VOID is on record. Without one nothing would carry it,
+        // so warpd stops before any program can join.
+        if (!opt.log_path) {
+            ln_slog("reader self-test failed: %s; not starting", problem.c_str());
+            return 1;
+        }
+        elog.void_run(0, detail);
         ln_slog("reader self-test failed: %s; the run is VOID", problem.c_str());
     } else {
         std::fprintf(stderr, "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n");
