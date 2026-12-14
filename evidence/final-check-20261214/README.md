@@ -1,0 +1,34 @@
+# Check after the last code fixes (2026-12-14)
+
+This is a re-check. It is not a counted set, and no headline number comes from it. The counted runs are in `evidence/counted-3/` and stay as they are.
+
+After the counted runs I fixed defects in `warpd`, `libwarp`, `ventd`, the bridge and the boot check. I then built everything again at commit `9a26cd8` and ran the program on the QNX 8.0 guest, to see if the fixes changed any result.
+
+## The three cases
+
+I ran each case five times with one `ventd` binary (`943247beb77d`). All five runs of a case gave the same event hash, and it is the hash of the counted runs.
+
+| Case | Outcome | Events | Event hash, counted runs and now |
+| --- | --- | --- | --- |
+| table | FAIL_DETECTED | 8,194 | `b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb` |
+| wrap | FAIL_DETECTED | 251 | `57708de7d65421dd22c8a4fb82b0ae702e2d02f4b15cad7a1046b7a15b1fdbbc` |
+| none | NO_FAILURE | 7,305 | `357f1adaebf26de8c14e5acaa889ba03ce96ec3f60ad527c10cf36e85c51e613` |
+
+`trial-receipts.json` is the runner's own record of the 15 runs, each marked SMOKE, with the hash of every binary. The first log of each case is here. The other 12 are not committed. To check one log and read its hash:
+
+```sh
+python3 -B -I tools/verify_evidence.py evidence/final-check-20261214/wrap-1-20261214T055637Z.jsonl
+tail -n 1 evidence/final-check-20261214/wrap-1-20261214T055637Z.jsonl
+```
+
+The `ventd` binary is not the one of the counted runs. `ventd` now refuses malformed numbers on its command line, so its file changed.
+
+## Timers, next to the kernel
+
+`timer-compare.txt` is the output of `tests/guest/timer_compare.sh`. One program makes the same timer calls two times: first on the QNX kernel's own timers, then under `libwarp`. It prints counts only, and the two outputs are the same. It covers `timer_getoverrun` with a blocked signal, a timer armed after its first deadline, 3,000 timers created and deleted, and a value that does not fit 64 bits.
+
+## Run at the same commit, elsewhere
+
+- The coverage register was run again in full: `evidence/coverage-3/` and `docs/coverage.json`, 33 of 49 COVERED.
+- The boot check on our own image, green and red: `evidence/boot-check-20261214/`.
+- One coreMQTT run of each version and one twin bench trial passed. Their event hashes are the ones already in `evidence/real-program/coremqtt/` and `evidence/counted-3/`. These logs are not committed, so this repository cannot confirm that line.

@@ -1,0 +1,29 @@
+kernel exit 0
+libwarp exit 0
+--- kernel timers ---
+signal held for 1 expirations: taken 1, overrun 0, read again 0
+signal held for 5 expirations: taken 1, overrun 4, read again 0
+thread signal held for 3 expirations: taken 1, overrun 2, read again 0
+pulse held for 5 expirations: taken 5, overrun 0, read again 0
+5 expirations, then one more signal: overrun 4
+3 expirations, read, disarmed: overrun 2, taken 1
+3 expirations behind another signal: overrun 2
+first deadline 2 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 7 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 14 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+created and deleted 3000 of 3000 timers
+armed for 2^64 ns: returns 0, armed yes
+--- libwarp timers ---
+signal held for 1 expirations: taken 1, overrun 0, read again 0
+signal held for 5 expirations: taken 1, overrun 4, read again 0
+thread signal held for 3 expirations: taken 1, overrun 2, read again 0
+pulse held for 5 expirations: taken 5, overrun 0, read again 0
+5 expirations, then one more signal: overrun 4
+3 expirations, read, disarmed: overrun 2, taken 1
+3 expirations behind another signal: overrun 2
+first deadline 2 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 7 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 14 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+created and deleted 3000 of 3000 timers
+armed for 2^64 ns: returns 0, armed yes
+--- same ---
