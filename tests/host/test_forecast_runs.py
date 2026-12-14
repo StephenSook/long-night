@@ -153,6 +153,24 @@ class VerifyForecastTest(unittest.TestCase):
         self.assertEqual(res.returncode, 1)
         self.assertIn("seed 20000: the log is not the host model's run for its seed: FAIL", res.stdout)
 
+    def test_the_plan_needs_distinct_seeds_and_at_least_one_run(self):
+        from unittest.mock import patch
+        from tools import verify_evidence
+
+        runs = self.copy()
+        manifest = json.loads(runs.read_text())
+        first = manifest["runs"][0]
+        second = dict(first, log=str(runs.parent / "copy.jsonl"))
+        Path(second["log"]).write_bytes(Path(first["log"]).read_bytes())
+        plan = json.loads(verify_evidence.FORECAST_PLAN.read_text())
+        path = runs.parent / "plan.json"
+        for records in ([], [first, second]):
+            with self.subTest(count=len(records)), patch.object(verify_evidence, "FORECAST_PLAN", path):
+                path.write_text(json.dumps(dict(plan, seeds=[r["seed"] for r in records])))
+                runs.write_text(json.dumps(dict(manifest, runs=records)))
+                with patch("builtins.print"):
+                    self.assertFalse(verify_evidence.verify_forecast(runs))
+
     def test_a_missing_seed_fails(self):
         runs = self.copy()
         manifest = json.loads(runs.read_text())

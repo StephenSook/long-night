@@ -855,11 +855,16 @@ def verify_forecast(path: Path) -> bool:
     from host.forecast import forecast_of_log
 
     plan = json.loads(FORECAST_PLAN.read_text(encoding="utf-8"))
+    planned = plan.get("seeds")
+    if (not isinstance(planned, list) or not planned or not all(_uint(seed) for seed in planned)
+            or len(set(planned)) != len(planned)):
+        print("forecast: the plan needs a nonempty list of distinct seeds: FAIL")
+        return False
     receipts = load_receipts(path)
     runs = [(target, r) for target, r in receipts.items() if r.get("run_kind") == "forecast"]
     seeds = [r.get("seed") for _, r in runs]
-    if seeds != plan["seeds"] or len(runs) != len(receipts):
-        print(f"forecast: the runs' seeds {seeds} are not the planned seeds {plan['seeds']}: FAIL")
+    if seeds != planned or len(runs) != len(receipts):
+        print(f"forecast: the runs' seeds {seeds} are not the planned seeds {planned}: FAIL")
         return False
     hits = 0
     for target, record in runs:
