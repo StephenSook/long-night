@@ -19,6 +19,12 @@ export interface FKeyPress {
   /** Planted presses the bench sent to be refused. */
   refused: number
 }
+
+export function panelPressed(press: FKeyPress): boolean {
+  return Boolean(press.answer?.trim() && press.source.endsWith('/fkey.json') &&
+    press.panelSource === press.source.replace(/fkey\.json$/, 'browser/answers.json'))
+}
+
 /** How one aged run ended, read from its own log and the bench's build, start and exit records. */
 export interface AgedRun {
   runId: string
@@ -246,8 +252,11 @@ export function benchSteps(bench: Bench): BenchStep[] {
     const event = bench.events[index]
     if (event.type === 'fault' && press && !pressTold) {
       pressTold = true
-      steps.push({ through: index - 1, tone: 'ok', kind: 'press', title: `F pressed on virtual day ${press.virtualDay}`,
-        detail: "In the live panel, before the fault. warpd recorded it: the aged copy's next start runs the fixed build." })
+      const panel = panelPressed(press)
+      steps.push({ through: index - 1, tone: 'ok', kind: 'press',
+        title: `${panel ? 'F pressed' : 'Fixed build requested'} on virtual day ${press.virtualDay}`,
+        detail: panel ? "In the live panel, before the fault. warpd recorded it: the aged copy's next start runs the fixed build." :
+          "warpd recorded the request before the fault. The aged copy's next start runs the fixed build." })
     }
     const restarted = story.aged?.after === event && story.aged.newPid
     const fixed = restarted && fixedRestart(bench, event)

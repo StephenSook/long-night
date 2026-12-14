@@ -126,6 +126,16 @@ except ValueError as error:
     expect(result).toContain('fault must match the aged run')
   })
 
+  it('describes the request without a browser claim when the bench sent it', () => {
+    const data = index()
+    const press = data.benches[0].fkey
+    delete press.panel_source
+    press.answer = null
+    const step = benchSteps(readBenches(data)[0]).find((step) => step.kind === 'press')
+    expect(step?.title).toContain('Fixed build requested')
+    expect(step?.detail).not.toContain('live panel')
+  })
+
   it('carries the recorded press and both aged runs, read from the bench records', () => {
     expect(fkey.title).toBe('F key, then the fixed build to virtual day 3,652')
     expect(fkey.fkey).toEqual({

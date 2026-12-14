@@ -196,6 +196,10 @@ it('gives each recorded bench on the panel a plain name', () => {
   for (const title of titles) expect(title).not.toMatch(/\bLN-T\d|\btake\b/i)
 })
 
+it('starts with the entire recorded restart summary hidden', () => {
+  expect(read('panel.html')).toMatch(/<p class="panel-lede" id="lede-replay" hidden>SLM restarted/)
+})
+
 it('ships the panel with no guest date element or placeholder', () => {
   const panel = read('panel.html')
   expect(panel).not.toMatch(/guest-date|Guest date/)

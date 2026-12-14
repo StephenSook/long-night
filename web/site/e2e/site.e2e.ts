@@ -363,6 +363,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#ledger-facts')).toContainText('evidence/bench/bench-20261211T065311Z/frames.jsonl')
     await expect(page.locator('.panel-step')).toHaveCount(6)
     await expect(page.locator('#rt-pid')).toHaveText('22147102')
+    await expect(page.locator('#lede-replay')).toBeHidden()
     await page.locator('.panel-step').nth(2).click()
     await expect(page.locator('#fault-hash')).toHaveText('None sent in this recorded bench')
     await expect(page.locator('#fault-press-row')).toBeHidden()
@@ -376,6 +377,20 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#rt-pid')).toHaveText('6094878')
     expect(local).toEqual([])
     expect(problems).toEqual([])
+  })
+
+  test('does not credit a browser without its answer record', async ({ page }) => {
+    await page.route('**/bench/index.json', async (route) => {
+      const data = await (await route.fetch()).json()
+      delete data.benches[0].fkey.panel_source
+      data.benches[0].fkey.answer = null
+      await route.fulfill({ json: data })
+    })
+    await page.goto('/panel?source=replay')
+    await page.locator('.panel-step').nth(1).click()
+    await expect(page.locator('#fault-wait')).toContainText('warpd recorded the request')
+    await expect(page.locator('#ledger-facts')).not.toContainText('browser pressed')
+    await expect(page.locator('#lede-replay')).toBeHidden()
   })
 
   test('plays the steps by itself, and falls back to the bench when no bridge answers', async ({ page }) => {
@@ -433,7 +448,8 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
     await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
     await page.locator('#bridge-form button').click()
     await expect(page.locator('#stream-state')).toHaveText('LIVE')
-    // The lede's replay sentence (F pressed, virtual day 3,652) describes the recording, not this bench.
+    await expect(page.locator('.panel-lede')).toBeHidden()
+    await expect(page.locator('#aged-restarts')).toHaveText('0')
     await expect(page.locator('#lede-replay')).toBeHidden()
     await expect(page.locator('#rt-pid')).toHaveText('4101')
     await expect(page.locator('#aged-pid')).toHaveText('4202')
