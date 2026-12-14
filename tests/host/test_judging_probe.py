@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -129,6 +130,24 @@ class JudgingProbe(unittest.TestCase):
             passed, out = self.run_probe()
         self.assertFalse(passed)
         self.assertIn("no answer", out)
+
+    def fetch_with(self, *answers):
+        """judging_probe.fetch when urlopen gives these answers in order. Returns the result and the call count."""
+        from tools import judging_probe
+
+        def error(code):
+            return urllib.error.HTTPError("http://x", code, "", {}, io.BytesIO())
+
+        with mock.patch("tools.judging_probe.RETRY_PAUSE", 0), contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch("urllib.request.urlopen", side_effect=[error(code) for code in answers]) as opened:
+                return judging_probe.fetch("http://x")[0], opened.call_count
+
+    def test_a_server_error_is_asked_again_and_a_lasting_one_fails(self):
+        self.assertEqual(self.fetch_with(502, 404), (404, 2))
+        self.assertEqual(self.fetch_with(503, 503, 503), (503, 3))
+
+    def test_a_missing_page_is_not_asked_again(self):
+        self.assertEqual(self.fetch_with(404), (404, 1))
 
 
 if __name__ == "__main__":
