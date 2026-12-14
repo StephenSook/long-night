@@ -23,6 +23,7 @@ Exit status: make's, 2 for a git error, or 125 if the container step failed.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import io
 import json
@@ -71,6 +72,14 @@ def main(argv: list[str]) -> int:
     except subprocess.CalledProcessError as error:
         print(f"build: git failed: {error.stderr}", file=sys.stderr)
         return 2
+    output = ROOT / "build-qnx"
+    output.mkdir(exist_ok=True)
+    with (output / ".build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return build(argv, commit, sources)
+
+
+def build(argv: list[str], commit: str | None, sources: bytes) -> int:
     record = ROOT / "build-qnx" / "build-record.json"
     record.unlink(missing_ok=True)  # no record survives until this build has finished
     dirs = argv or [d for d in SOURCES if (ROOT / d / "Makefile").is_file()]
@@ -97,10 +106,11 @@ def main(argv: list[str]) -> int:
         return 125
     with tarfile.open(fileobj=io.BytesIO(out.stdout), mode="r") as tar:
         members = [m for m in tar.getmembers() if m.name.startswith("build-qnx") and ".." not in m.name.split("/")]
+        hashes = {m.name: hashlib.sha256(tar.extractfile(m).read()).hexdigest() for m in members if m.isfile()}
         tar.extractall(ROOT, members=members, filter="data")
-    names = sorted(m.name for m in members if m.isfile())
+    names = sorted(hashes)
     if commit is not None and not argv:  # a partial or working-tree build leaves no record
-        write_record(names, commit)
+        write_record(hashes, commit)
     print(f"build: ok, {len(names)} files in build-qnx/ "
           f"({'working tree, no record' if commit is None else 'commit ' + commit[:12]})")
     for n in names:
@@ -108,14 +118,17 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-def write_record(names: list[str], commit: str) -> None:
+def write_record(hashes: dict[str, str], commit: str) -> None:
     record = {
         "source_sha": commit,
         "sources": f"git archive {commit}",
         "sources_dirty": False,  # built from the commit's own tree, never the working tree
-        "artifacts": {n: hashlib.sha256((ROOT / n).read_bytes()).hexdigest() for n in names},
+        "artifacts": hashes,
     }
-    (ROOT / "build-qnx" / "build-record.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+    path = ROOT / "build-qnx" / "build-record.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+    tmp.replace(path)
 
 
 if __name__ == "__main__":
