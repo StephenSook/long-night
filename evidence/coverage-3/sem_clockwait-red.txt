@@ -1,0 +1,13 @@
+wrapper: sem_clockwait
+run: red (expects FAIL)
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+library: libwarp/mutants/libwarp-no-sem_clockwait.so sha256 bf715f2dc93c18fe231114c68d57ae4a3674ec243f60477672952f5391a54978
+warpd sha256 12df99d7f7859af908230e305abd9f4c0ebc31d3ae7ec666df8fd9b120be6671
+wraptest sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-sem_clockwait.so sem_clockwait 1000000000
+guest exit: 0
+--- guest output ---
+FAIL sem_clockwait: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

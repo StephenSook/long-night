@@ -1,0 +1,13 @@
+wrapper: mq_clockreceive
+run: red (expects FAIL)
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+library: libwarp/mutants/libwarp-no-mq_clockreceive.so sha256 6ef2484669d82c5cc6efa5141f72f625e3ae6536bd3c77d73dde6147da5c1c1e
+warpd sha256 12df99d7f7859af908230e305abd9f4c0ebc31d3ae7ec666df8fd9b120be6671
+wraptest sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-mq_clockreceive.so mq_clockreceive 1000000000
+guest exit: 0
+--- guest output ---
+FAIL mq_clockreceive: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

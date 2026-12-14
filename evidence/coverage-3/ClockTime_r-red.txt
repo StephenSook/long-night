@@ -1,0 +1,13 @@
+wrapper: ClockTime_r
+run: red (expects FAIL)
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+library: libwarp/mutants/libwarp-no-ClockTime_r.so sha256 cf73ca2bc4bbe4b19e913b4f740e7ded87b857550d901a8fb279a9777ba333c8
+warpd sha256 12df99d7f7859af908230e305abd9f4c0ebc31d3ae7ec666df8fd9b120be6671
+wraptest sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-ClockTime_r.so ClockTime_r
+guest exit: 0
+--- guest output ---
+FAIL ClockTime_r: read 1797230141514047576 (rc 0)
+wraptest exit 1
+--- end ---
+verdict: as expected

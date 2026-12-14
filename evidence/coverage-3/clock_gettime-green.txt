@@ -1,0 +1,13 @@
+wrapper: clock_gettime
+run: green (expects PASS)
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+library: libwarp/libwarp.so sha256 e5043c4e7720ec6175818f15251f905b5131e0923f44527f31f13549f919c4eb
+warpd sha256 12df99d7f7859af908230e305abd9f4c0ebc31d3ae7ec666df8fd9b120be6671
+wraptest sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0
+guest command: /tmp/ln/cover1.sh /tmp/ln/libwarp.so clock_gettime
+guest exit: 0
+--- guest output ---
+PASS clock_gettime
+wraptest exit 0
+--- end ---
+verdict: as expected

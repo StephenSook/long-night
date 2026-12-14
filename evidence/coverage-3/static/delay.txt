@@ -1,0 +1,9 @@
+wrapper: delay
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+libwarp.so exports delay: yes (sha256 e5043c4e7720ec6175818f15251f905b5131e0923f44527f31f13549f919c4eb)
+libwarp-no-delay.so exports delay: no (sha256 933e4d05a25e0c1a15bbc411a624f571c7370fb4607a3039a398a166e51a4ad5)
+wraptest imports delay: yes (sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0)
+mutant leaves out (docs/coverage-chains.json): delay TimerTimeout_r
+libwarp.so exports all of them: yes
+libwarp-no-delay.so exports none of them: yes
+static hit: yes

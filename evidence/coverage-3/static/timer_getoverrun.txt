@@ -1,0 +1,9 @@
+wrapper: timer_getoverrun
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+libwarp.so exports timer_getoverrun: yes (sha256 e5043c4e7720ec6175818f15251f905b5131e0923f44527f31f13549f919c4eb)
+libwarp-no-timer_getoverrun.so exports timer_getoverrun: no (sha256 d73d5eef089dcd69cc4d307de8cabbf096ba420efbe12acd6e4cf2ef27394435)
+wraptest imports timer_getoverrun: yes (sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0)
+mutant leaves out (docs/coverage-chains.json): timer_getoverrun
+libwarp.so exports all of them: yes
+libwarp-no-timer_getoverrun.so exports none of them: yes
+static hit: yes

@@ -1,0 +1,9 @@
+wrapper: nanosleep
+code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
+libwarp.so exports nanosleep: yes (sha256 e5043c4e7720ec6175818f15251f905b5131e0923f44527f31f13549f919c4eb)
+libwarp-no-nanosleep.so exports nanosleep: no (sha256 5ce8140e9d950bbdae2487fbd569f96b8712d25f5c82739b21654aa8bc7e4243)
+wraptest imports nanosleep: yes (sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0)
+mutant leaves out (docs/coverage-chains.json): nanosleep TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-nanosleep.so exports none of them: yes
+static hit: yes
