@@ -31,6 +31,7 @@ The `ventd` binary is not the one of the counted runs. `ventd` now refuses malfo
 - a timer armed after its first deadline.
 - 3,000 timers created and deleted.
 - a value that does not fit 64 bits.
+- a child forked by a program that holds 1,024 timers. It starts with none of them and can make its own.
 
 `libwarp` does not copy every case. When a timer and something else raise the same blocked signal, the kernel keeps both. `warpd` then marks the run VOID. The last lines of the file show it. The `timer_getoverrun` row of `docs/coverage.json` gives all the limits I know.
 
@@ -39,3 +40,15 @@ The `ventd` binary is not the one of the counted runs. `ventd` now refuses malfo
 - The coverage register was run again in full: `evidence/coverage-3/` and `docs/coverage.json`, 33 of 49 COVERED.
 - The boot check on our own image, green and red: `evidence/boot-check-20261214/`.
 - One coreMQTT run of each version and one twin bench trial passed. Their event hashes are the ones already in `evidence/real-program/coremqtt/` and `evidence/counted-3/`. These logs are not committed, so this repository cannot confirm that line.
+
+## The last three fixes
+
+After the runs above I made three more small changes (`03efa8e` to `33b8942`): a forked child starts with no timers, a run is VOID when `warpd` cannot read a signal's state while a timer is deleted, and an older `libwarp` is refused by a newer `warpd`. The second one I checked by reading the code only. `timer-compare.txt` is from this code.
+
+I built everything once more at `33b8942` and ran again: each `ventd` case two times, all five multi-process cases five times, the five forecast seeds, one coreMQTT run of each version, the ability test and a twin bench trial. **Every event hash is the same as in the published sets.** The multi-process logs are in `evidence/mp-recheck-20261214/`, and `final-code/` holds the receipts of the `ventd` and forecast runs. The other logs are not committed. To check the multi-process runs:
+
+```sh
+python3 -I tools/verify_evidence.py --counted-mp evidence/mp-recheck-20261214/runs.json --uncommitted
+```
+
+The coverage register and the boot check were not run again after these three changes. They name `06e6701`.

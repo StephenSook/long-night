@@ -1,0 +1,8 @@
+ability_probe: uid 0 euid 0
+allowed  clock_nanosleep through warpd: worked (woke 60000000000 ns after it asked, want 60000000000)
+denied   resmgr_attach /dev/warp-impostor: NOT REFUSED (it worked)
+asked    procmgr_ability to allow PATHSPACE again: call returned EOK
+denied   resmgr_attach /dev/warp-impostor after that: NOT REFUSED (it worked)
+denied   setrlimit(RLIMIT_NTHR) to 2: NOT REFUSED (it worked)
+ability-status probe=1 warpd=0 mode=keep
+
