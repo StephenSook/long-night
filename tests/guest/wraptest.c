@@ -196,7 +196,25 @@ static int t_timer_create(void)
         if (make_timer(&t, &set)) return 1;
         if (timer_delete(t) != 0) return fail("deletion %d: errno %d", i + 1, errno);
     }
-    return 0;
+    /* Equal deadlines go in creation order, also when the later timer takes a
+     * deleted one's place: a, b, a deleted, c, so b before c. */
+    timer_t a, b, c;
+    struct sigevent ev;
+    sigset_t both;
+    if (make_timer(&a, &set) || make_timer(&b, &set)) return 1;
+    if (timer_delete(a) != 0) return fail("deleting the first of two: errno %d", errno);
+    sigemptyset(&both);
+    sigaddset(&both, SIGUSR1);
+    sigaddset(&both, SIGUSR2);
+    sigprocmask(SIG_BLOCK, &both, NULL);
+    SIGEV_SIGNAL_INIT(&ev, SIGUSR2);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &c) != 0) return fail("timer_create errno %d", errno);
+    if (arm(c, 2 * NS, 0) || arm(b, 2 * NS, 0)) return 1;
+    int first = 0, second = 0;
+    if (sigwait(&both, &first) != 0 || sigwait(&both, &second) != 0) return fail("sigwait failed");
+    if (first != SIGUSR1 || second != SIGUSR2)
+        return fail("equal deadlines: signals %d then %d, expected %d then %d", first, second, SIGUSR1, SIGUSR2);
+    return at(MONO0 + 5 * NS);
 }
 
 static int t_timer_settime(void)
@@ -279,7 +297,20 @@ static int t_timer_delete(void)
     sigset_t pending;
     sigpending(&pending);
     if (sigismember(&pending, SIGUSR1)) return fail("deleted timer still fired");
-    return at(MONO0 + 6 * NS);
+    if (at(MONO0 + 6 * NS)) return 1;
+    /* The deleted timer's id stays dead: a late request with it must not reach
+     * the timer that now has its place. */
+    timer_t next;
+    struct itimerspec its = {.it_value = {.tv_sec = 1}, .it_interval = {.tv_sec = 0}};
+    if (make_timer(&next, &set)) return 1;
+    if (next == t) return fail("a new timer got the deleted one's id");
+    if (timer_settime(t, 0, &its, NULL) != -1 || errno != EINVAL) return fail("settime on a deleted timer: errno %d", errno);
+    if (timer_gettime(t, &its) != -1 || errno != EINVAL) return fail("gettime on a deleted timer: errno %d", errno);
+    if (timer_getoverrun(t) != -1 || errno != EINVAL) return fail("getoverrun on a deleted timer: errno %d", errno);
+    if (timer_delete(t) != -1 || errno != EINVAL) return fail("a second delete: errno %d", errno);
+    if (timer_gettime(next, &its) != 0 || its.it_value.tv_sec != 0 || its.it_value.tv_nsec != 0)
+        return fail("a request for the deleted timer armed the new one");
+    return 0;
 }
 
 static int t_delay(void)

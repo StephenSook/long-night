@@ -10,7 +10,7 @@
  */
 #include <dlfcn.h>
 #include <errno.h>
-#include <pthread.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <string.h>
 #include <sys/neutrino.h>
@@ -19,12 +19,19 @@
 
 #define MAX_TIMERS 1024 /* live at one time in one process */
 
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static unsigned char in_use[MAX_TIMERS]; /* guarded by lock */
-static clockid_t clock_of[MAX_TIMERS];
-static struct sigevent registered[MAX_TIMERS]; /* what MsgRegisterEvent gave back; SIGEV_NONE if nothing */
+/* Storage for the live timers. A slot is used again once its timer is deleted.
+ * An id never is: warpd releases equal deadlines in id order, which is creation
+ * order, and a request that still names a deleted timer must be refused. Atomics
+ * and no lock, because QNX allows timer_delete in a signal handler. */
+enum { SLOT_FREE = 0, SLOT_TAKEN = -1 }; /* any other value of id is the live timer's */
+static struct slot {
+    _Atomic int id;
+    _Atomic clockid_t clock;
+    struct sigevent registered; /* what MsgRegisterEvent gave back, SIGEV_NONE if nothing */
+} slots[MAX_TIMERS];
+static _Atomic int last_id = WARP_TIMER_ID_BASE - 1;
 
-static int is_warp(timer_t id) { return id >= WARP_TIMER_ID_BASE && id < WARP_TIMER_ID_BASE + MAX_TIMERS; }
+static int is_warp(timer_t id) { return id >= WARP_TIMER_ID_BASE; }
 
 /* Each wrapper looks libc's version up on first use. Its pointer is atomic:
  * two threads may make that first call together, and both find the same one. */
@@ -37,7 +44,10 @@ static void *next(const char *name)
 
 static int call(int dcmd, union warp_msg *m)
 {
-    int r = devctl(warp_fd(), dcmd, m, sizeof *m, NULL);
+    int r;
+    do { /* EINTR: a signal came before warpd took the request, so it can go again */
+        r = devctl(warp_fd(), dcmd, m, sizeof *m, NULL);
+    } while (r == EINTR);
     if (r == EOK) return 0;
     if (r == EINVAL || r == EEXIST || r == EAGAIN) return r;
     warp_lost("timer request to " WARP_PATH " failed", r);
@@ -55,32 +65,46 @@ static int bad_ts(const struct timespec *ts)
     return ts->tv_sec < 0 || ts->tv_nsec < 0 || ts->tv_nsec >= (long)NS_PER_S;
 }
 
-/* The lowest free slot, or -1 when all are in use. */
-static int take_slot(void)
+/* A free slot, now taken, or NULL when all are in use. */
+static struct slot *take_slot(void)
 {
-    int index = -1;
-    pthread_mutex_lock(&lock);
-    for (int i = 0; i < MAX_TIMERS && index < 0; i++)
-        if (!in_use[i]) index = i;
-    if (index >= 0) {
-        in_use[index] = 1;
-        SIGEV_NONE_INIT(&registered[index]);
+    for (int i = 0; i < MAX_TIMERS; i++) {
+        int was = SLOT_FREE;
+        if (atomic_compare_exchange_strong(&slots[i].id, &was, SLOT_TAKEN)) {
+            SIGEV_NONE_INIT(&slots[i].registered);
+            return &slots[i];
+        }
     }
-    pthread_mutex_unlock(&lock);
-    return index;
+    return NULL;
+}
+
+/* The live timer's slot, or NULL if the id names no live timer. */
+static struct slot *find_slot(timer_t id)
+{
+    for (int i = 0; i < MAX_TIMERS; i++)
+        if (atomic_load(&slots[i].id) == id) return &slots[i];
+    return NULL;
 }
 
 /* Gives a slot back once warpd holds no timer for it. The registration goes
  * too: the kernel refuses new ones (EAGAIN) long before the slots run out.
  * Keeps errno. */
-static void free_slot(int index)
+static void free_slot(struct slot *s)
 {
     int saved = errno;
-    if (SIGEV_GET_TYPE(&registered[index]) != SIGEV_NONE) MsgUnregisterEvent(&registered[index]);
-    pthread_mutex_lock(&lock);
-    in_use[index] = 0;
-    pthread_mutex_unlock(&lock);
+    if (SIGEV_GET_TYPE(&s->registered) != SIGEV_NONE) MsgUnregisterEvent(&s->registered);
+    atomic_store(&s->id, SLOT_FREE);
     errno = saved;
+}
+
+/* The next id, or -1 once every one has been given out. */
+static int new_id(void)
+{
+    int last = atomic_load(&last_id);
+    do {
+        if (last == INT32_MAX) return -1;
+    } while (!atomic_compare_exchange_weak(&last_id, &last, last + 1));
+    return last + 1;
 }
 
 #ifndef WARP_OMIT_timer_create
@@ -99,12 +123,13 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
         errno = ENOTSUP;
         return -1;
     }
-    int index = take_slot();
-    if (index < 0) {
+    struct slot *s = take_slot();
+    timer_t id = s != NULL ? new_id() : -1;
+    if (id == -1) {
+        if (s != NULL) free_slot(s);
         errno = EAGAIN;
         return -1;
     }
-    timer_t id = WARP_TIMER_ID_BASE + index;
 
     union warp_msg m;
     memset(&m, 0, sizeof m);
@@ -117,19 +142,20 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
 #ifndef WARP_PLANTED_NO_REGISTER /* planted build only (libwarp/Makefile): the registration left out */
     if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE) {
         if (MsgRegisterEvent(&m.timer.event, warp_fd()) == -1) {
-            free_slot(index);
+            free_slot(s);
             return -1; /* errno from MsgRegisterEvent */
         }
-        registered[index] = m.timer.event;
+        s->registered = m.timer.event;
     }
 #endif
-    clock_of[index] = clock;
+    atomic_store(&s->clock, clock);
     int r = call(DCMD_WARP_TIMER_NEW, &m);
     if (r != 0) {
-        free_slot(index);
+        free_slot(s);
         errno = r;
         return -1;
     }
+    atomic_store(&s->id, id);
     *timerid = id;
     return 0;
 }
@@ -151,13 +177,18 @@ WARP_API int timer_settime(timer_t id, int flags, const struct itimerspec *value
         errno = EINVAL;
         return -1;
     }
+    struct slot *s = find_slot(id);
+    if (s == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     union warp_msg m;
     memset(&m, 0, sizeof m);
     m.timer.id = id;
     m.timer.interval_ns = ts_ns(&value->it_interval);
     if (ts_ns(&value->it_value) != 0) {
         uint64_t expiry;
-        int r = warp_deadline(clock_of[id - WARP_TIMER_ID_BASE], (flags & TIMER_ABSTIME) != 0, &value->it_value, &expiry);
+        int r = warp_deadline(atomic_load(&s->clock), (flags & TIMER_ABSTIME) != 0, &value->it_value, &expiry);
         if (r != 0) {
             errno = r;
             return -1;
@@ -246,7 +277,8 @@ WARP_API int timer_delete(timer_t id)
         errno = r;
         return -1;
     }
-    free_slot(id - WARP_TIMER_ID_BASE);
+    struct slot *s = find_slot(id); /* only one caller can have deleted it */
+    if (s != NULL) free_slot(s);
     return 0;
 }
 #endif
