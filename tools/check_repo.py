@@ -35,12 +35,9 @@ def files() -> list[str]:
 
 
 def main() -> int:
-    fs = files()
-    if len(fs) < MIN_FILES:
-        print(f"check_repo: walked only {len(fs)} files; refusing to report clean", file=sys.stderr)
-        return 2
+    walked = 0
     bad: list[str] = []
-    for f in fs:
+    for f in files():
         p = ROOT / f
         if f.endswith(BANNED_SUFFIX) or BANNED_NAME.search(f) or BANNED_DIR.search(f):
             bad.append(f"{f}: banned file type or path")
@@ -48,6 +45,7 @@ def main() -> int:
         if not p.is_file():
             continue
         head = p.read_bytes()[:4]
+        walked += 1
         if head == ELF_MAGIC:
             bad.append(f"{f}: ELF binary")
             continue
@@ -59,7 +57,10 @@ def main() -> int:
                 bad.append(f"{f}: QNX toolchain in hosted CI (licence 4.2.6)")
     for b in bad:
         print(f"FAIL {b}")
-    print(f"check_repo: walked {len(fs)} files, {len(bad)} violations")
+    if walked < MIN_FILES:
+        print(f"check_repo: walked only {walked} files; refusing to report clean", file=sys.stderr)
+        return 2
+    print(f"check_repo: walked {walked} files, {len(bad)} violations")
     return 1 if bad else 0
 
 
