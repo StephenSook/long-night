@@ -41,9 +41,11 @@ static int call(int dcmd, union warp_msg *m)
     warp_lost("timer request to " WARP_PATH " failed", r);
 }
 
+/* Saturates, as warp_deadline does: past 64 bits of nanoseconds is "never". */
 static uint64_t ts_ns(const struct timespec *ts)
 {
-    return (uint64_t)ts->tv_sec * NS_PER_S + (uint64_t)ts->tv_nsec;
+    unsigned __int128 v = (unsigned __int128)(uint64_t)ts->tv_sec * NS_PER_S + (uint64_t)ts->tv_nsec;
+    return v > UINT64_MAX ? UINT64_MAX : (uint64_t)v;
 }
 
 static int bad_ts(const struct timespec *ts)

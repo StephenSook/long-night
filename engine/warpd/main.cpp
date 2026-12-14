@@ -839,10 +839,10 @@ bool release_one()
                 elog.void_run(elapsed(), detail);
             }
         }
-        if (t.interval) {
+        if (t.interval != 0 && t.interval <= UINT64_MAX - t.expiry) {
             t.expiry += t.interval;
             push_timer(key, t);
-        } else {
+        } else { // one-shot, or the next expiry lies past the end of 64-bit virtual time
             t.expiry = 0;
             t.token = 0;
         }

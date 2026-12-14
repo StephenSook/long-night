@@ -209,7 +209,25 @@ static int t_timer_settime(void)
         if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %llu", (unsigned long long)sig);
         if (at(MONO0 + (uint64_t)i * NS)) return 1;
     }
-    return 0;
+    /* 2^64 ns, as a value or an interval, means far away, not zero: the timer stays armed. */
+    struct itimerspec its, left;
+    memset(&its, 0, sizeof its);
+    its.it_value.tv_sec = 18446744073LL;
+    its.it_value.tv_nsec = 709551616L;
+    its.it_interval = its.it_value;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("2^64 ns: errno %d", errno);
+    if (timer_gettime(t, &left) != 0) return fail("timer_gettime errno %d", errno);
+    if (left.it_value.tv_sec < 18000000000LL) return fail("2^64 ns: %lld s left", (long long)left.it_value.tv_sec);
+    if (left.it_interval.tv_sec < 18000000000LL)
+        return fail("2^64 ns: interval reads back %lld s", (long long)left.it_interval.tv_sec);
+    /* An interval whose second deadline does not fit: one signal, and time goes on as usual. */
+    its.it_value.tv_sec = 1;
+    its.it_value.tv_nsec = 0;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("a long interval: errno %d", errno);
+    if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %d", sig);
+    struct timespec five = {.tv_sec = 5, .tv_nsec = 0};
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &five, NULL) != 0) return fail("sleep interrupted");
+    return at(MONO0 + 9 * NS);
 }
 
 static int t_timer_gettime(void)
