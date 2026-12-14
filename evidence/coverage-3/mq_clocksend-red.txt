@@ -1,0 +1,13 @@
+wrapper: mq_clocksend
+run: red (expects FAIL)
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+library: libwarp/mutants/libwarp-no-mq_clocksend.so sha256 d7171ed13f9569000c604ae71e9cafd1c4efee2f7640ad9baddae516606f216f
+warpd sha256 b7e5edafda2f521a2ef61ef1fd5f48a53a9955e105a402475ebfc5900f430f2d
+wraptest sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-mq_clocksend.so mq_clocksend 1000000000
+guest exit: 0
+--- guest output ---
+FAIL mq_clocksend: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

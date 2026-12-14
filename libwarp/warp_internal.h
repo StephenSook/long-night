@@ -30,6 +30,9 @@ uint64_t warp_clock_base(clockid_t id);
  * signal unblocked the wait first. Any other failure exits with WARP_LOST_EXIT. */
 int warp_park(uint64_t deadline);
 
+/* Forget the parent's timers in a forked child. */
+void warp_timers_after_fork(void);
+
 /* Connection to /dev/warp, for devctl and MsgRegisterEvent. */
 int warp_fd(void);
 

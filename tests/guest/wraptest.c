@@ -124,6 +124,13 @@ static int t_ClockTime_r(void)
     return 0;
 }
 
+static void on_signal(int sig, siginfo_t *info, void *context)
+{
+    (void)sig;
+    (void)info;
+    (void)context;
+}
+
 static int t_clock_nanosleep(void)
 {
     struct timespec rel = {.tv_sec = 2, .tv_nsec = 0};
@@ -131,6 +138,17 @@ static int t_clock_nanosleep(void)
     if (at(MONO0 + 2 * NS)) return 1;
     struct timespec abs = {.tv_sec = 5, .tv_nsec = 250000000};
     if (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &abs, NULL) != 0) return fail("absolute sleep failed");
+    if (at(5 * NS + 250000000ULL)) return 1;
+    /* A sleep of almost 2^64 ns never ends by itself, and the clock does not run to the
+     * end of its 64 bits. The kernel's alarm() (real time, not wrapped) ends it. */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_signal;
+    sigaction(SIGALRM, &sa, NULL);
+    struct timespec far = {.tv_sec = 18446744073LL, .tv_nsec = 0};
+    alarm(2);
+    int r = clock_nanosleep(CLOCK_MONOTONIC, 0, &far, NULL);
+    if (r != EINTR) return fail("a sleep of almost 2^64 ns returned %d, clock %llu ns", r, (unsigned long long)mono());
     return at(5 * NS + 250000000ULL);
 }
 
@@ -185,7 +203,36 @@ static int t_timer_create(void)
     int sig = 0;
     if (make_timer(&t, &set) || arm(t, 3 * NS, 0)) return 1;
     if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %llu", (unsigned long long)sig);
-    return at(MONO0 + 3 * NS);
+    if (at(MONO0 + 3 * NS)) return 1;
+    if (timer_delete(t) != 0) return fail("timer_delete errno %d", errno);
+    /* Deleted timers and refused creations give their place back. */
+    for (int i = 0; i < 1500; i++) {
+        struct sigevent thread;
+        SIGEV_THREAD_INIT(&thread, NULL, 0, NULL);
+        if (timer_create(CLOCK_MONOTONIC, &thread, &t) != -1 || errno != ENOTSUP)
+            return fail("creation %d with SIGEV_THREAD: errno %d, expected ENOTSUP", i + 1, errno);
+        if (make_timer(&t, &set)) return 1;
+        if (timer_delete(t) != 0) return fail("deletion %d: errno %d", i + 1, errno);
+    }
+    /* Equal deadlines go in creation order, also when the later timer takes a
+     * deleted one's place: a, b, a deleted, c, so b before c. */
+    timer_t a, b, c;
+    struct sigevent ev;
+    sigset_t both;
+    if (make_timer(&a, &set) || make_timer(&b, &set)) return 1;
+    if (timer_delete(a) != 0) return fail("deleting the first of two: errno %d", errno);
+    sigemptyset(&both);
+    sigaddset(&both, SIGUSR1);
+    sigaddset(&both, SIGUSR2);
+    sigprocmask(SIG_BLOCK, &both, NULL);
+    SIGEV_SIGNAL_INIT(&ev, SIGUSR2);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &c) != 0) return fail("timer_create errno %d", errno);
+    if (arm(c, 2 * NS, 0) || arm(b, 2 * NS, 0)) return 1;
+    int first = 0, second = 0;
+    if (sigwait(&both, &first) != 0 || sigwait(&both, &second) != 0) return fail("sigwait failed");
+    if (first != SIGUSR1 || second != SIGUSR2)
+        return fail("equal deadlines: signals %d then %d, expected %d then %d", first, second, SIGUSR1, SIGUSR2);
+    return at(MONO0 + 5 * NS);
 }
 
 static int t_timer_settime(void)
@@ -198,7 +245,36 @@ static int t_timer_settime(void)
         if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %llu", (unsigned long long)sig);
         if (at(MONO0 + (uint64_t)i * NS)) return 1;
     }
-    return 0;
+    /* 2^64 ns, as a value or an interval, means far away, not zero: the timer stays armed. */
+    struct itimerspec its, left;
+    memset(&its, 0, sizeof its);
+    its.it_value.tv_sec = 18446744073LL;
+    its.it_value.tv_nsec = 709551616L;
+    its.it_interval = its.it_value;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("2^64 ns: errno %d", errno);
+    if (timer_gettime(t, &left) != 0) return fail("timer_gettime errno %d", errno);
+    if (left.it_value.tv_sec < 18000000000LL) return fail("2^64 ns: %lld s left", (long long)left.it_value.tv_sec);
+    if (left.it_interval.tv_sec < 18000000000LL)
+        return fail("2^64 ns: interval reads back %lld s", (long long)left.it_interval.tv_sec);
+    /* An interval whose second deadline does not fit: one signal, and time goes on as usual. */
+    its.it_value.tv_sec = 1;
+    its.it_value.tv_nsec = 0;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("a long interval: errno %d", errno);
+    if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %d", sig);
+    struct timespec five = {.tv_sec = 5, .tv_nsec = 0};
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &five, NULL) != 0) return fail("sleep interrupted");
+    if (at(MONO0 + 9 * NS)) return 1;
+    /* With nothing else due, time still does not run to the end of 64 bits: the
+     * far timer never fires and the clock stands still. The kernel's alarm()
+     * (real time, not wrapped) ends the wait. */
+    its.it_value = its.it_interval;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("2^64 ns again: errno %d", errno);
+    sigaddset(&set, SIGALRM);
+    sigprocmask(SIG_BLOCK, &set, NULL);
+    alarm(2);
+    if (sigwait(&set, &sig) != 0 || sig != SIGALRM)
+        return fail("a timer 2^64 ns away fired: signal %d, clock %llu ns", sig, (unsigned long long)mono());
+    return at(MONO0 + 9 * NS);
 }
 
 static int t_timer_gettime(void)
@@ -222,7 +298,37 @@ static int t_timer_getoverrun(void)
     if (make_timer(&t, &set) || arm(t, NS, 0)) return 1;
     if (sigwait(&set, &sig) != 0) return fail("sigwait failed");
     int n = timer_getoverrun(t);
-    return n == 0 ? 0 : fail("overrun %d (errno %d), expected 0", n, errno);
+    if (n != 0) return fail("overrun %d (errno %d), expected 0", n, errno);
+    /* Five expirations with the signal blocked: one signal, and four overruns
+     * until they are read. The kernel's own timers give the same counts
+     * (tests/guest/timer_compare.c). */
+    if (arm(t, NS, NS)) return 1;
+    struct timespec rq = {.tv_sec = 5, .tv_nsec = 500000000};
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &rq, NULL) != 0) return fail("sleep interrupted");
+    if (sigwait(&set, &sig) != 0) return fail("sigwait failed");
+    sigset_t pending;
+    sigpending(&pending);
+    if (sigismember(&pending, SIGUSR1)) return fail("a second signal is pending");
+    if ((n = timer_getoverrun(t)) != 4) return fail("overrun %d after 5 expirations, expected 4", n);
+    if ((n = timer_getoverrun(t)) != 0) return fail("overrun %d when read again, expected 0", n);
+    if (at(MONO0 + NS + 5 * NS + 500000000ULL)) return 1;
+    if (timer_delete(t) != 0) return fail("timer_delete errno %d", errno);
+    /* With an SA_SIGINFO handler the kernel queues every signal it is sent. A
+     * timer still leaves one, and the rest are overruns. */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_signal;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGUSR1, &sa, NULL);
+    struct sigevent ev;
+    SIGEV_SIGNAL_CODE_INIT(&ev, SIGUSR1, 0, SI_MINAVAIL);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &t) != 0) return fail("timer_create errno %d", errno);
+    if (arm(t, NS, NS)) return 1;
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &rq, NULL) != 0) return fail("sleep interrupted");
+    int taken = 0;
+    for (; sigpending(&pending) == 0 && sigismember(&pending, SIGUSR1); taken++) sigwait(&set, &sig);
+    n = timer_getoverrun(t);
+    return taken == 1 && n == 4 ? 0 : fail("SA_SIGINFO: %d signals and overrun %d after 5 expirations, expected 1 and 4", taken, n);
 }
 
 static int t_timer_delete(void)
@@ -237,7 +343,20 @@ static int t_timer_delete(void)
     sigset_t pending;
     sigpending(&pending);
     if (sigismember(&pending, SIGUSR1)) return fail("deleted timer still fired");
-    return at(MONO0 + 6 * NS);
+    if (at(MONO0 + 6 * NS)) return 1;
+    /* The deleted timer's id stays dead: a late request with it must not reach
+     * the timer that now has its place. */
+    timer_t next;
+    struct itimerspec its = {.it_value = {.tv_sec = 1}, .it_interval = {.tv_sec = 0}};
+    if (make_timer(&next, &set)) return 1;
+    if (next == t) return fail("a new timer got the deleted one's id");
+    if (timer_settime(t, 0, &its, NULL) != -1 || errno != EINVAL) return fail("settime on a deleted timer: errno %d", errno);
+    if (timer_gettime(t, &its) != -1 || errno != EINVAL) return fail("gettime on a deleted timer: errno %d", errno);
+    if (timer_getoverrun(t) != -1 || errno != EINVAL) return fail("getoverrun on a deleted timer: errno %d", errno);
+    if (timer_delete(t) != -1 || errno != EINVAL) return fail("a second delete: errno %d", errno);
+    if (timer_gettime(next, &its) != 0 || its.it_value.tv_sec != 0 || its.it_value.tv_nsec != 0)
+        return fail("a request for the deleted timer armed the new one");
+    return 0;
 }
 
 static int t_delay(void)

@@ -1,0 +1,9 @@
+wrapper: ClockTime_r
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+libwarp.so exports ClockTime_r: yes (sha256 fb0ecccb6f4cfc2f0ca11082155028c9b7c995c86338746183e7328519c04b28)
+libwarp-no-ClockTime_r.so exports ClockTime_r: no (sha256 abd430a1906bd4084949c09f84ef1acc228f2e05b286842e81f08189945dc41e)
+wraptest imports ClockTime_r: yes (sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4)
+mutant leaves out (docs/coverage-chains.json): ClockTime_r
+libwarp.so exports all of them: yes
+libwarp-no-ClockTime_r.so exports none of them: yes
+static hit: yes

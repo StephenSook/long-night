@@ -1,15 +1,15 @@
 {
  "format": "longnight-coverage/2",
  "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with a mutant library that leaves out the wrapper and every libwarp wrapper libc's own version of the call reaches (docs/coverage-chains.json), and a static hit (docs/PREREG.md, 2026-12-11 amendment). Built by tests/guest/coverage.py.",
- "code_sha": "4cda82c1a0307c16f6ee7a263fa87e370b3bfcd1",
+ "code_sha": "06e6701798b026652386a5f0794399252188bf45",
  "wrappers": [
   {
    "wrapper": "clock_gettime",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage-2/clock_gettime-green.txt",
-   "red_mutant_log": "evidence/coverage-2/clock_gettime-red.txt",
-   "static_hit": "evidence/coverage-2/static/clock_gettime.txt",
+   "green_log": "evidence/coverage-3/clock_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage-3/clock_gettime-red.txt",
+   "static_hit": "evidence/coverage-3/static/clock_gettime.txt",
    "mutant_leaves_out": [
     "clock_gettime",
     "ClockTime"
@@ -20,9 +20,9 @@
    "wrapper": "time",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage-2/time-green.txt",
-   "red_mutant_log": "evidence/coverage-2/time-red.txt",
-   "static_hit": "evidence/coverage-2/static/time.txt",
+   "green_log": "evidence/coverage-3/time-green.txt",
+   "red_mutant_log": "evidence/coverage-3/time-red.txt",
+   "static_hit": "evidence/coverage-3/static/time.txt",
    "mutant_leaves_out": [
     "time",
     "ClockTime"
@@ -33,9 +33,9 @@
    "wrapper": "gettimeofday",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage-2/gettimeofday-green.txt",
-   "red_mutant_log": "evidence/coverage-2/gettimeofday-red.txt",
-   "static_hit": "evidence/coverage-2/static/gettimeofday.txt",
+   "green_log": "evidence/coverage-3/gettimeofday-green.txt",
+   "red_mutant_log": "evidence/coverage-3/gettimeofday-red.txt",
+   "static_hit": "evidence/coverage-3/static/gettimeofday.txt",
    "mutant_leaves_out": [
     "gettimeofday",
     "ClockTime"
@@ -46,9 +46,9 @@
    "wrapper": "ClockTime",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage-2/ClockTime-green.txt",
-   "red_mutant_log": "evidence/coverage-2/ClockTime-red.txt",
-   "static_hit": "evidence/coverage-2/static/ClockTime.txt",
+   "green_log": "evidence/coverage-3/ClockTime-green.txt",
+   "red_mutant_log": "evidence/coverage-3/ClockTime-red.txt",
+   "static_hit": "evidence/coverage-3/static/ClockTime.txt",
    "mutant_leaves_out": [
     "ClockTime"
    ]
@@ -57,9 +57,9 @@
    "wrapper": "ClockTime_r",
    "status": "COVERED",
    "file": "libwarp/warp_clock.c",
-   "green_log": "evidence/coverage-2/ClockTime_r-green.txt",
-   "red_mutant_log": "evidence/coverage-2/ClockTime_r-red.txt",
-   "static_hit": "evidence/coverage-2/static/ClockTime_r.txt",
+   "green_log": "evidence/coverage-3/ClockTime_r-green.txt",
+   "red_mutant_log": "evidence/coverage-3/ClockTime_r-red.txt",
+   "static_hit": "evidence/coverage-3/static/ClockTime_r.txt",
    "mutant_leaves_out": [
     "ClockTime_r"
    ]
@@ -68,9 +68,9 @@
    "wrapper": "clock_nanosleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage-2/clock_nanosleep-green.txt",
-   "red_mutant_log": "evidence/coverage-2/clock_nanosleep-red.txt",
-   "static_hit": "evidence/coverage-2/static/clock_nanosleep.txt",
+   "green_log": "evidence/coverage-3/clock_nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage-3/clock_nanosleep-red.txt",
+   "static_hit": "evidence/coverage-3/static/clock_nanosleep.txt",
    "mutant_leaves_out": [
     "clock_nanosleep",
     "TimerTimeout_r"
@@ -81,9 +81,9 @@
    "wrapper": "nanosleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage-2/nanosleep-green.txt",
-   "red_mutant_log": "evidence/coverage-2/nanosleep-red.txt",
-   "static_hit": "evidence/coverage-2/static/nanosleep.txt",
+   "green_log": "evidence/coverage-3/nanosleep-green.txt",
+   "red_mutant_log": "evidence/coverage-3/nanosleep-red.txt",
+   "static_hit": "evidence/coverage-3/static/nanosleep.txt",
    "mutant_leaves_out": [
     "nanosleep",
     "TimerTimeout"
@@ -94,9 +94,9 @@
    "wrapper": "sleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage-2/sleep-green.txt",
-   "red_mutant_log": "evidence/coverage-2/sleep-red.txt",
-   "static_hit": "evidence/coverage-2/static/sleep.txt",
+   "green_log": "evidence/coverage-3/sleep-green.txt",
+   "red_mutant_log": "evidence/coverage-3/sleep-red.txt",
+   "static_hit": "evidence/coverage-3/static/sleep.txt",
    "mutant_leaves_out": [
     "sleep",
     "TimerTimeout"
@@ -107,9 +107,9 @@
    "wrapper": "usleep",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage-2/usleep-green.txt",
-   "red_mutant_log": "evidence/coverage-2/usleep-red.txt",
-   "static_hit": "evidence/coverage-2/static/usleep.txt",
+   "green_log": "evidence/coverage-3/usleep-green.txt",
+   "red_mutant_log": "evidence/coverage-3/usleep-red.txt",
+   "static_hit": "evidence/coverage-3/static/usleep.txt",
    "mutant_leaves_out": [
     "usleep",
     "TimerTimeout",
@@ -121,9 +121,9 @@
    "wrapper": "delay",
    "status": "COVERED",
    "file": "libwarp/warp_sleep.c",
-   "green_log": "evidence/coverage-2/delay-green.txt",
-   "red_mutant_log": "evidence/coverage-2/delay-red.txt",
-   "static_hit": "evidence/coverage-2/static/delay.txt",
+   "green_log": "evidence/coverage-3/delay-green.txt",
+   "red_mutant_log": "evidence/coverage-3/delay-red.txt",
+   "static_hit": "evidence/coverage-3/static/delay.txt",
    "mutant_leaves_out": [
     "delay",
     "TimerTimeout_r"
@@ -134,9 +134,9 @@
    "wrapper": "timer_create",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage-2/timer_create-green.txt",
-   "red_mutant_log": "evidence/coverage-2/timer_create-red.txt",
-   "static_hit": "evidence/coverage-2/static/timer_create.txt",
+   "green_log": "evidence/coverage-3/timer_create-green.txt",
+   "red_mutant_log": "evidence/coverage-3/timer_create-red.txt",
+   "static_hit": "evidence/coverage-3/static/timer_create.txt",
    "mutant_leaves_out": [
     "timer_create"
    ]
@@ -145,9 +145,9 @@
    "wrapper": "timer_settime",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage-2/timer_settime-green.txt",
-   "red_mutant_log": "evidence/coverage-2/timer_settime-red.txt",
-   "static_hit": "evidence/coverage-2/static/timer_settime.txt",
+   "green_log": "evidence/coverage-3/timer_settime-green.txt",
+   "red_mutant_log": "evidence/coverage-3/timer_settime-red.txt",
+   "static_hit": "evidence/coverage-3/static/timer_settime.txt",
    "mutant_leaves_out": [
     "timer_settime"
    ]
@@ -156,9 +156,9 @@
    "wrapper": "timer_gettime",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage-2/timer_gettime-green.txt",
-   "red_mutant_log": "evidence/coverage-2/timer_gettime-red.txt",
-   "static_hit": "evidence/coverage-2/static/timer_gettime.txt",
+   "green_log": "evidence/coverage-3/timer_gettime-green.txt",
+   "red_mutant_log": "evidence/coverage-3/timer_gettime-red.txt",
+   "static_hit": "evidence/coverage-3/static/timer_gettime.txt",
    "mutant_leaves_out": [
     "timer_gettime"
    ]
@@ -167,20 +167,21 @@
    "wrapper": "timer_getoverrun",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage-2/timer_getoverrun-green.txt",
-   "red_mutant_log": "evidence/coverage-2/timer_getoverrun-red.txt",
-   "static_hit": "evidence/coverage-2/static/timer_getoverrun.txt",
+   "green_log": "evidence/coverage-3/timer_getoverrun-green.txt",
+   "red_mutant_log": "evidence/coverage-3/timer_getoverrun-red.txt",
+   "static_hit": "evidence/coverage-3/static/timer_getoverrun.txt",
    "mutant_leaves_out": [
     "timer_getoverrun"
-   ]
+   ],
+   "limit": "exact when the timer is the only source of its signal. If another timer, kill() or sigqueue() raises the same blocked signal, the kernel keeps both and warpd cannot, so warpd voids the run when it sees them pending together. It cannot see every case: one raised by kill() or sigqueue() after the timer's own signal was taken is counted as the timer's. After sigwait() takes a signal that was already pending, the QNX 8.0 kernel can count the next expirations as overruns and raise nothing. libwarp raises the next one."
   },
   {
    "wrapper": "timer_delete",
    "status": "COVERED",
    "file": "libwarp/warp_timer.c",
-   "green_log": "evidence/coverage-2/timer_delete-green.txt",
-   "red_mutant_log": "evidence/coverage-2/timer_delete-red.txt",
-   "static_hit": "evidence/coverage-2/static/timer_delete.txt",
+   "green_log": "evidence/coverage-3/timer_delete-green.txt",
+   "red_mutant_log": "evidence/coverage-3/timer_delete-red.txt",
+   "static_hit": "evidence/coverage-3/static/timer_delete.txt",
    "mutant_leaves_out": [
     "timer_delete"
    ]
@@ -189,9 +190,9 @@
    "wrapper": "TimerTimeout",
    "status": "COVERED",
    "file": "libwarp/warp_tt.c",
-   "green_log": "evidence/coverage-2/TimerTimeout-green.txt",
-   "red_mutant_log": "evidence/coverage-2/TimerTimeout-red.txt",
-   "static_hit": "evidence/coverage-2/static/TimerTimeout.txt",
+   "green_log": "evidence/coverage-3/TimerTimeout-green.txt",
+   "red_mutant_log": "evidence/coverage-3/TimerTimeout-red.txt",
+   "static_hit": "evidence/coverage-3/static/TimerTimeout.txt",
    "mutant_leaves_out": [
     "TimerTimeout"
    ]
@@ -200,9 +201,9 @@
    "wrapper": "TimerTimeout_r",
    "status": "COVERED",
    "file": "libwarp/warp_tt.c",
-   "green_log": "evidence/coverage-2/TimerTimeout_r-green.txt",
-   "red_mutant_log": "evidence/coverage-2/TimerTimeout_r-red.txt",
-   "static_hit": "evidence/coverage-2/static/TimerTimeout_r.txt",
+   "green_log": "evidence/coverage-3/TimerTimeout_r-green.txt",
+   "red_mutant_log": "evidence/coverage-3/TimerTimeout_r-red.txt",
+   "static_hit": "evidence/coverage-3/static/TimerTimeout_r.txt",
    "mutant_leaves_out": [
     "TimerTimeout_r"
    ]
@@ -211,9 +212,9 @@
    "wrapper": "sem_timedwait",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/sem_timedwait-green.txt",
-   "red_mutant_log": "evidence/coverage-2/sem_timedwait-red.txt",
-   "static_hit": "evidence/coverage-2/static/sem_timedwait.txt",
+   "green_log": "evidence/coverage-3/sem_timedwait-green.txt",
+   "red_mutant_log": "evidence/coverage-3/sem_timedwait-red.txt",
+   "static_hit": "evidence/coverage-3/static/sem_timedwait.txt",
    "mutant_leaves_out": [
     "sem_timedwait",
     "TimerTimeout",
@@ -226,9 +227,9 @@
    "wrapper": "sem_clockwait",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/sem_clockwait-green.txt",
-   "red_mutant_log": "evidence/coverage-2/sem_clockwait-red.txt",
-   "static_hit": "evidence/coverage-2/static/sem_clockwait.txt",
+   "green_log": "evidence/coverage-3/sem_clockwait-green.txt",
+   "red_mutant_log": "evidence/coverage-3/sem_clockwait-red.txt",
+   "static_hit": "evidence/coverage-3/static/sem_clockwait.txt",
    "mutant_leaves_out": [
     "sem_clockwait",
     "TimerTimeout",
@@ -241,9 +242,9 @@
    "wrapper": "sem_timedwait_np",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/sem_timedwait_np-green.txt",
-   "red_mutant_log": "evidence/coverage-2/sem_timedwait_np-red.txt",
-   "static_hit": "evidence/coverage-2/static/sem_timedwait_np.txt",
+   "green_log": "evidence/coverage-3/sem_timedwait_np-green.txt",
+   "red_mutant_log": "evidence/coverage-3/sem_timedwait_np-red.txt",
+   "static_hit": "evidence/coverage-3/static/sem_timedwait_np.txt",
    "mutant_leaves_out": [
     "sem_timedwait_np",
     "TimerTimeout"
@@ -255,9 +256,9 @@
    "wrapper": "sem_timedwait_monotonic",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/sem_timedwait_monotonic-green.txt",
-   "red_mutant_log": "evidence/coverage-2/sem_timedwait_monotonic-red.txt",
-   "static_hit": "evidence/coverage-2/static/sem_timedwait_monotonic.txt",
+   "green_log": "evidence/coverage-3/sem_timedwait_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-3/sem_timedwait_monotonic-red.txt",
+   "static_hit": "evidence/coverage-3/static/sem_timedwait_monotonic.txt",
    "mutant_leaves_out": [
     "sem_timedwait_monotonic",
     "TimerTimeout",
@@ -270,9 +271,9 @@
    "wrapper": "mq_timedreceive",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_timedreceive-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_timedreceive-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_timedreceive.txt",
+   "green_log": "evidence/coverage-3/mq_timedreceive-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_timedreceive-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_timedreceive.txt",
    "mutant_leaves_out": [
     "mq_timedreceive",
     "TimerTimeout"
@@ -284,9 +285,9 @@
    "wrapper": "mq_clockreceive",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_clockreceive-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_clockreceive-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_clockreceive.txt",
+   "green_log": "evidence/coverage-3/mq_clockreceive-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_clockreceive-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_clockreceive.txt",
    "mutant_leaves_out": [
     "mq_clockreceive",
     "TimerTimeout"
@@ -298,9 +299,9 @@
    "wrapper": "mq_timedreceive_monotonic",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_timedreceive_monotonic-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_timedreceive_monotonic-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_timedreceive_monotonic.txt",
+   "green_log": "evidence/coverage-3/mq_timedreceive_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_timedreceive_monotonic-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_timedreceive_monotonic.txt",
    "mutant_leaves_out": [
     "mq_timedreceive_monotonic",
     "TimerTimeout"
@@ -312,9 +313,9 @@
    "wrapper": "mq_timedsend",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_timedsend-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_timedsend-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_timedsend.txt",
+   "green_log": "evidence/coverage-3/mq_timedsend-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_timedsend-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_timedsend.txt",
    "mutant_leaves_out": [
     "mq_timedsend",
     "TimerTimeout"
@@ -326,9 +327,9 @@
    "wrapper": "mq_clocksend",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_clocksend-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_clocksend-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_clocksend.txt",
+   "green_log": "evidence/coverage-3/mq_clocksend-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_clocksend-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_clocksend.txt",
    "mutant_leaves_out": [
     "mq_clocksend",
     "TimerTimeout"
@@ -340,9 +341,9 @@
    "wrapper": "mq_timedsend_monotonic",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/mq_timedsend_monotonic-green.txt",
-   "red_mutant_log": "evidence/coverage-2/mq_timedsend_monotonic-red.txt",
-   "static_hit": "evidence/coverage-2/static/mq_timedsend_monotonic.txt",
+   "green_log": "evidence/coverage-3/mq_timedsend_monotonic-green.txt",
+   "red_mutant_log": "evidence/coverage-3/mq_timedsend_monotonic-red.txt",
+   "static_hit": "evidence/coverage-3/static/mq_timedsend_monotonic.txt",
    "mutant_leaves_out": [
     "mq_timedsend_monotonic",
     "TimerTimeout"
@@ -354,9 +355,9 @@
    "wrapper": "poll",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/poll-green.txt",
-   "red_mutant_log": "evidence/coverage-2/poll-red.txt",
-   "static_hit": "evidence/coverage-2/static/poll.txt",
+   "green_log": "evidence/coverage-3/poll-green.txt",
+   "red_mutant_log": "evidence/coverage-3/poll-red.txt",
+   "static_hit": "evidence/coverage-3/static/poll.txt",
    "mutant_leaves_out": [
     "poll",
     "ClockTime",
@@ -369,9 +370,9 @@
    "wrapper": "ppoll",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/ppoll-green.txt",
-   "red_mutant_log": "evidence/coverage-2/ppoll-red.txt",
-   "static_hit": "evidence/coverage-2/static/ppoll.txt",
+   "green_log": "evidence/coverage-3/ppoll-green.txt",
+   "red_mutant_log": "evidence/coverage-3/ppoll-red.txt",
+   "static_hit": "evidence/coverage-3/static/ppoll.txt",
    "mutant_leaves_out": [
     "ppoll",
     "ClockTime",
@@ -384,9 +385,9 @@
    "wrapper": "select",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/select-green.txt",
-   "red_mutant_log": "evidence/coverage-2/select-red.txt",
-   "static_hit": "evidence/coverage-2/static/select.txt",
+   "green_log": "evidence/coverage-3/select-green.txt",
+   "red_mutant_log": "evidence/coverage-3/select-red.txt",
+   "static_hit": "evidence/coverage-3/static/select.txt",
    "mutant_leaves_out": [
     "select",
     "ClockTime",
@@ -401,9 +402,9 @@
    "wrapper": "pselect",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/pselect-green.txt",
-   "red_mutant_log": "evidence/coverage-2/pselect-red.txt",
-   "static_hit": "evidence/coverage-2/static/pselect.txt",
+   "green_log": "evidence/coverage-3/pselect-green.txt",
+   "red_mutant_log": "evidence/coverage-3/pselect-red.txt",
+   "static_hit": "evidence/coverage-3/static/pselect.txt",
    "mutant_leaves_out": [
     "pselect",
     "ClockTime",
@@ -417,9 +418,9 @@
    "wrapper": "pthread_cond_timedwait",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/pthread_cond_timedwait-green.txt",
-   "red_mutant_log": "evidence/coverage-2/pthread_cond_timedwait-red.txt",
-   "static_hit": "evidence/coverage-2/static/pthread_cond_timedwait.txt",
+   "green_log": "evidence/coverage-3/pthread_cond_timedwait-green.txt",
+   "red_mutant_log": "evidence/coverage-3/pthread_cond_timedwait-red.txt",
+   "static_hit": "evidence/coverage-3/static/pthread_cond_timedwait.txt",
    "mutant_leaves_out": [
     "pthread_cond_timedwait",
     "TimerTimeout_r"
@@ -431,9 +432,9 @@
    "wrapper": "pthread_cond_clockwait",
    "status": "COVERED",
    "file": "libwarp/warp_wait.c",
-   "green_log": "evidence/coverage-2/pthread_cond_clockwait-green.txt",
-   "red_mutant_log": "evidence/coverage-2/pthread_cond_clockwait-red.txt",
-   "static_hit": "evidence/coverage-2/static/pthread_cond_clockwait.txt",
+   "green_log": "evidence/coverage-3/pthread_cond_clockwait-green.txt",
+   "red_mutant_log": "evidence/coverage-3/pthread_cond_clockwait-red.txt",
+   "static_hit": "evidence/coverage-3/static/pthread_cond_clockwait.txt",
    "mutant_leaves_out": [
     "pthread_cond_clockwait",
     "TimerTimeout_r"

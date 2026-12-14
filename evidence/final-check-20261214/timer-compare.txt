@@ -1,0 +1,41 @@
+kernel exit 0, libwarp exit 0, warpd exit 0
+--- kernel timers ---
+SIGEV_SIGNAL with no handler held for 1 expirations: taken 1, overrun 0, read again 0
+SIGEV_SIGNAL with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_CODE with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_THREAD with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_CODE with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_THREAD with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_PULSE held for 5 expirations: taken 5, overrun 0, read again 0
+5 expirations, then one more signal: overrun 4
+3 expirations, read, disarmed: overrun 2, taken 1
+first deadline 2 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 7 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 14 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+created and deleted 3000 timers
+parent holds 1024 timers, forked child makes one: yes
+armed for 2^64 ns: armed yes
+complete
+--- libwarp timers ---
+SIGEV_SIGNAL with no handler held for 1 expirations: taken 1, overrun 0, read again 0
+SIGEV_SIGNAL with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_CODE with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_THREAD with no handler held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_CODE with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_SIGNAL_THREAD with SA_SIGINFO held for 5 expirations: taken 1, overrun 4, read again 0
+SIGEV_PULSE held for 5 expirations: taken 5, overrun 0, read again 0
+5 expirations, then one more signal: overrun 4
+3 expirations, read, disarmed: overrun 2, taken 1
+first deadline 2 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 7 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+first deadline 14 quarters of an interval ago: fires at 0 1 2 3 intervals after arming, overrun 0
+created and deleted 3000 timers
+parent holds 1024 timers, forked child makes one: yes
+armed for 2^64 ns: armed yes
+complete
+--- same ---
+--- a timer and kill() raise one blocked signal: member exit 0, warpd exit 0 ---
+"reason":"a virtual timer's signal: another source of the same signal may be pending with it"
+--- VOID, as it must be ---

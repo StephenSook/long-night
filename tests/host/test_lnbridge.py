@@ -399,6 +399,25 @@ class OrderTest(BridgeTestCase):
         self.assertIn("fault", order)
         self.assertLess(order.index("fault"), order.index("STOPPED 0"), order)
 
+    def test_a_new_client_sees_stopped_while_the_replacement_has_not_started_yet(self):
+        # SLM's start script has recorded its pid but has not become the program yet.
+        # A client that joins now must be told what the others were: STOPPED.
+        first = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n")
+        self.start()
+        alive = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
+        self.assertEqual([(d["state"], d["pid"]) for d in alive], [("ALIVE", first.pid)])
+        # The first copy is still running when the new pid is recorded, so the
+        # bridge can only learn of the end from the replacement itself.
+        launcher = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(lambda: (launcher.kill(), launcher.wait()))
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n{launcher.pid}\n")
+        time.sleep(0.6)
+        first.kill()
+        first.wait()
+        joined = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
+        self.assertEqual([(d["state"], d["pid"]) for d in joined], [("STOPPED", first.pid)])
+
     def test_stopped_is_not_held_for_ever(self):
         # With no log at all the aged copy's exit is reported anyway.
         proc = self.sleeper()
@@ -680,6 +699,15 @@ class SwapTest(BridgeTestCase):
         self.stop()
         self.start("--warpctl", str(self.warpctl(86)))
         self.assertEqual(self.post()[0], "503")
+
+    def test_the_reason_warpctl_gives_on_stderr_reaches_the_answer(self):
+        # warpctl writes a refusal to stderr, as engine/warpctl/warpctl.c does.
+        ctl = self.warpctl(1)
+        reason = "warpctl: warpd refused the swap to the fixed build: Not supported"
+        ctl.write_text(f"#!/bin/sh\necho '{reason}' >&2\nexit 1\n")
+        self.start("--warpctl", str(ctl))
+        status, body = self.post()
+        self.assertEqual((status, body["warpctl_exit"], body["message"]), ("409", 1, reason))
 
     def test_only_this_mac_may_press_f_from_a_browser(self):
         self.start("--warpctl", str(self.warpctl(0)))

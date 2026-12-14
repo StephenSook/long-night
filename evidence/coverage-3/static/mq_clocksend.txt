@@ -1,0 +1,9 @@
+wrapper: mq_clocksend
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+libwarp.so exports mq_clocksend: yes (sha256 fb0ecccb6f4cfc2f0ca11082155028c9b7c995c86338746183e7328519c04b28)
+libwarp-no-mq_clocksend.so exports mq_clocksend: no (sha256 d7171ed13f9569000c604ae71e9cafd1c4efee2f7640ad9baddae516606f216f)
+wraptest imports mq_clocksend: yes (sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4)
+mutant leaves out (docs/coverage-chains.json): mq_clocksend TimerTimeout
+libwarp.so exports all of them: yes
+libwarp-no-mq_clocksend.so exports none of them: yes
+static hit: yes

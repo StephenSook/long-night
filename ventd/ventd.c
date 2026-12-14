@@ -108,6 +108,16 @@ static void usage(void)
     exit(2);
 }
 
+/* A whole decimal number; anything else, "1x" included, is a usage error. */
+static uint64_t number(const char *v)
+{
+    char *end = NULL;
+    errno = 0;
+    uint64_t n = strtoull(v, &end, 10);
+    if (v[0] < '0' || v[0] > '9' || *end != '\0' || errno != 0) usage();
+    return n;
+}
+
 /* SplitMix64, the generator host/refmodel.py uses for the ward-seeded scenario. */
 static uint64_t splitmix64(uint64_t *state)
 {
@@ -178,15 +188,11 @@ int main(int argc, char **argv)
             else if (strcmp(d, "none") == 0) defect = NONE;
             else usage();
         } else if (i + 1 < argc && strcmp(argv[i], "--period-ms") == 0) {
-            period_ms = strtoull(argv[++i], NULL, 10);
+            period_ms = number(argv[++i]);
         } else if (i + 1 < argc && strcmp(argv[i], "--days") == 0) {
-            horizon_days = strtoull(argv[++i], NULL, 10);
+            horizon_days = number(argv[++i]);
         } else if (i + 1 < argc && strcmp(argv[i], "--seed") == 0) {
-            const char *v = argv[++i];
-            char *end = NULL;
-            errno = 0;
-            rng = strtoull(v, &end, 10);
-            if (v[0] < '0' || v[0] > '9' || *end != '\0' || errno != 0) usage();
+            rng = number(argv[++i]);
             seeded = 1;
         } else if (i + 1 < argc && strcmp(argv[i], "--breath-shm") == 0) {
             breath_name = argv[++i];
@@ -195,8 +201,10 @@ int main(int argc, char **argv)
             usage();
         }
     }
-    /* At most 100 years (36,525 days), so the horizon in ns cannot wrap 64 bits. */
-    if (!have_defect || period_ms == 0 || horizon_days == 0 || horizon_days > 36525 || (seeded && defect != TABLE))
+    /* At most 100 years (36,525 days) for the horizon and for one period, so
+     * neither in ns, nor the last wake's deadline, can wrap 64 bits. */
+    if (!have_defect || period_ms == 0 || period_ms > 36525 * (DAY_NS / 1000000ULL) || horizon_days == 0 ||
+        horizon_days > 36525 || (seeded && defect != TABLE))
         usage();
 #ifdef VENTD_FIXED_BUILD
     /* The fix: no planted defect is compiled into this build. */

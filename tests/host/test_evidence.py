@@ -846,7 +846,8 @@ class EvidenceTest(unittest.TestCase):
     def copy_coverage_row(self, wrapper="clock_gettime"):
         register = json.loads((ROOT / "docs/coverage.json").read_text())
         row = next(r for r in register["wrappers"] if r["wrapper"] == wrapper)
-        shutil.copytree(ROOT / "evidence/coverage-2", self.root / "evidence/coverage-2")
+        folder = Path(row["green_log"]).parent  # the run the register names now
+        shutil.copytree(ROOT / folder, self.root / folder)
         chains = self.root / "docs/coverage-chains.json"
         chains.parent.mkdir(parents=True, exist_ok=True)
         chains.write_bytes((ROOT / "docs/coverage-chains.json").read_bytes())

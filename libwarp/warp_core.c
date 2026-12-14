@@ -115,6 +115,7 @@ static void after_fork_child(void)
      * child opens its own connection and joins as a new member. */
     if (conn >= 0) close(conn);
     conn = -1;
+    warp_timers_after_fork();
     hello();
 }
 

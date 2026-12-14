@@ -371,10 +371,12 @@ public:
     const std::string &digest() const { return digest_; }
     void flush() { if (fd_) std::fflush(fd_); }
 
-    void close_file()
+    // False when the last bytes could not be written out.
+    bool close_file()
     {
-        if (fd_) std::fclose(fd_);
+        bool ok = !fd_ || std::fclose(fd_) == 0;
         fd_ = nullptr;
+        return ok;
     }
 
 private:

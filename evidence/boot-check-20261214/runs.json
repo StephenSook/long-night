@@ -1,0 +1,20 @@
+{
+ "runs": [
+  {
+   "code_sha": "06e6701798b026652386a5f0794399252188bf45",
+   "exit": 0,
+   "expect": "pass",
+   "guest_rc": 0,
+   "pass": true,
+   "run_id": "boot-pass-20261214T090818Z"
+  },
+  {
+   "code_sha": "06e6701798b026652386a5f0794399252188bf45",
+   "exit": 11,
+   "expect": "warp-missing",
+   "guest_rc": 11,
+   "pass": true,
+   "run_id": "boot-warp-missing-20261214T090820Z"
+  }
+ ]
+}

@@ -481,7 +481,8 @@ struct Helper {
 
     bool running() const { return pid > 0; }
 
-    bool start(const std::vector<std::string> &words, std::uint64_t now)
+    // errors_too: read its stderr as well; otherwise that goes to /dev/null.
+    bool start(const std::vector<std::string> &words, std::uint64_t now, bool errors_too = false)
     {
         int fds[2];
         if (words.empty() || pipe(fds) != 0) return false;
@@ -494,8 +495,8 @@ struct Helper {
         if (child == 0) {
             setpgid(0, 0);
             dup2(fds[1], STDOUT_FILENO);
-            int null = open("/dev/null", O_WRONLY);
-            if (null >= 0) dup2(null, STDERR_FILENO);
+            int errors = errors_too ? fds[1] : open("/dev/null", O_WRONLY);
+            if (errors >= 0) dup2(errors, STDERR_FILENO);
 #ifdef __QNXNTO__
             struct sched_param sp;
             std::memset(&sp, 0, sizeof sp);
@@ -760,7 +761,11 @@ struct Bench {
         }
         t.hold_since = 0;
         if (replaced) {
-            if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
+            if (t.alive) {
+                // Kept for a client that joins before the new pid runs the program.
+                t.frame = twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe);
+                broadcast("twin", t.frame);
+            }
             t.alive = false;
             t.last_seq = UINT64_MAX;
             t.exe.clear();
@@ -1068,7 +1073,8 @@ void start_swap(Client &c, const std::string &head)
         return;
     }
     std::string ctl = opt.warpctl.empty() ? opt.bench + "/bin/warpctl" : opt.warpctl;
-    if (!swapper.start({ctl, "swap-fixed"}, now_ns())) {
+    // warpctl gives the reason for a refusal on stderr, and the answer carries it.
+    if (!swapper.start({ctl, "swap-fixed"}, now_ns(), true)) {
         answer(c, "500 Internal Server Error", "{\"v\":1,\"error\":\"could not start warpctl\"}");
         return;
     }

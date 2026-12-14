@@ -1,0 +1,13 @@
+wrapper: clock_nanosleep
+run: red (expects FAIL)
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+library: libwarp/mutants/libwarp-no-clock_nanosleep.so sha256 2697fa97ed381eecd81a0f29c0afe14c9882f336e8f9d2e4976c327cf2043dfa
+warpd sha256 b7e5edafda2f521a2ef61ef1fd5f48a53a9955e105a402475ebfc5900f430f2d
+wraptest sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4
+guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-clock_nanosleep.so clock_nanosleep
+guest exit: 0
+--- guest output ---
+FAIL clock_nanosleep: monotonic 1000000000 ns, expected 3000000000 ns
+wraptest exit 1
+--- end ---
+verdict: as expected

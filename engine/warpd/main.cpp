@@ -167,9 +167,12 @@ struct VTimer {
     std::uint32_t member = 0;
     rcvid_t rcvid = 0; // from the message that created it; used for MsgDeliverEvent
     struct sigevent event{};
+    std::int32_t signo = 0;   // the signal event raises, 0 if it raises none
+    bool to_thread = false;   // that signal goes to one thread (SIGEV_SIGNAL_THREAD)
+    bool unanswered = false;  // it raised that signal, and no read since has found it taken
     std::uint64_t expiry = 0; // absolute elapsed; 0 = disarmed
     std::uint64_t interval = 0;
-    std::uint32_t overrun = 0;
+    std::uint32_t overrun = 0; // expirations while signo was still pending, since timer_getoverrun last read them
     std::uint64_t token = 0; // generation of the live heap entry
 };
 
@@ -186,6 +189,8 @@ std::priority_queue<Due, std::vector<Due>, DueLater> heap;
 std::unordered_map<std::uint64_t, Park> parks;   // token -> park
 std::set<std::pair<pid_t, std::int32_t>> parked; // (pid, tid) now held by warpd
 std::map<std::pair<pid_t, std::int32_t>, VTimer> timers;
+using SignalKey = std::tuple<pid_t, std::int32_t, bool>; // a member, a signal number, sent to a thread
+std::set<SignalKey> foreign_signals; // seen pending, and not raised by a live virtual timer
 std::set<std::tuple<std::uint32_t, std::uint32_t, unsigned>> uncovered_seen;
 std::uint64_t next_token = 1;
 std::uint32_t next_slot = 0;
@@ -337,8 +342,14 @@ const char *state_name(unsigned s)
         finished = true;
         const char *outcome = "NONE";
         if (elog.is_open()) {
-            elog.finish(&outcome);
-            elog.close_file();
+            bool written = elog.finish(&outcome);
+            if (!(elog.close_file() && written)) {
+                // Without its footer the log is no evidence, so warpd names no outcome and fails.
+                outcome = "NOT_WRITTEN";
+                code = 1;
+                std::fprintf(stderr, "warpd: the event log %s could not be written to its end\n", opt.log_path);
+                ln_slog("the event log could not be written to its end; the run has no result");
+            }
         }
         page->alive = 0;
         // No scan or poll counts: polls come at a real-time interval, so either
@@ -705,7 +716,8 @@ bool group_quiet()
 }
 
 // One real one-shot timer drives both polls; a shorter request replaces a
-// longer pending one.
+// longer pending one. Without it warpd could sleep through a release that is
+// due, so a timer that will not arm ends the run.
 void arm_poll(unsigned us)
 {
     if (poll_armed && armed_us <= us) return;
@@ -714,7 +726,12 @@ void arm_poll(unsigned us)
     std::memset(&its, 0, sizeof its);
     its.it_value.tv_sec = us / 1'000'000;
     its.it_value.tv_nsec = static_cast<long>(us % 1'000'000) * 1000;
-    if (timer_settime(poll_timer, 0, &its, nullptr) == 0) poll_armed = true;
+    if (timer_settime(poll_timer, 0, &its, nullptr) != 0) {
+        std::fprintf(stderr, "warpd: cannot arm the poll timer: %s\n", std::strerror(errno));
+        elog.void_run(elapsed(), "{\"reason\":\"warpd could not arm its poll timer\"}");
+        finish_and_exit(1);
+    }
+    poll_armed = true;
 }
 
 // --- releases -------------------------------------------------------------
@@ -733,8 +750,18 @@ void reply_park(rcvid_t rcvid, std::uint64_t deadline)
     MsgReply(rcvid, EOK, &rep, sizeof rep); // a client that died meanwhile gives ESRCH; nothing to do
 }
 
+// The last instant at which both virtual clocks still fit 64 bits of
+// nanoseconds. Virtual time never goes past it: a deadline after it never comes.
+std::uint64_t last_instant() { return UINT64_MAX - std::max(opt.mono_base_ns, opt.real_base_ns); }
+
+// Queues the timer's expiry. One that never comes leaves the timer armed with
+// nothing due.
 void push_timer(std::pair<pid_t, std::int32_t> key, VTimer &t)
 {
+    if (t.expiry > last_instant()) {
+        t.token = 0; // any heap entry it had goes stale
+        return;
+    }
     t.token = next_token++;
     heap.push(Due{t.expiry, t.member, kTimer, 0, key.second, t.token, real_now_ns()});
 }
@@ -768,6 +795,84 @@ bool stale(const Due &d)
     for (auto &[key, t] : timers)
         if (t.member == d.member && key.second == d.timer_id && t.token == d.token && t.expiry == d.deadline)
             return false;
+    return true;
+}
+
+enum class Pending { no, yes, unreadable };
+
+// Whether the timer's signal waits to be taken by its member: on the process,
+// or for a SIGEV_SIGNAL_THREAD event on one of its threads. *queues: the
+// program handles it with SA_SIGINFO, so the kernel queues every copy sent.
+Pending signal_pending(const Member &m, const VTimer &t, bool *queues)
+{
+    procfs_info pi;
+    std::memset(&pi, 0, sizeof pi);
+    if (devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr) != EOK) return Pending::unreadable;
+    *queues = sigismember(&pi.sig_queue, t.signo) == 1;
+    if (!t.to_thread) return sigismember(&pi.sig_pending, t.signo) == 1 ? Pending::yes : Pending::no;
+    procfs_status st;
+    std::memset(&st, 0, sizeof st);
+    for (st.tid = 1;; st.tid++) {
+        int r = tid_status(m.ctl_fd, st);
+        if (r == ESRCH) return Pending::no; // past the last thread
+        if (r != EOK) return Pending::unreadable;
+        if (sigismember(&st.sig_pending, t.signo) == 1) return Pending::yes;
+    }
+}
+
+void void_signal(const VTimer &t, const char *why)
+{
+    std::fprintf(stderr, "warpd: signal %d of a virtual timer: %s\n", static_cast<int>(t.signo), why);
+    if (elog.voided()) return;
+    char head[80];
+    std::snprintf(head, sizeof head, "{\"member\":%" PRIu32 ",\"reason\":", t.member);
+    std::string detail = head;
+    evlog::escape_into(detail, std::string("a virtual timer's signal: ") + why);
+    std::snprintf(head, sizeof head, ",\"signal\":%d}", static_cast<int>(t.signo));
+    detail += head;
+    elog.void_run(elapsed(), detail);
+}
+
+// A timer that raises a signal has expired. Returns true if warpd should send
+// the signal, false if this expiration is an overrun.
+//
+// The kernel's own timers each keep one pending signal, however the program
+// handles it, and count what expires meanwhile. Copies sent with MsgDeliverEvent do
+// not behave like that (tests/guest/timer_compare.c): with SA_SIGINFO the kernel
+// queues every copy, and without it all pending copies of one number, whoever
+// sent them, become one. So warpd sends nothing while the timer's last signal
+// is pending. procfs does not say who raised a pending signal, so when another
+// source of the same number may be pending too, and warpd cannot give what the
+// kernel would, the run is VOID. Limit: one raised by kill or sigqueue after
+// the timer's own was taken looks like the timer's own.
+bool signal_due(const std::pair<pid_t, std::int32_t> &key, VTimer &t)
+{
+    const SignalKey sig{t.pid, t.signo, t.to_thread};
+    auto m = members.find(t.pid);
+    bool queues = false;
+    Pending pending = m == members.end() ? Pending::unreadable : signal_pending(m->second, t, &queues);
+    if (pending == Pending::unreadable) {
+        void_signal(t, "could not read whether the last one is still pending");
+        return true;
+    }
+    bool others = foreign_signals.count(sig) != 0;
+    for (auto &[k, u] : timers) {
+        if (k == key || SignalKey{u.pid, u.signo, u.to_thread} != sig) continue;
+        if (pending == Pending::no) u.unanswered = false;
+        others = others || u.unanswered;
+    }
+    if (pending == Pending::no) {
+        foreign_signals.erase(sig);
+        t.unanswered = true;
+        return true;
+    }
+    if (t.unanswered && !others) {
+        if (t.overrun < DELAYTIMER_MAX) t.overrun++;
+        return false;
+    }
+    if (t.unanswered || !queues) void_signal(t, "another source of the same signal may be pending with it");
+    if (!others) foreign_signals.insert(sig);
+    t.unanswered = true;
     return true;
 }
 
@@ -806,7 +911,8 @@ bool release_one()
     }
     for (auto &[key, t] : timers) {
         if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
-        if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
+        bool send = SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && (t.signo == 0 || signal_due(key, t));
+        if (send && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
             // If delivery fails the expiry is lost and the member never hears
             // its timer, so the run is VOID. On QNX 8.0 delivery through the
             // saved rcvid still works after the thread that armed the timer
@@ -827,8 +933,8 @@ bool release_one()
                 elog.void_run(elapsed(), detail);
             }
         }
-        if (t.interval) {
-            t.expiry += t.interval;
+        if (t.interval != 0) {
+            t.expiry = t.interval > UINT64_MAX - t.expiry ? UINT64_MAX : t.expiry + t.interval;
             push_timer(key, t);
         } else {
             t.expiry = 0;
@@ -911,6 +1017,7 @@ void try_release()
 //   condvar  in pthread_cond_wait, with no timeout;
 //   timed    in pthread_cond_timedwait, with a kernel timeout armed.
 // If any reads back otherwise the run is VOID: a scan could not be trusted.
+// With no --log there is no run to void, and warpd exits 1 instead.
 // --selftest-fault expects the park in SEND instead (tests only), to show the
 // check can fail.
 namespace selftest {
@@ -990,7 +1097,14 @@ std::string run()
     if (!have_p || !have_c || !have_t) problem = "pthread_create failed";
     char b;
     struct _msg_info info;
-    int rcvid = have_p ? MsgReceive(chid, &b, sizeof b, &info) : -1;
+    // Bounded: a park thread that could not attach sends nothing.
+    _Uint64t limit = 5 * kSecond;
+    int rcvid = -1;
+    if (have_p) {
+        if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &limit, nullptr) == -1)
+            problem = std::string("TimerTimeout: ") + std::strerror(errno);
+        else rcvid = MsgReceive(chid, &b, sizeof b, &info);
+    }
     if (problem.empty() && rcvid <= 0) problem = "MsgReceive did not get the park";
     for (int i = 0; problem.empty(); i++) {
         pthread_mutex_lock(&mu);
@@ -1014,6 +1128,7 @@ std::string run()
         if (!problem.empty()) problem = "timed condvar: " + problem;
     }
     if (rcvid > 0) MsgReply(rcvid, 0, nullptr, 0);
+    ChannelDestroy(chid); // before the joins: a send nobody received then fails instead of waiting
     pthread_mutex_lock(&mu);
     go = true;
     pthread_cond_broadcast(&cv);
@@ -1021,7 +1136,6 @@ std::string run()
     if (have_p) pthread_join(tp, nullptr);
     if (have_c) pthread_join(tc, nullptr);
     if (have_t) pthread_join(tt, nullptr);
-    ChannelDestroy(chid);
     close(fd);
     return problem;
 }
@@ -1042,6 +1156,7 @@ void drop_member(pid_t pid)
         }
     }
     for (auto t = timers.begin(); t != timers.end();) t = t->first.first == pid ? timers.erase(t) : std::next(t);
+    std::erase_if(foreign_signals, [pid](const SignalKey &s) { return std::get<0>(s) == pid; });
     if (it->second.ctl_fd >= 0) close(it->second.ctl_fd);
     hello_ocbs.erase(it->second.hello_ocb);
     members.erase(it);
@@ -1233,7 +1348,8 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     std::uint64_t token = next_token++;
     parks[token] = Park{ctp->rcvid, ctp->info.pid, ctp->info.tid, deadline};
     parked.insert({ctp->info.pid, ctp->info.tid});
-    heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token, real_now_ns()});
+    if (deadline <= last_instant()) // else it stays parked until a signal or its exit
+        heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token, real_now_ns()});
     return _RESMGR_NOREPLY;
 }
 
@@ -1269,6 +1385,8 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         t.member = m->slot;
         t.rcvid = ctp->rcvid;
         t.event = in.timer.event;
+        t.signo = in.timer.signo;
+        t.to_thread = (in.timer.flags & WARP_TIMER_TO_THREAD) != 0;
         timers[{m->pid, id}] = t;
         out.timer.id = id;
         return devctl_reply(ctp, msg, out);
@@ -1283,9 +1401,14 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         out.timer.value_ns = t.expiry ? left : 0;
         out.timer.interval_ns = t.interval;
         out.timer.overrun = t.overrun;
+        if (in.timer.flags & WARP_TIMER_TAKE_OVERRUN) t.overrun = 0;
         return devctl_reply(ctp, msg, out);
     }
     if (dcmd == DCMD_WARP_TIMER_DEL) {
+        bool queues = false; // unused here
+        Pending last = t.unanswered ? signal_pending(*m, t, &queues) : Pending::no;
+        if (last == Pending::unreadable) void_signal(t, "could not read whether the last one is still pending");
+        if (last != Pending::no) foreign_signals.insert({t.pid, t.signo, t.to_thread}); // its signal outlives it
         timers.erase(it); // its heap entry goes stale
         return devctl_reply(ctp, msg, out);
     }
@@ -1435,6 +1558,19 @@ pid_t parse_pid(const char *s)
     return static_cast<pid_t>(v);
 }
 
+// Zero would disarm the poll timer, so warpd would never look at the group again.
+unsigned parse_poll_us(const char *s)
+{
+    char *end = nullptr;
+    errno = 0;
+    unsigned long v = std::strtoul(s, &end, 10);
+    if (!std::isdigit(static_cast<unsigned char>(s[0])) || errno != 0 || *end != '\0' || v == 0 || v > 1'000'000) {
+        std::fprintf(stderr, "warpd: --poll-us needs a whole number from 1 to 1000000, got '%s'\n", s);
+        usage();
+    }
+    return static_cast<unsigned>(v);
+}
+
 void parse(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
@@ -1458,7 +1594,7 @@ void parse(int argc, char **argv)
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
-        else if (a == "--poll-us") opt.poll_us = static_cast<unsigned>(std::strtoul(next(), nullptr, 10));
+        else if (a == "--poll-us") opt.poll_us = parse_poll_us(next());
         else usage();
     }
     if ((opt.log_path == nullptr) != (opt.header_path == nullptr)) usage();
@@ -1559,7 +1695,13 @@ int main(int argc, char **argv)
         std::string detail = "{\"reason\":";
         evlog::escape_into(detail, "reader self-test failed: " + problem);
         detail += "}";
-        if (opt.log_path) elog.void_run(0, detail);
+        // With a log the VOID is on record. Without one nothing would carry it,
+        // so warpd stops before any program can join.
+        if (!opt.log_path) {
+            ln_slog("reader self-test failed: %s; not starting", problem.c_str());
+            return 1;
+        }
+        elog.void_run(0, detail);
         ln_slog("reader self-test failed: %s; the run is VOID", problem.c_str());
     } else {
         std::fprintf(stderr, "warpd: reader self-test passed (park on warpd, condvar, condvar with a timeout)\n");

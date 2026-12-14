@@ -1,0 +1,316 @@
+{
+ "about": "One receipt per counted run, written by engine/run_counted.py; check with tools/verify_evidence.py --counted --runs this-file <logs>.",
+ "format": "longnight-receipt/3",
+ "runs": [
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "table",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 8194,
+   "failure_day": 170.666667,
+   "failure_vns": 14745600000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/table/table-1-20261214T092301Z.jsonl",
+   "log_sha256": "f20ae92fab119b1f7735c4d14c1218227e27e25653a096bdf1200765b4d8845d",
+   "normalized_sha256": "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+   "outcome": "FAIL_DETECTED",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "table-1-20261214T092301Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "table",
+    "--period-ms",
+    "60000"
+   ],
+   "ventd_exit": 3,
+   "verify": "table 1/1 in window; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5177371",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "table",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 8194,
+   "failure_day": 170.666667,
+   "failure_vns": 14745600000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/table/table-2-20261214T092325Z.jsonl",
+   "log_sha256": "0be11359ae90fbca2b5501baf38f492d1eca7aa67a388eface390080c31a9baf",
+   "normalized_sha256": "b7fa115f14a21f4d1e9f37e0faf34802dbd7a0b5318f150ef624bad4c4d11ddb",
+   "outcome": "FAIL_DETECTED",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "table-2-20261214T092325Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "table",
+    "--period-ms",
+    "60000"
+   ],
+   "ventd_exit": 3,
+   "verify": "table 1/1 in window; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5292059",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "wrap",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 251,
+   "failure_day": 248.551389,
+   "failure_vns": 21474840000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/wrap/wrap-1-20261214T092349Z.jsonl",
+   "log_sha256": "a2103140f42ed83155fa7e4761011797af3639f741fc14a6ffa44f9dc397eb6c",
+   "normalized_sha256": "57708de7d65421dd22c8a4fb82b0ae702e2d02f4b15cad7a1046b7a15b1fdbbc",
+   "outcome": "FAIL_DETECTED",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "wrap-1-20261214T092349Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "wrap",
+    "--period-ms",
+    "60000"
+   ],
+   "ventd_exit": 3,
+   "verify": "wrap 1/1 in window; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5398555",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "wrap",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 251,
+   "failure_day": 248.551389,
+   "failure_vns": 21474840000000000,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/wrap/wrap-2-20261214T092421Z.jsonl",
+   "log_sha256": "95994342cc3851b0c280dc483c3b2ceea32ce0ce555fa336d45f5c09defc1923",
+   "normalized_sha256": "57708de7d65421dd22c8a4fb82b0ae702e2d02f4b15cad7a1046b7a15b1fdbbc",
+   "outcome": "FAIL_DETECTED",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "wrap-2-20261214T092421Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "wrap",
+    "--period-ms",
+    "60000"
+   ],
+   "ventd_exit": 3,
+   "verify": "wrap 1/1 in window; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5505051",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "none",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 7305,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/none/none-1-20261214T092452Z.jsonl",
+   "log_sha256": "dfde5881902bed03e27f1d71613da439babaf973e1aaab97601010d271c95535",
+   "normalized_sha256": "357f1adaebf26de8c14e5acaa889ba03ce96ec3f60ad527c10cf36e85c51e613",
+   "outcome": "NO_FAILURE",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "none-1-20261214T092452Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "none",
+    "--period-ms",
+    "60000",
+    "--days",
+    "3652"
+   ],
+   "ventd_exit": 0,
+   "verify": "none 1/1 meet duration rule; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5611547",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  },
+  {
+   "binary_sha256": {
+    "libwarp.so": "bfd94e49b66b86a7c21007436d87878c1e7f2e95017ec36e5a1066be53560254",
+    "ventd": "943247beb77df0ee93b82bcc79e0eabb2b8bb1c7cb07daf3084678d7ba2612ae",
+    "warp-run": "8cfe40b0883c73bbadcdc95b1fca4cb1b71d37603e43ab7cdff49e04418b017e",
+    "warpd": "3506b58a252a2200e35e5b62fa61a7ee170cdbcdaf7d84ea111957caea0f80a8"
+   },
+   "case": "none",
+   "code_sha": "33b89425ed373ed13a07489ddff48dd6e91100c2",
+   "events": 7305,
+   "failure_day": null,
+   "failure_vns": null,
+   "guest_rc": 0,
+   "guest_uname": "QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64",
+   "log": ".private/smoke/receipts/none/none-2-20261214T093127Z.jsonl",
+   "log_sha256": "4bb954615bfb6654ac2b780c1f745cd1a859ff78042c8a6a7555bdf1bf9178ff",
+   "normalized_sha256": "357f1adaebf26de8c14e5acaa889ba03ce96ec3f60ad527c10cf36e85c51e613",
+   "outcome": "NO_FAILURE",
+   "period_ms": 60000,
+   "profile": "sparse",
+   "qemu_cmd_sha256": "c586b6259c8bcaa925ff850fe1060b206c4414a6d8fa5fc9043a9e17cbcfbe23",
+   "run_id": "none-2-20261214T093127Z",
+   "runner_note": "",
+   "runner_verdict": "SMOKE",
+   "ventd_argv": [
+    "--defect",
+    "none",
+    "--period-ms",
+    "60000",
+    "--days",
+    "3652"
+   ],
+   "ventd_exit": 0,
+   "verify": "none 1/1 meet duration rule; one hash: PASS",
+   "verify_rc": 0,
+   "warp_run_argv": [
+    "--lib",
+    "/tmp/ln/batch-33b89425ed37-1c54dc82b5c8/libwarp.so",
+    "--member",
+    "0",
+    "--events",
+    "--one-thread"
+   ],
+   "warpd_argv": [
+    "--runmask",
+    "8",
+    "--admit-only",
+    "5799963",
+    "--exit-when-empty"
+   ],
+   "warpd_exit": 0,
+   "warpd_selftest": "passed"
+  }
+ ]
+}
