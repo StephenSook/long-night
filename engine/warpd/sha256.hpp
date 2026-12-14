@@ -1,5 +1,5 @@
 // sha256.hpp: FIPS 180-4 SHA-256, used for the event log's normalized hash.
-// Host-tested against Python's hashlib (engine/test/host_sha256.cpp).
+// Host-tested against Python's hashlib (tests/host/test_sha256.py).
 #pragma once
 
 #include <array>
