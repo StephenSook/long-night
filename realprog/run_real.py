@@ -34,6 +34,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from engine.run_counted import (build_record_problem, close_as_void, git, guest, has_footer,  # noqa: E402
-                                qemu_command, sha256)
+                                qemu_command, sha256, stage_binaries)
 
 RUNDEF = ROOT / "realprog" / "runs.json"
 OUT = ROOT / "evidence" / "real-program" / "coremqtt"
@@ -173,20 +174,29 @@ def main(argv: list[str]) -> int:
         print("run_real: code paths have uncommitted changes; commit first so code_sha is true")
         return 2
     code_sha = git("rev-parse", "HEAD")
+    with tempfile.TemporaryDirectory() as folder:
+        return run_batch(rundef, cases, runs, code_sha, Path(folder))
+
+
+def run_batch(rundef, cases, runs, code_sha, stage: Path) -> int:
+    try:
+        binaries = stage_binaries(ROOT, stage, BINARIES)
+    except OSError as error:
+        print(f"Could not stage binaries: {error}")
+        return 2
     record = ROOT / "build-qnx" / "build-record.json"
     problem = build_record_problem(json.loads(record.read_text()) if record.exists() else None, code_sha,
-                                   {n: sha256(ROOT / rel) for n, rel in BINARIES.items() if (ROOT / rel).exists()},
-                                   expected=BINARIES)
+                                   binaries, BINARIES)
     if problem:
         print(f"run_real: {problem}")
         return 2
     OUT.mkdir(parents=True, exist_ok=True)
     surface = subprocess.run(["python3", "-I", str(ROOT / "tools" / "surface_check.py"),
                               *[BINARIES[rundef["cases"][c]["binary"]] for c in rundef["cases"]]],
-                             cwd=ROOT, capture_output=True, text=True)
+                             cwd=stage, capture_output=True, text=True)
     (OUT / "surface-check.txt").write_text(
         f"code_sha: {code_sha}\n" +
-        "".join(f"file: {BINARIES[n]} sha256 {sha256(ROOT / BINARIES[n])}\n"
+        "".join(f"file: {BINARIES[n]} sha256 {binaries[n]}\n"
                 for n in [rundef["cases"][c]["binary"] for c in rundef["cases"]]) +
         f"command: python3 -I tools/surface_check.py <both files>\nexit: {surface.returncode}\n"
         f"--- output ---\n{surface.stdout.strip()}\n--- end ---\n")
@@ -198,7 +208,7 @@ def main(argv: list[str]) -> int:
         print(f"run_real: could not make the batch folder {batch}")
         return 2
     for name, rel in BINARIES.items():
-        if guest("push", str(ROOT / rel), f"{batch}/{name}", "--exec").returncode != 0:
+        if guest("push", str(stage / rel), f"{batch}/{name}", "--exec").returncode != 0:
             print(f"run_real: push of {name} failed")
             return 2
     if guest("push", str(ROOT / SCRIPT), f"{batch}/run_real.sh", "--exec").returncode != 0:
@@ -209,8 +219,7 @@ def main(argv: list[str]) -> int:
         print("run_real: could not read the guest uname")
         return 2
     qemu_cmd = qemu_command()
-    binaries = {n: sha256(ROOT / rel) for n, rel in BINARIES.items()}
-    back = ROOT / ".private" / "runs" / "real-pulled-back"
+    back = stage / "pulled-back"
     back.mkdir(parents=True, exist_ok=True)
     for name in BINARIES:
         copy = back / name

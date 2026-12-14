@@ -62,3 +62,38 @@ class RunnerTest(unittest.TestCase):
             run.return_value.stdout = "qemu-system-x86_64 -kernel ifs-ln.bin"
             self.assertEqual(single.qemu_command(), run.return_value.stdout)
             self.assertEqual(run.call_args.args[0][-1], "123")
+
+    def build_fixture(self, runner):
+        artifacts = {}
+        for rel in runner.BINARIES.values():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"original")
+            artifacts[rel] = single.sha256(path)
+        record = dict(source_sha="a" * 40, sources_dirty=False, artifacts=artifacts)
+        (self.root / "build-qnx/build-record.json").write_text(json.dumps(record))
+
+    def test_rebuild_after_validation_cannot_replace_the_uploaded_binary(self):
+        for runner, args in [(single, ["--skip-build"]), (real, [])]:
+            self.build_fixture(runner)
+            uploaded = {}
+
+            def transfer(op, source, dest, *args, **kwargs):
+                if op == "run":
+                    for rel in runner.BINARIES.values():
+                        (self.root / rel).write_bytes(b"replacement")
+                if op == "push":
+                    if Path(dest).name not in runner.BINARIES:
+                        return subprocess.CompletedProcess([], 1)
+                    uploaded[Path(dest).name] = Path(source).read_bytes()
+                return subprocess.CompletedProcess([], 0)
+
+            with self.subTest(runner=runner), mock.patch.object(runner, "ROOT", self.root), \
+                    mock.patch.object(real, "OUT", self.root / "out"), \
+                    mock.patch.object(runner, "git", side_effect=["", "a" * 40]), \
+                    mock.patch.object(runner, "guest", transfer), mock.patch.object(subprocess, "run") as surface:
+                surface.return_value = subprocess.CompletedProcess([], 0, stdout="ok")
+                self.assertEqual(runner.main(args), 2)
+                self.assertEqual(uploaded, dict.fromkeys(runner.BINARIES, b"original"))
+                if runner is real:
+                    self.assertNotEqual(surface.call_args.kwargs["cwd"], self.root)

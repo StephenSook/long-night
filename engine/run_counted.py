@@ -43,8 +43,10 @@ import posixpath
 import re
 import secrets
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from functools import cache
@@ -125,6 +127,17 @@ def close_as_void(log: Path, reason: str) -> None:
 def has_footer(log: Path) -> bool:
     lines = log.read_text(encoding="utf-8").splitlines()
     return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
+
+
+def stage_binaries(root: Path, stage: Path, paths: dict[str, str]) -> dict[str, str]:
+    """Keep the validated bytes for the upload, even if another build starts."""
+    hashes = {}
+    for name, rel in paths.items():
+        target = stage / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / rel, target)
+        hashes[name] = sha256(target)
+    return hashes
 
 
 def build_record_problem(record: dict | None, code_sha: str, binaries: dict[str, str],
@@ -294,9 +307,19 @@ def main(argv: list[str]) -> int:
             build.append("--worktree")
         if subprocess.run(build).returncode != 0:
             return 2
-    built = ROOT / "build-qnx" / "build-record.json"
-    problem = build_record_problem(json.loads(built.read_text()) if built.exists() else None, code_sha,
-                                   {name: sha256(ROOT / rel) for name, rel in BINARIES.items()})
+    with tempfile.TemporaryDirectory() as folder:
+        return run_batch(args, rundef, cases, runs, code_sha, Path(folder))
+
+
+def run_batch(args, rundef, cases, runs, code_sha, stage: Path) -> int:
+    try:
+        binaries = stage_binaries(ROOT, stage, BINARIES)
+    except OSError as error:
+        print(f"Could not stage binaries: {error}")
+        return 2
+    record = ROOT / "build-qnx" / "build-record.json"
+    problem = build_record_problem(json.loads(record.read_text()) if record.exists() else None, code_sha,
+                                   binaries, BINARIES)
     if problem and not args.smoke:
         print(f"run_counted: {problem}")
         return 2
@@ -306,7 +329,7 @@ def main(argv: list[str]) -> int:
         print(f"run_counted: could not make the batch folder {batch}")
         return 2
     for name, rel in BINARIES.items():
-        if guest("push", str(ROOT / rel), f"{batch}/{name}", "--exec").returncode != 0:
+        if guest("push", str(stage / rel), f"{batch}/{name}", "--exec").returncode != 0:
             print(f"run_counted: push of {name} failed")
             return 2
     if guest("push", str(ROOT / SCRIPT), f"{batch}/run1.sh", "--exec").returncode != 0:
@@ -317,8 +340,7 @@ def main(argv: list[str]) -> int:
         print("run_counted: could not read the guest uname")
         return 2
     qemu_cmd = qemu_command()
-    binaries = {name: sha256(ROOT / rel) for name, rel in BINARIES.items()}
-    back = ROOT / ".private" / "runs" / "pulled-back"
+    back = stage / "pulled-back"
     back.mkdir(parents=True, exist_ok=True)
     for name in BINARIES:
         copy = back / name
