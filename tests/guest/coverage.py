@@ -59,15 +59,17 @@ FILE_OF = {w: f for f, names in FILES.items() for w in names}
 # TimerTimeout rows start it in 2100: their test needs a virtual
 # CLOCK_REALTIME far ahead of the real one. Other rows keep warpd's 2027.
 EPOCHS = {**{w: "1000000000" for w in FILES["warp_wait.c"]}, **{w: "4102444800" for w in FILES["warp_tt.c"]}}
-UNWRAPPED_TIMED = ("not wrapped. libc's version arms a timeout through TimerTimeout or TimerTimeout_r that is still "
-                   "in the future; libwarp passes that to the kernel unchanged, so the wait runs on real time and warpd "
-                   "voids the run if a scan sees it (by sampling: a short one can be missed, docs/ASSUMPTIONS.md).")
+UNWRAPPED_TIMED = ("Not wrapped. For a future deadline set through TimerTimeout or TimerTimeout_r, libwarp clears "
+                   "TIMER_ABSTIME and passes the remaining virtual time to the kernel as a relative timeout. The wait "
+                   "uses real time. warpd marks the run VOID if a scan sees it. A short wait can escape the scan "
+                   "(docs/ASSUMPTIONS.md).")
 UNCOVERED = [
     ("TimerTimeout, a future timeout on another kernel call",
      "TimerTimeout and TimerTimeout_r keep only the sleep form (_NTO_TIMEOUT_NANOSLEEP) and an immediate or "
      "already-passed timeout on virtual time (rows above). A timeout still in the future on the next kernel call "
-     "(MsgSend, MsgReceive, SyncMutexLock and the like) is passed to the kernel unchanged: making it virtual would "
-     "need that next kernel call itself. warpd voids the run if a scan sees the armed kernel timeout."),
+     "(MsgSend, MsgReceive, SyncMutexLock and the like) uses the real clock. libwarp clears TIMER_ABSTIME and passes "
+     "the remaining virtual time to the kernel as a relative timeout. warpd voids the run if a scan sees the armed "
+     "kernel timeout."),
     ("pthread_mutex_timedlock, its _np, _monotonic and clocklock forms, mtx_timedlock", UNWRAPPED_TIMED),
     ("pthread_rwlock_timedrdlock, timedwrlock, clockrdlock, clockwrlock", UNWRAPPED_TIMED),
     ("pthread_timedjoin, pthread_timedjoin_np, pthread_timedjoin_monotonic", UNWRAPPED_TIMED),
