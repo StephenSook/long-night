@@ -361,6 +361,9 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict],
         return f"receipt binary_sha256 must hash {', '.join(RECEIPT_BINARIES)}"
     if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
         return "receipt outcome or digest differs from the log"
+    if ("failure_vns" not in record or record["failure_vns"] != run.failure_vns
+            or type(record["failure_vns"]) is not type(run.failure_vns)):
+        return "receipt failure_vns differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
         return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
     if record["_format"] == 2:

@@ -22,6 +22,21 @@ def run(texts=None, pages=None):
 
 
 class Headlines(unittest.TestCase):
+    def test_failure_days_come_from_logs_even_if_receipts_are_wrong(self):
+        from unittest.mock import patch
+        from tools.numbers import _runs
+
+        def edited(root, relative):
+            runs = _runs(root, relative)
+            for run in runs:
+                run["failure_vns"] = 42
+            return runs
+
+        with patch("tools.numbers._runs", edited):
+            values = headline_values()
+        self.assertEqual((values["table_day_6"], values["wrap_day_6"], values["mqtt_day"]),
+                         ("170.666667", "248.551389", "49.710069"))
+
     def test_the_committed_files_pass(self):
         passed, out = run()
         self.assertTrue(passed, out)

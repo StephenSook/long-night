@@ -88,7 +88,7 @@ class EvidenceTest(unittest.TestCase):
             record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
                           code_sha=header["code_sha"], guest_uname=header["guest_uname"],
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
-                          normalized_sha256=run.digest, warpd_exit=0,
+                          normalized_sha256=run.digest, failure_vns=run.failure_vns, warpd_exit=0,
                           ventd_exit=0 if header["case"] in ("none", "fixed") else 3,
                           runner_verdict="COUNTED", period_ms=60000,
                           qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
@@ -122,6 +122,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("log bytes differ from the runner receipt", result.stdout)
         logs[1].write_text(text)
         for edits, message in [({"code_sha": "1" * 40}, "receipt code_sha differs"),
+                               ({"failure_vns": 42}, "receipt failure_vns differs"),
                                ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs"),
                                ({"ventd_exit": 0}, "VOID by exit status: warpd 0 (want 0), ventd 0 (want 3)"),
                                ({"ventd_exit": None}, "ventd None (want 3)"),
@@ -441,6 +442,8 @@ class EvidenceTest(unittest.TestCase):
         good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
         self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
         for kwargs, message in [({"drop": ("ventd_exit",)}, "ventd None (want 0)"),
+                                ({"drop": ("failure_vns",)}, "receipt failure_vns differs"),
+                                ({"failure_vns": 42}, "receipt failure_vns differs"),
                                 ({"ventd_exit": False}, "ventd False (want 0)"),
                                 ({"warpd_exit": False}, "warpd False (want 0)")]:
             with self.subTest(message=message):
