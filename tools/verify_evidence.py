@@ -789,6 +789,19 @@ def coverage_row_problem(row: dict, root: Path, code_sha: object, chains: dict |
     return None
 
 
+# These limits in tests/guest/coverage.py have no wrapper in coverage-chains.json.
+UNWRAPPED = {
+    "TimerTimeout, a future timeout on another kernel call",
+    "pthread_mutex_timedlock, its _np, _monotonic and clocklock forms, mtx_timedlock",
+    "pthread_rwlock_timedrdlock, timedwrlock, clockrdlock, clockwrlock",
+    "pthread_timedjoin, pthread_timedjoin_np, pthread_timedjoin_monotonic",
+    "sigtimedwait",
+    "cnd_timedwait, __pthread_cond_timedwait, pthread_sleepon_timedwait, intr_timed_wait",
+    "ClockCycles", "clock_gettime_mon_ns", "clock_gettime_rt_ns", "clock_gettime_ns",
+    "alarm", "setitimer", "TimerCreate", "TimerSettime", "system page reads", "static binaries",
+}
+
+
 def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     rows = data.get("wrappers") if isinstance(data, dict) else None
@@ -799,15 +812,32 @@ def verify_coverage(path: Path, root: Path) -> bool:
     _require(data.get("format") == "longnight-coverage/2", "coverage register format must be longnight-coverage/2")
     chains = json.loads((root / "docs" / "coverage-chains.json").read_text(encoding="utf-8"))["chains"]
     ok = True
+    seen = set()
     for index, row in enumerate(rows, 1):
         _require(isinstance(row, dict) and row.get("status") in ("COVERED", "UNCOVERED"),
                  f"invalid status in coverage row {index}")
-        if row["status"] == "UNCOVERED":
+        name = row.get("wrapper")
+        if not _text(name) or name in seen:
+            print(f"coverage row {index}: missing or repeated wrapper name: FAIL")
+            ok = False
             continue
+        seen.add(name)
+        if row["status"] == "UNCOVERED":
+            if not _text(row.get("note")):
+                print(f"coverage row {index} ({name}): missing reason: FAIL")
+                ok = False
+            continue
+        if not _text(row.get("file")):
+            print(f"coverage row {index} ({name}): missing source file name: FAIL")
+            ok = False
         problem = coverage_row_problem(row, root, data.get("code_sha"), chains)
         if problem:
             print(f"coverage row {index} ({row.get('wrapper')}): {problem}: FAIL")
             ok = False
+    expected = set(chains) | UNWRAPPED
+    if seen != expected:
+        print(f"coverage: missing {sorted(expected - seen)}, unexpected {sorted(seen - expected)}: FAIL")
+        ok = False
     covered = sum(row["status"] == "COVERED" for row in rows)
     print(f"coverage: checked {len(rows)} wrapper row(s), {covered} COVERED: {'PASS' if ok else 'FAIL'}")
     return ok

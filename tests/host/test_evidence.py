@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -824,16 +825,12 @@ class EvidenceTest(unittest.TestCase):
     def copy_coverage_row(self, wrapper="clock_gettime"):
         register = json.loads((ROOT / "docs/coverage.json").read_text())
         row = next(r for r in register["wrappers"] if r["wrapper"] == wrapper)
-        for field in ("green_log", "red_mutant_log", "static_hit"):
-            target = self.root / row[field]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / row[field]).read_bytes())
+        shutil.copytree(ROOT / "evidence/coverage-2", self.root / "evidence/coverage-2")
         chains = self.root / "docs/coverage-chains.json"
         chains.parent.mkdir(parents=True, exist_ok=True)
         chains.write_bytes((ROOT / "docs/coverage-chains.json").read_bytes())
         coverage = self.root / "coverage.json"
-        coverage.write_text(json.dumps({"format": "longnight-coverage/2", "code_sha": register["code_sha"],
-                                        "wrappers": [row, {"status": "UNCOVERED"}]}))
+        coverage.write_text(json.dumps(register))
         return coverage, row
 
     def check_coverage(self, path, root=None):
@@ -857,6 +854,22 @@ class EvidenceTest(unittest.TestCase):
         ok, out = self.check_coverage(ROOT / "docs/coverage.json", ROOT)
         self.assertTrue(ok, out)
         self.assertIn("33 COVERED: PASS", out)
+
+    def test_coverage_needs_each_name_once_and_a_reason_for_each_limit(self):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        rows = register["wrappers"]
+        path = self.root / "coverage.json"
+        for name, changed in (
+            ("duplicate", [rows[0], rows[0], *rows[2:]]),
+            ("missing", rows[:-1]),
+            ("unknown", [*rows[:-1], dict(rows[-1], wrapper="other")]),
+            ("no name", [{"status": "UNCOVERED"}]),
+            ("no reason", [*rows[:-1], dict(rows[-1], note=" ")]),
+            ("no source", [dict(rows[0], file=""), *rows[1:]]),
+        ):
+            with self.subTest(name):
+                path.write_text(json.dumps(dict(register, wrappers=changed)))
+                self.assertFalse(self.check_coverage(path, ROOT)[0])
 
     def test_a_register_in_another_format_is_refused(self):
         coverage, _ = self.copy_coverage_row()
