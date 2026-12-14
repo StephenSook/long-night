@@ -997,6 +997,9 @@ std::string run()
     if (!have_p || !have_c || !have_t) problem = "pthread_create failed";
     char b;
     struct _msg_info info;
+    // Bounded: a park thread that could not attach sends nothing.
+    _Uint64t limit = 5 * kSecond;
+    if (have_p) TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &limit, nullptr);
     int rcvid = have_p ? MsgReceive(chid, &b, sizeof b, &info) : -1;
     if (problem.empty() && rcvid <= 0) problem = "MsgReceive did not get the park";
     for (int i = 0; problem.empty(); i++) {
@@ -1021,6 +1024,7 @@ std::string run()
         if (!problem.empty()) problem = "timed condvar: " + problem;
     }
     if (rcvid > 0) MsgReply(rcvid, 0, nullptr, 0);
+    ChannelDestroy(chid); // before the joins: a send nobody received then fails instead of waiting
     pthread_mutex_lock(&mu);
     go = true;
     pthread_cond_broadcast(&cv);
@@ -1028,7 +1032,6 @@ std::string run()
     if (have_p) pthread_join(tp, nullptr);
     if (have_c) pthread_join(tc, nullptr);
     if (have_t) pthread_join(tt, nullptr);
-    ChannelDestroy(chid);
     close(fd);
     return problem;
 }
