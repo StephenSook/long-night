@@ -8,12 +8,24 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+/* Waits for the child. Returns rc, or 6 if rc is 0 and the child did not end
+ * with status 0. */
+static int child_status(pid_t pid, int rc)
+{
+    int status = 0;
+    if (waitpid(pid, &status, 0) != pid) printf("server: waitpid failed: %s\n", strerror(errno));
+    else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return rc;
+    else printf("server: the client ended early, status %#x\n", (unsigned)status);
+    return rc != 0 ? rc : 6;
+}
 
 int main(void)
 {
@@ -26,10 +38,22 @@ int main(void)
         return 1;
     }
     volatile uint64_t *w = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (w == MAP_FAILED) {
+        printf("server: mmap failed: %s\n", strerror(errno));
+        return 1;
+    }
     w[0] = 0x1111;
 
     pid_t pid = fork();
+    if (pid == -1) {
+        printf("server: fork failed: %s\n", strerror(errno));
+        return 1;
+    }
     if (pid == 0) {
+        /* Each side closes the ends it does not use, so when one exits early the
+         * other's read returns instead of waiting for ever. */
+        close(to_child[1]);
+        close(to_parent[0]);
         shm_handle_t h[2];
         if (read(to_child[0], h, sizeof h) != sizeof h) _exit(3);
         int f = shm_open_handle(h[0], O_RDONLY);
@@ -38,6 +62,7 @@ int main(void)
         volatile uint64_t *r = mmap(NULL, 4096, PROT_READ, MAP_SHARED, f, 0);
         printf("client: mmap PROT_READ -> %s, value=%#llx\n", r != MAP_FAILED ? "ok" : strerror(errno),
                r != MAP_FAILED ? (unsigned long long)r[0] : 0ULL);
+        if (r == MAP_FAILED) _exit(7);
         char go = 'g';
         if (write(to_parent[1], &go, 1) != 1) _exit(5);
         if (read(to_child[0], &go, 1) != 1) _exit(6);
@@ -52,21 +77,28 @@ int main(void)
         printf("client: reuse h0 a second time -> %s\n", f3 >= 0 ? "ok (reusable)" : strerror(errno));
         _exit(0);
     }
+    close(to_child[0]);
+    close(to_parent[1]);
+    signal(SIGPIPE, SIG_IGN); /* a child that is gone shows up as a failed write, and its status below */
     shm_handle_t h[3];
     int r0 = shm_create_handle(fd, pid, O_RDONLY, &h[0], 0);
     int r1 = shm_create_handle(fd, pid, O_RDONLY, &h[1], 0);
     int r2 = shm_create_handle(fd, pid, O_RDONLY, &h[2], 0);
     printf("server: shm_create_handle x3 for pid %d O_RDONLY rc=%d,%d,%d\n", (int)pid, r0, r1, r2);
     fflush(stdout);
-    if (write(to_child[1], h, 2 * sizeof h[0]) != (ssize_t)(2 * sizeof h[0])) return 3;
     char go;
-    if (read(to_parent[0], &go, 1) != 1) return 4;
+    if (r0 != 0 || r1 != 0 || r2 != 0) {
+        printf("server: shm_create_handle failed: %s\n", strerror(errno));
+        close(to_child[1]); /* the child's read ends */
+        return child_status(pid, 3);
+    }
+    if (write(to_child[1], h, 2 * sizeof h[0]) != (ssize_t)(2 * sizeof h[0])) return child_status(pid, 3);
+    if (read(to_parent[0], &go, 1) != 1) return child_status(pid, 4);
     /* The child is alive and has its mapping: try its third handle from the wrong process. */
     int fo = shm_open_handle(h[2], O_RDONLY);
     printf("server: open a handle made for pid %d from pid %d (target alive) -> %s\n", (int)pid, (int)getpid(),
            fo >= 0 ? "ALLOWED" : strerror(errno));
     w[0] = 0x2222;
-    if (write(to_child[1], &go, 1) != 1) return 5;
-    waitpid(pid, NULL, 0);
-    return 0;
+    if (write(to_child[1], &go, 1) != 1) return child_status(pid, 5);
+    return child_status(pid, 0);
 }
