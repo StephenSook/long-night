@@ -97,3 +97,68 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(uploaded, dict.fromkeys(runner.BINARIES, b"original"))
                 if runner is real:
                     self.assertNotEqual(surface.call_args.kwargs["cwd"], self.root)
+
+    def simulate(self, runner, case, trial, pull):
+        self.build_fixture(runner)
+        out = self.root / ".private" / ("smoke/receipts" if runner is single else "smoke-mp")
+        manifest = out / "runs.json"
+
+        def transfer(op, *args, **kwargs):
+            if op == "pull":
+                if args[0].endswith(".jsonl"):
+                    return pull(Path(args[1]))
+                Path(args[1]).write_bytes(b"original")
+            if op == "run" and args[-1] == "uname -a":
+                return subprocess.CompletedProcess([], 0, "QNX fixture")
+            if op == "run" and ".sh " in args[-1]:
+                return trial(args[-1], manifest)
+            return subprocess.CompletedProcess([], 0)
+
+        with mock.patch.object(runner, "ROOT", self.root), mock.patch.object(runner, "guest", transfer), \
+                mock.patch.object(runner, "qemu_command", return_value="qemu-system-x86_64"), \
+                mock.patch.object(runner, "git", return_value="a" * 40):
+            rc = runner.main(["--case", case, "--runs", "1", "--smoke", "--skip-build"])
+        return rc, json.loads(manifest.read_text())["runs"][-1]
+
+    def test_failed_and_truncated_pulls_keep_one_attempt_and_private_bytes(self):
+        partial = b'{"type":"header"}\n{"type":"res'
+        for runner, case in [(single, "table"), (multi, "mp-msg")]:
+            for failure in ("failed", "truncated", "timeout"):
+                started = []
+
+                def trial(cmd, manifest):
+                    if manifest.exists():
+                        started.append(json.loads(manifest.read_text())["runs"][-1])
+                    return subprocess.CompletedProcess([], 0, "", "")
+
+                def pull(path):
+                    path.write_bytes(partial)
+                    if failure == "timeout":
+                        raise subprocess.TimeoutExpired("pull", 1)
+                    return subprocess.CompletedProcess([], int(failure == "failed"))
+
+                with self.subTest(runner=runner, failure=failure):
+                    _, rec = self.simulate(runner, case, trial, pull)
+                    self.assertEqual(started[0]["outcome"], "STARTED")
+                    self.assertEqual(started[0]["run_id"], rec["run_id"])
+                    self.assertEqual(rec["outcome"], "NO_LOG")
+                    self.assertEqual(rec["runner_verdict"], "VOID")
+                    self.assertFalse((self.root / rec["log"]).exists())
+                    self.assertEqual(next(self.root.rglob(rec["run_id"] + ".partial.jsonl")).read_bytes(), partial)
+
+    def test_real_program_keeps_a_truncated_log_private(self):
+        case = "mqtt-v2.2.0"
+        spec = json.loads(real.RUNDEF.read_text())["cases"][case]
+        run_id, started = real.new_run_id(case, 1)
+
+        def transfer(op, *args, **kwargs):
+            if op == "pull":
+                Path(args[1]).write_bytes(b'{"type":"header"}\n{"type":"res')
+            return subprocess.CompletedProcess([], 0, "", "")
+
+        with mock.patch.object(real, "ROOT", self.root), mock.patch.object(real, "OUT", self.root / "out"), \
+                mock.patch.object(real, "guest", transfer), mock.patch.object(real, "git", return_value="a" * 40):
+            rec = real.one_run(case, spec, run_id, started, "QNX fixture", "qemu", "a" * 40, "/tmp/test")
+        self.assertEqual(rec["outcome"], "MISSING")
+        self.assertFalse((self.root / rec["log"]).exists())
+        self.assertTrue((self.root / ".private/runs" / f"{run_id}.partial.jsonl").is_file())

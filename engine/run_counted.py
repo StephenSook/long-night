@@ -124,9 +124,48 @@ def close_as_void(log: Path, reason: str) -> None:
         f.write(json.dumps(footer, sort_keys=True, separators=(",", ":")) + "\n")
 
 
-def has_footer(log: Path) -> bool:
-    lines = log.read_text(encoding="utf-8").splitlines()
-    return len(lines) > 1 and json.loads(lines[-1]).get("type") == "result"
+def save_manifest(path: Path, manifest: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    temp.replace(path)
+
+
+def start_attempt(path: Path, manifest: dict, case: str, index: int, label: str | None = None) -> tuple[str, datetime]:
+    started = datetime.now(timezone.utc).replace(microsecond=0)
+    run_id = f"{label or case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
+    if any(r["run_id"] == run_id for r in manifest["runs"]):
+        run_id += "-" + secrets.token_hex(4)
+    manifest["runs"].append({"run_id": run_id, "case": case, "outcome": "STARTED"})
+    save_manifest(path, manifest)
+    return run_id, started
+
+
+def pull_footer(transfer, remote: str, log: Path, private: Path, note: str) -> dict | None:
+    """Keep a failed or truncated transfer outside the evidence folder."""
+    partial = private / f"{log.stem}.partial.jsonl"
+    try:
+        if transfer("pull", remote, str(partial)).returncode != 0:
+            return None
+        lines = partial.read_bytes().splitlines(keepends=True)
+        if not lines or json.loads(lines[0]).get("type") != "header":
+            return None
+        footer = json.loads(lines[-1])
+        if footer.get("type") != "result":
+            if not lines[-1].endswith(b"\n"):
+                return None
+            close_as_void(partial, note or "warpd exited without a result footer")
+            footer = json.loads(partial.read_bytes().splitlines()[-1])
+        if not {"failure_vns", "outcome", "events", "normalized_sha256"} <= footer.keys():
+            return None
+        if footer["failure_vns"] is not None and type(footer["failure_vns"]) is not int:
+            return None
+        if not isinstance(footer["normalized_sha256"], str):
+            return None
+        partial.replace(log)
+        return footer
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
+        return None
 
 
 def stage_binaries(root: Path, stage: Path, paths: dict[str, str]) -> dict[str, str]:
@@ -209,11 +248,9 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
 
 
 
-def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str, qemu_cmd: str,
+def one_run(case: str, spec: dict, ventd_argv: list[str], run_id: str, started: datetime, uname: str, qemu_cmd: str,
             out_root: Path, smoke: bool, code_sha: str, batch: str, seed: int | None = None,
             label: str | None = None) -> dict:
-    started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"{label or case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     sc = scenario(spec["scenario"])
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
@@ -243,15 +280,17 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], index: int, uname: str
     out_dir = out_root / (label or case)
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
-    pulled = guest("pull", remote_log, str(log))
-    if pulled.returncode != 0 or not log.exists():
-        raise SystemExit(f"run_counted: could not pull the log for {run_id}; nothing was written")
-    if not has_footer(log):
-        close_as_void(log, note or "warpd exited without a result footer")
+    footer = pull_footer(guest, remote_log, log, tmp, note)
+    if footer is None:
+        why = "no complete log received"
+        return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(),
+                "outcome": "NO_LOG", "guest_uname": uname, "guest_rc": res.returncode,
+                "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
+                "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, why])),
+                "verify": why, "failure_day": None, "ventd_exit": None, "normalized_sha256": ""}
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
     (ROOT / ".private" / "timing" / f"{run_id}.txt").write_text(
         f"real_s={real_s:.1f}\nguest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
-    footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), str(log)],
                             capture_output=True, text=True)
     try:
@@ -382,22 +421,23 @@ def run_batch(args, rundef, cases, runs, code_sha, stage: Path) -> int:
             print(f"run_counted: {error}")
             return 2
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, ventd_argv, i, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
-            if git("rev-parse", "HEAD") != code_sha:
-                print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
-                return 2
+            run_id, started = start_attempt(manifest_path, manifest, case, i)
+            rec = one_run(case, spec, ventd_argv, run_id, started, uname, qemu_cmd, out_root,
+                          args.smoke, code_sha, batch)
             rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
             rec["profile"] = rundef["profile"]["name"]
             rec["period_ms"] = period_ms
-            manifest["runs"].append(rec)
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            manifest["runs"][-1] = rec
+            save_manifest(manifest_path, manifest)
+            if git("rev-parse", "HEAD") != code_sha:
+                print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
+                return 2
             print(f"{rec['run_id']}: {rec['outcome']} day={rec['failure_day']} hash={rec['normalized_sha256'][:16]} "
                   f"ventd_exit={rec['ventd_exit']} verify: {rec['verify']}", flush=True)
     rc = 0
     for case in [] if args.smoke else cases:
-        logs = [str(ROOT / r["log"]) for r in manifest["runs"] if r["case"] == case]
+        logs = [str(ROOT / r["log"]) for r in manifest["runs"] if r["case"] == case and r.get("log")]
         check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted",
                                 "--runs", str(manifest_path), *logs], capture_output=True, text=True)
         print(f"verify_evidence --counted --runs ({case}): rc={check.returncode}\n{check.stdout.strip()}")
@@ -421,11 +461,9 @@ def forecast_runs(rundef: dict, uname: str, qemu_cmd: str, out_root: Path, smoke
     hits = 0
     for i, seed in enumerate(plan["seeds"], 1):
         ventd_argv = [*base, "--seed", str(seed)]
-        rec = one_run(plan["case"], {"scenario": plan["scenario"]}, ventd_argv, i, uname, qemu_cmd, out_root,
-                      smoke, code_sha, batch, seed=seed, label="ward")
-        if git("rev-parse", "HEAD") != code_sha:
-            print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
-            return 2
+        run_id, started = start_attempt(manifest_path, manifest, plan["case"], i, "ward")
+        rec = one_run(plan["case"], {"scenario": plan["scenario"]}, ventd_argv, run_id, started,
+                      uname, qemu_cmd, out_root, smoke, code_sha, batch, seed=seed, label="ward")
         clean = rec["runner_verdict"] == "COUNTED" and rec["verify_rc"] == 0
         rec.update(code_sha=code_sha, binary_sha256=binaries, profile=rundef["profile"]["name"],
                    period_ms=period_ms, run_kind="forecast", seed=seed,
@@ -433,9 +471,11 @@ def forecast_runs(rundef: dict, uname: str, qemu_cmd: str, out_root: Path, smoke
                    if clean else None)
         hit = clean and rec["forecast"]["hit"]
         hits += hit
-        manifest["runs"].append(rec)
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+        manifest["runs"][-1] = rec
+        save_manifest(manifest_path, manifest)
+        if git("rev-parse", "HEAD") != code_sha:
+            print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
+            return 2
         f = rec["forecast"] or {}
         print(f"{rec['run_id']}: seed {seed} {rec['outcome']} day={rec['failure_day']} "
               f"interval=[{f.get('low')}, {f.get('high')}] {'HIT' if hit else 'MISS'} "

@@ -42,8 +42,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import (build_record_problem, close_as_void, git, guest, has_footer,  # noqa: E402
-                                qemu_command, sha256, stage_binaries)
+from engine.run_counted import (build_record_problem, git, guest, pull_footer,  # noqa: E402
+                                qemu_command, save_manifest, sha256, stage_binaries)
 
 RUNDEF = ROOT / "realprog" / "runs.json"
 OUT = ROOT / "evidence" / "real-program" / "coremqtt"
@@ -119,16 +119,14 @@ def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, q
     # and tools/verify_realprog.py reads the statuses from it, not from the receipt.
     transcript = out_dir / f"{run_id}.launch.txt"
     transcript.write_text(f"guest command exit: {res.returncode}\n--- output ---\n{res.stdout.strip()}\n--- end ---\n")
-    if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists():
+    footer = pull_footer(guest, remote_log, log, tmp, note)
+    if footer is None:
         return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "outcome": "MISSING",
                 "launch_transcript": transcript.relative_to(ROOT).as_posix(),
                 "launch_transcript_sha256": sha256(transcript), "launch_problems": ["the log could not be pulled"]}
-    if not has_footer(log):
-        close_as_void(log, note or "warpd exited without a result footer")
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
     (ROOT / ".private" / "timing" / f"{run_id}.txt").write_text(
         f"real_s={real_s:.1f}\nguest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
-    footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     status, why = launch_lines(res.stdout, remote_log, posixpath.dirname(remote_log))
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_realprog.py"), "--log", str(log)],
                             capture_output=True, text=True)
@@ -242,7 +240,7 @@ def run_batch(rundef, cases, runs, code_sha, stage: Path) -> int:
             # Each attempt is on record before it starts, so one that dies is a miss, not a gap.
             run_id, started = new_run_id(case, i)
             manifest["runs"].append({"run_id": run_id, "case": case, "outcome": "STARTED"})
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            save_manifest(manifest_path, manifest)
             rec = one_run(case, rundef["cases"][case], run_id, started, uname, qemu_cmd, code_sha, batch)
             manifest["runs"].pop()
             if git("rev-parse", "HEAD") != code_sha:
@@ -251,7 +249,7 @@ def run_batch(rundef, cases, runs, code_sha, stage: Path) -> int:
             rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
             manifest["runs"].append(rec)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            save_manifest(manifest_path, manifest)
             print(f"{rec['run_id']}: {rec['outcome']} day={rec.get('failure_day')} "
                   f"hash={str(rec.get('normalized_sha256'))[:16]} prog_exit={rec.get('prog_exit')} "
                   f"problems={rec['launch_problems']} verify: {rec.get('verify')}", flush=True)

@@ -40,14 +40,14 @@ import shlex
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import (build_record_problem, close_as_void, git, guest, has_footer,  # noqa: E402
-                                qemu_command, sha256)
+from engine.run_counted import (build_record_problem, git, guest, pull_footer,  # noqa: E402
+                                qemu_command, save_manifest, sha256, start_attempt)
 from tools.verify_evidence import MP_RECEIPT_FORMAT, read_run  # noqa: E402
 
 PLAN = ROOT / "scenarios" / "runs" / "mp-counted.json"
@@ -100,10 +100,8 @@ def runner_verdict(parsed: dict, guest_rc: int, verify_ok: bool, note: str, smok
     return ("SMOKE" if smoke else "VOID" if why else "COUNTED"), "; ".join(why)
 
 
-def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_root: Path, smoke: bool,
+def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, qemu_cmd: str, out_root: Path, smoke: bool,
             code_sha: str, batch: str) -> dict:
-    started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
         "scenario": "mp_group", "seed": 0, "code_sha": code_sha, "guest_uname": uname, "qemu_cmd": qemu_cmd,
@@ -128,21 +126,13 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_ro
     out_dir = out_root / case
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
-    pulled = guest("pull", remote_log, str(log))
-    if pulled.returncode != 0 or not log.exists() or log.stat().st_size == 0:
-        # No usable log: the attempt is still recorded, so it counts against its
-        # case. Whatever bytes arrived are kept privately for diagnosis.
-        why = "the log could not be pulled" if pulled.returncode != 0 else "no log was written"
-        if log.exists():
-            log.replace(ROOT / ".private" / "runs-mp" / f"{run_id}.partial.jsonl")
-            why += f"; partial bytes kept privately as .private/runs-mp/{run_id}.partial.jsonl"
+    footer = pull_footer(guest, remote_log, log, tmp, note)
+    if footer is None:
+        why = "no complete log received"
         return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
                 "outcome": "NO_LOG", "guest_uname": uname, "guest_rc": res.returncode,
                 "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
                 "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, why]))}
-    if not has_footer(log):
-        close_as_void(log, note or "warpd exited without a result footer")
-    footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     try:
         read_run(log)
         verify_ok = True
@@ -254,12 +244,12 @@ def main(argv: list[str]) -> int:
     for case in cases:
         spec = plan["cases"][case]
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, i, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
+            run_id, started = start_attempt(manifest_path, manifest, case, i)
+            rec = one_run(case, spec, run_id, started, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
             rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
-            manifest["runs"].append(rec)  # recorded before anything else can stop the runner
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            manifest["runs"][-1] = rec
+            save_manifest(manifest_path, manifest)
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_mp_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2
