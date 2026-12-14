@@ -1033,8 +1033,12 @@ std::string run()
     struct _msg_info info;
     // Bounded: a park thread that could not attach sends nothing.
     _Uint64t limit = 5 * kSecond;
-    if (have_p) TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &limit, nullptr);
-    int rcvid = have_p ? MsgReceive(chid, &b, sizeof b, &info) : -1;
+    int rcvid = -1;
+    if (have_p) {
+        if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &limit, nullptr) == -1)
+            problem = std::string("TimerTimeout: ") + std::strerror(errno);
+        else rcvid = MsgReceive(chid, &b, sizeof b, &info);
+    }
     if (problem.empty() && rcvid <= 0) problem = "MsgReceive did not get the park";
     for (int i = 0; problem.empty(); i++) {
         pthread_mutex_lock(&mu);
