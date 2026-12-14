@@ -484,6 +484,12 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
             print(f"duplicate run_id {run_id!r}: FAIL")
             ok = False
     if receipts is not None:
+        if counted and len(groups) > 1:
+            hashes = {receipts[path.resolve()]["binary_sha256"]["ventd"]
+                      for items in groups.values() for path, _ in items}
+            if len(hashes) > 1:
+                print("counted: FAIL (the cases use different ventd executables)")
+                ok = False
         # Every attempt the runner recorded for a case being checked must be
         # given, VOID ones included, so leaving a file out cannot raise the score.
         cases = {_header_case(path) or "unknown" for path in given}

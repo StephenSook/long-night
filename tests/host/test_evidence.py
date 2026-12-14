@@ -138,6 +138,18 @@ class EvidenceTest(unittest.TestCase):
         result = self.cli("--counted", "--runs", runs, *logs[:4], other)
         self.assertIn("no runner receipt names this log", result.stdout)
 
+    def test_counted_cases_must_share_the_ventd_executable(self):
+        manifest = json.loads((ROOT / "evidence/counted-3/runs.json").read_text())
+        for row in manifest["runs"]:
+            if row["case"] == "wrap":
+                row["binary_sha256"]["ventd"] = "c" * 64
+        runs = self.root / "runs.json"
+        runs.write_text(json.dumps(manifest))
+        logs = [ROOT / row["log"] for row in manifest["runs"]]
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("different ventd", result.stdout)
+
     def test_receipts_need_binary_hashes_and_one_build_and_guest_per_case(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
