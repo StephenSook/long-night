@@ -187,7 +187,8 @@ def one_pingpong(warpd_args: str, label: str, rounds: int) -> tuple[int, bool]:
     if "--no-quiescence-check" in warpd_args:
         checks += [("warpd voided the run for an ORDER VIOLATION",
                     any(v.startswith("ORDER VIOLATION") for v in voids)),
-                   ("the parker woke before a (out of deadline order)", not right and len(wakes) == 2),
+                   ("the parker woke before a (out of deadline order)",
+                    [role for role, _ in wakes] == ["parker", "a"]),
                    ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
     else:
         checks += [("a woke at 1 s before the parker at 10 s", right),
@@ -278,6 +279,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--rounds-ties", type=int, default=20)
     ap.add_argument("--label", default="")
     args = ap.parse_args(argv)
+    if args.repeat < 1:
+        print("planted_mp: --repeat must be at least 1")
+        return 2
     return TESTS[args.test](args)
 
 
