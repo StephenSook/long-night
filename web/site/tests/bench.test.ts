@@ -63,6 +63,28 @@ describe('recorded twin benches', () => {
     expect(benchSteps(untested)[4].detail).toBe('The bridge saw no fresh beat.')
   })
 
+  it('requires both copies alive with zero restarts before the first change', () => {
+    for (const end of [1, 2]) {
+      const partial = index()
+      partial.benches[0].frames.length = end
+      expect(() => readBenches(partial)).toThrow('both copies')
+      expect(() => benchSteps({ ...fkey, events: fkey.events.slice(0, end) })).toThrow('both copies')
+    }
+    const startedLate = index()
+    startedLate.benches[0].frames[2].data.restarts = 1
+    expect(() => readBenches(startedLate)).toThrow('both copies')
+  })
+
+  it.each([5, 6])('does not credit a fault moved to frame %i after the stop', (position) => {
+    const events = [...fkey.events]
+    const [fault] = events.splice(4, 1)
+    expect(fault.type).toBe('fault')
+    events.splice(position, 0, fault)
+    const late = { ...fkey, events }
+    expect(showsRestart(benchStory(late))).toBe(false)
+    expect(benchSteps(late).map((step) => step.title).join(' ')).not.toContain('is back')
+  })
+
   it('does not claim a restart the frames do not show', () => {
     const cut = { ...watchdogBench, events: watchdogBench.events.filter((event) => !(event.type === 'twin' && event.restarts > 0)) }
     expect(showsRestart(benchStory(cut))).toBe(false)
