@@ -26,6 +26,8 @@ static struct sigevent registered[MAX_TIMERS]; /* what MsgRegisterEvent gave bac
 
 static int is_warp(timer_t id) { return id >= WARP_TIMER_ID_BASE && id < WARP_TIMER_ID_BASE + MAX_TIMERS; }
 
+/* Each wrapper looks libc's version up on first use. Its pointer is atomic:
+ * two threads may make that first call together, and both find the same one. */
 static void *next(const char *name)
 {
     void *p = dlsym(RTLD_NEXT, name);
@@ -85,7 +87,7 @@ static void free_slot(int index)
 WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timerid)
 {
     if (!warp_virtual_clock(clock)) {
-        static int (*real)(clockid_t, struct sigevent *, timer_t *);
+        static int (*_Atomic real)(clockid_t, struct sigevent *, timer_t *);
         if (real == NULL) real = (int (*)(clockid_t, struct sigevent *, timer_t *))next("timer_create");
         return real(clock, evp, timerid);
     }
@@ -137,7 +139,7 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
 WARP_API int timer_settime(timer_t id, int flags, const struct itimerspec *value, struct itimerspec *ovalue)
 {
     if (!is_warp(id)) {
-        static int (*real)(timer_t, int, const struct itimerspec *, struct itimerspec *);
+        static int (*_Atomic real)(timer_t, int, const struct itimerspec *, struct itimerspec *);
         if (real == NULL) real = (int (*)(timer_t, int, const struct itimerspec *, struct itimerspec *))next("timer_settime");
         return real(id, flags, value, ovalue);
     }
@@ -179,7 +181,7 @@ WARP_API int timer_settime(timer_t id, int flags, const struct itimerspec *value
 WARP_API int timer_gettime(timer_t id, struct itimerspec *value)
 {
     if (!is_warp(id)) {
-        static int (*real)(timer_t, struct itimerspec *);
+        static int (*_Atomic real)(timer_t, struct itimerspec *);
         if (real == NULL) real = (int (*)(timer_t, struct itimerspec *))next("timer_gettime");
         return real(id, value);
     }
@@ -211,7 +213,7 @@ WARP_API int timer_gettime(timer_t id, struct itimerspec *value)
 WARP_API int timer_getoverrun(timer_t id)
 {
     if (!is_warp(id)) {
-        static int (*real)(timer_t);
+        static int (*_Atomic real)(timer_t);
         if (real == NULL) real = (int (*)(timer_t))next("timer_getoverrun");
         return real(id);
     }
@@ -232,7 +234,7 @@ WARP_API int timer_getoverrun(timer_t id)
 WARP_API int timer_delete(timer_t id)
 {
     if (!is_warp(id)) {
-        static int (*real)(timer_t);
+        static int (*_Atomic real)(timer_t);
         if (real == NULL) real = (int (*)(timer_t))next("timer_delete");
         return real(id);
     }

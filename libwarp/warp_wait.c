@@ -48,9 +48,10 @@ static void *next(const char *name)
     return p;
 }
 
-/* real_<name>: libc's own <name>, typed from its declaration in the header. */
+/* real_<name>: libc's own <name>, typed from its declaration in the header.
+ * Atomic: two threads may make their first call together. */
 #define REAL(name) \
-    static __typeof__(name) *real_##name; \
+    static __typeof__(name) *_Atomic real_##name; \
     if (real_##name == NULL) real_##name = (__typeof__(name) *)next(#name)
 
 /* One try that cannot block: 0 done, WOULD_BLOCK, or an errno. */

@@ -21,7 +21,7 @@ static uint64_t virtual_now(clockid_t id) { return warp_clock_base(id) + warp_el
 WARP_API int clock_gettime(clockid_t id, struct timespec *tp)
 {
     if (!warp_virtual_clock(id)) {
-        static int (*real)(clockid_t, struct timespec *);
+        static int (*_Atomic real)(clockid_t, struct timespec *);
         if (real == NULL) real = (int (*)(clockid_t, struct timespec *))dlsym(RTLD_NEXT, "clock_gettime");
         if (real == NULL) {
             errno = ENOSYS;
@@ -77,7 +77,7 @@ static int clock_time(clockid_t id, const _Uint64t *new_ns, _Uint64t *old_ns, in
 WARP_API int ClockTime(clockid_t id, const _Uint64t *new_ns, _Uint64t *old_ns)
 {
     if (!warp_virtual_clock(id)) {
-        static int (*real)(clockid_t, const _Uint64t *, _Uint64t *);
+        static int (*_Atomic real)(clockid_t, const _Uint64t *, _Uint64t *);
         if (real == NULL) real = (int (*)(clockid_t, const _Uint64t *, _Uint64t *))dlsym(RTLD_NEXT, "ClockTime");
         if (real == NULL) {
             errno = ENOSYS;
@@ -97,7 +97,7 @@ WARP_API int ClockTime(clockid_t id, const _Uint64t *new_ns, _Uint64t *old_ns)
 #ifndef WARP_OMIT_ClockTime_r
 WARP_API int ClockTime_r(clockid_t id, const _Uint64t *new_ns, _Uint64t *old_ns)
 {
-    static int (*real)(clockid_t, const _Uint64t *, _Uint64t *);
+    static int (*_Atomic real)(clockid_t, const _Uint64t *, _Uint64t *);
     if (!warp_virtual_clock(id) && real == NULL)
         real = (int (*)(clockid_t, const _Uint64t *, _Uint64t *))dlsym(RTLD_NEXT, "ClockTime_r");
     return clock_time(id, new_ns, old_ns, real);
