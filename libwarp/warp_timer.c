@@ -109,6 +109,9 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
     m.timer.id = id;
     if (evp == NULL) SIGEV_SIGNAL_VALUE_INT_INIT(&m.timer.event, SIGALRM, id); /* POSIX default */
     else m.timer.event = *evp;
+    int type = SIGEV_GET_TYPE(&m.timer.event);
+    if (type == SIGEV_SIGNAL || type == SIGEV_SIGNAL_CODE || type == SIGEV_SIGNAL_THREAD)
+        m.timer.signo = m.timer.event.sigev_signo;
 #ifndef WARP_PLANTED_NO_REGISTER /* planted build only (libwarp/Makefile): the registration left out */
     if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE) {
         if (MsgRegisterEvent(&m.timer.event, warp_fd()) == -1) {
@@ -198,6 +201,12 @@ WARP_API int timer_gettime(timer_t id, struct itimerspec *value)
 }
 #endif
 
+/* warpd counts an overrun when a timer expires while the signal it raised last
+ * is still pending. As on the kernel (tests/guest/timer_compare.c), reading the
+ * count sets it to 0, arming the timer does not, and a pulse timer (pulses
+ * queue) has none. One difference: once a program has taken a signal that was
+ * already pending with sigwait, the QNX 8.0 kernel can count the next
+ * expirations as overruns and raise nothing. Here the next one raises its signal. */
 #ifndef WARP_OMIT_timer_getoverrun
 WARP_API int timer_getoverrun(timer_t id)
 {
@@ -209,6 +218,7 @@ WARP_API int timer_getoverrun(timer_t id)
     union warp_msg m;
     memset(&m, 0, sizeof m);
     m.timer.id = id;
+    m.timer.flags = WARP_TIMER_TAKE_OVERRUN;
     int r = call(DCMD_WARP_TIMER_GET, &m);
     if (r != 0) {
         errno = r;

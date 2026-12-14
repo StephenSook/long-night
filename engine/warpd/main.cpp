@@ -167,9 +167,11 @@ struct VTimer {
     std::uint32_t member = 0;
     rcvid_t rcvid = 0; // from the message that created it; used for MsgDeliverEvent
     struct sigevent event{};
+    std::int32_t signo = 0;   // the signal event raises, 0 if it raises none
+    bool signalled = false;   // it has raised that signal at least once
     std::uint64_t expiry = 0; // absolute elapsed; 0 = disarmed
     std::uint64_t interval = 0;
-    std::uint32_t overrun = 0;
+    std::uint32_t overrun = 0; // expirations while signo was still pending, since timer_getoverrun last read them
     std::uint64_t token = 0; // generation of the live heap entry
 };
 
@@ -783,6 +785,21 @@ bool stale(const Due &d)
     return true;
 }
 
+// True if signo is pending for the member: on the process, or on one of its
+// threads (SIGEV_SIGNAL_THREAD).
+bool signal_pending(const Member &m, int signo)
+{
+    procfs_info pi;
+    std::memset(&pi, 0, sizeof pi);
+    if (devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr) != EOK) return false;
+    if (sigismember(&pi.sig_pending, signo) == 1) return true;
+    procfs_status st;
+    std::memset(&st, 0, sizeof st);
+    for (st.tid = 1; tid_status(m.ctl_fd, st) == EOK; st.tid++)
+        if (sigismember(&st.sig_pending, signo) == 1) return true;
+    return false;
+}
+
 // Releases at most one entry. Returns true if it released one.
 bool release_one()
 {
@@ -818,6 +835,17 @@ bool release_one()
     }
     for (auto &[key, t] : timers) {
         if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
+        if (t.signo != 0) {
+            // The event still goes out: the kernel holds one pending copy of it, so
+            // the member takes one signal either way. Limit: procfs does not say
+            // who raised a pending signal, so if two timers share a signal number
+            // and the member has taken only one of the two signals, the other can
+            // be counted against the wrong timer.
+            auto mt = members.find(t.pid);
+            if (t.signalled && t.overrun < DELAYTIMER_MAX && mt != members.end() && signal_pending(mt->second, t.signo))
+                t.overrun++;
+            t.signalled = true;
+        }
         if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
             // If delivery fails the expiry is lost and the member never hears
             // its timer, so the run is VOID. On QNX 8.0 delivery through the
@@ -1285,6 +1313,7 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         t.member = m->slot;
         t.rcvid = ctp->rcvid;
         t.event = in.timer.event;
+        t.signo = in.timer.signo;
         timers[{m->pid, id}] = t;
         out.timer.id = id;
         return devctl_reply(ctp, msg, out);
@@ -1299,6 +1328,7 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         out.timer.value_ns = t.expiry ? left : 0;
         out.timer.interval_ns = t.interval;
         out.timer.overrun = t.overrun;
+        if (in.timer.flags & WARP_TIMER_TAKE_OVERRUN) t.overrun = 0;
         return devctl_reply(ctp, msg, out);
     }
     if (dcmd == DCMD_WARP_TIMER_DEL) {

@@ -251,7 +251,20 @@ static int t_timer_getoverrun(void)
     if (make_timer(&t, &set) || arm(t, NS, 0)) return 1;
     if (sigwait(&set, &sig) != 0) return fail("sigwait failed");
     int n = timer_getoverrun(t);
-    return n == 0 ? 0 : fail("overrun %d (errno %d), expected 0", n, errno);
+    if (n != 0) return fail("overrun %d (errno %d), expected 0", n, errno);
+    /* Five expirations with the signal blocked: one signal, and four overruns
+     * until they are read. The kernel's own timers give the same counts
+     * (tests/guest/timer_compare.c). */
+    if (arm(t, NS, NS)) return 1;
+    struct timespec rq = {.tv_sec = 5, .tv_nsec = 500000000};
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &rq, NULL) != 0) return fail("sleep interrupted");
+    if (sigwait(&set, &sig) != 0) return fail("sigwait failed");
+    sigset_t pending;
+    sigpending(&pending);
+    if (sigismember(&pending, SIGUSR1)) return fail("a second signal is pending");
+    if ((n = timer_getoverrun(t)) != 4) return fail("overrun %d after 5 expirations, expected 4", n);
+    if ((n = timer_getoverrun(t)) != 0) return fail("overrun %d when read again, expected 0", n);
+    return at(MONO0 + NS + 5 * NS + 500000000ULL);
 }
 
 static int t_timer_delete(void)

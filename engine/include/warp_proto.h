@@ -67,13 +67,13 @@ struct warp_park {
 
 struct warp_timer {
     int32_t id;      /* in for SET/GET/DEL, out for NEW */
-    int32_t flags;   /* in for SET: TIMER_ABSTIME is already resolved by libwarp, so 0 */
+    int32_t flags;   /* GET in: WARP_TIMER_TAKE_OVERRUN or 0; SET in: 0, libwarp has resolved TIMER_ABSTIME */
     uint64_t value_ns;    /* SET in: absolute elapsed expiry, 0 disarms; GET out: time left */
     uint64_t interval_ns; /* SET in, GET out */
     uint64_t old_value_ns;    /* SET out: time left before the change */
     uint64_t old_interval_ns; /* SET out */
     uint32_t overrun;         /* GET out */
-    uint32_t pad;
+    int32_t signo;            /* NEW in: the signal the event raises, 0 if none (a registered event hides it) */
     struct sigevent event; /* NEW in: already passed through MsgRegisterEvent */
 };
 
@@ -101,6 +101,9 @@ union warp_msg {
 #define DCMD_WARP_TIMER_DEL __DIOTF(_DCMD_MISC, 0x50 + WARP_TIMER_DEL, union warp_msg)
 #define DCMD_WARP_SWAP __DIOTF(_DCMD_MISC, 0x50 + WARP_SWAP, union warp_msg)
 #define DCMD_WARP_BYE __DIOTF(_DCMD_MISC, 0x50 + WARP_BYE, union warp_msg)
+
+/* WARP_TIMER_GET: set the overrun count to 0 once read, as the kernel does for timer_getoverrun. */
+#define WARP_TIMER_TAKE_OVERRUN 1
 
 /* Virtual timer ids live above this bit so they never collide with kernel timer ids. */
 #define WARP_TIMER_ID_BASE 0x40000000
