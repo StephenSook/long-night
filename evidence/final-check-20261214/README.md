@@ -2,7 +2,7 @@
 
 This is a re-check. It is not a counted set, and no headline number comes from it. The counted runs are in `evidence/counted-3/` and stay as they are.
 
-After the counted runs I fixed defects in `warpd`, `libwarp`, `ventd`, the bridge and the boot check. I then built everything again at commit `9a26cd8` and ran the program on the QNX 8.0 guest, to see if the fixes changed any result.
+After the counted runs I fixed defects in `warpd`, `libwarp`, `ventd`, the bridge and the boot check. I then built everything again at commit `06e6701` and ran the program on the QNX 8.0 guest, to see if the fixes changed any result.
 
 ## The three cases
 
@@ -17,15 +17,22 @@ I ran each case five times with one `ventd` binary (`943247beb77d`). All five ru
 `trial-receipts.json` is the runner's own record of the 15 runs, each marked SMOKE, with the hash of every binary. The first log of each case is here. The other 12 are not committed. To check one log and read its hash:
 
 ```sh
-python3 -B -I tools/verify_evidence.py evidence/final-check-20261214/wrap-1-20261214T055637Z.jsonl
-tail -n 1 evidence/final-check-20261214/wrap-1-20261214T055637Z.jsonl
+python3 -B -I tools/verify_evidence.py evidence/final-check-20261214/wrap-1-20261214T080203Z.jsonl
+tail -n 1 evidence/final-check-20261214/wrap-1-20261214T080203Z.jsonl
 ```
 
 The `ventd` binary is not the one of the counted runs. `ventd` now refuses malformed numbers on its command line, so its file changed.
 
 ## Timers, next to the kernel
 
-`timer-compare.txt` is the output of `tests/guest/timer_compare.sh`. One program makes the same timer calls two times: first on the QNX kernel's own timers, then under `libwarp`. It prints counts only, and the two outputs are the same. It covers `timer_getoverrun` with a blocked signal, a timer armed after its first deadline, 3,000 timers created and deleted, and a value that does not fit 64 bits.
+`timer-compare.txt` is the output of `tests/guest/timer_compare.sh`. One program makes the same timer calls two times: first on the QNX kernel's own timers, then under `libwarp`. It prints counts only, and the two outputs are the same. It covers:
+
+- a blocked signal over five expirations, for three kinds of signal event, with no handler and with an `SA_SIGINFO` handler. The program takes one signal and `timer_getoverrun` reads 4.
+- a timer armed after its first deadline.
+- 3,000 timers created and deleted.
+- a value that does not fit 64 bits.
+
+`libwarp` does not copy every case. When a timer and something else raise the same blocked signal, the kernel keeps both. `warpd` then marks the run VOID. The last lines of the file show it. The `timer_getoverrun` row of `docs/coverage.json` gives all the limits I know.
 
 ## Run at the same commit, elsewhere
 
