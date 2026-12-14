@@ -169,6 +169,8 @@ function compare(guest: Loaded[], model: Loaded[]) {
     const theirs = model.find((row) => row.run?.case === kind)?.run
     if (!ours || !theirs) {
       slot.textContent = 'Not compared. The model log did not load.'
+    } else if (!passesWindow(theirs)) {
+      slot.textContent = 'Not compared. The model failed its day rule.'
     } else if (ours.digest === theirs.digest) {
       slot.textContent = '✓ The host model log holds this same event hash'
     } else if (kind === 'wrap' && ours.failure !== null && theirs.failure !== null) {
