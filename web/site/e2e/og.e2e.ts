@@ -35,7 +35,7 @@ test('writes the link preview image from real frames', async ({ page }, info) =>
   await page.evaluate(async ([clockShot, twinShot]) => {
     document.body.innerHTML = `
       <div id="card" style="position:fixed;inset:0 auto auto 0;width:1200px;height:630px;overflow:hidden;background:#14204a;color:#f5ecd7;font-family:var(--body)">
-        <div style="position:absolute;left:0;top:0;width:520px;height:630px;background:#f2a541;color:#0b0e1a;padding:44px 40px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+        <div style="position:absolute;left:0;top:0;width:520px;height:630px;background:#f2a541;color:#0b0e1a;padding:34px 40px;box-sizing:border-box;display:flex;flex-direction:column;gap:13px">
           <div style="display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:8px 16px 8px 10px;border-radius:10px;background:#0b0e1a;color:#f5ecd7;font:800 26px/1 var(--display);font-stretch:75%;letter-spacing:.04em;text-transform:uppercase;transform:rotate(-1.5deg)"><img src="/art/mark.svg" width="30" height="30" alt="">Long Night</div>
           <div style="align-self:flex-start;padding:5px 12px;border-radius:999px;background:#0b0e1a;color:#f5ecd7;font:600 13px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase">For engineers who keep ventilators running</div>
           <div style="font:800 112px/.88 var(--display);font-stretch:75%;letter-spacing:-.02em">See the day it <span style="display:inline-block;margin-top:6px;padding:0 14px 8px;border-radius:10px;background:#0b0e1a;color:#ffc247;transform:rotate(-1.5deg)">breaks.</span></div>
@@ -47,7 +47,7 @@ test('writes the link preview image from real frames', async ({ page }, info) =>
           <img src="${clockShot}" alt="" style="display:block;width:480px;border:4px solid #0b0e1a;border-radius:18px;box-shadow:8px 8px 0 #0b0e1a">
         </div>
         <div style="position:absolute;left:640px;top:386px;width:526px">
-          <div style="font:600 13px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;text-align:right">The recorded QNX bench shows the aged copy back with a new PID. Line shapes are illustrative.</div>
+          <div style="font:600 13px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;text-align:right">Recorded QNX bench: the aged copy came back with a new PID. Line shapes are illustrative.</div>
           <img src="${twinShot}" alt="" style="display:block;width:526px;border-radius:10px;box-shadow:8px 8px 0 #0b0e1a">
         </div>
       </div>`
