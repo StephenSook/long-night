@@ -692,6 +692,15 @@ class SwapTest(BridgeTestCase):
         self.start("--warpctl", str(self.warpctl(86)))
         self.assertEqual(self.post()[0], "503")
 
+    def test_the_reason_warpctl_gives_on_stderr_reaches_the_answer(self):
+        # warpctl writes a refusal to stderr, as engine/warpctl/warpctl.c does.
+        ctl = self.warpctl(1)
+        reason = "warpctl: warpd refused the swap to the fixed build: Not supported"
+        ctl.write_text(f"#!/bin/sh\necho '{reason}' >&2\nexit 1\n")
+        self.start("--warpctl", str(ctl))
+        status, body = self.post()
+        self.assertEqual((status, body["warpctl_exit"], body["message"]), ("409", 1, reason))
+
     def test_only_this_mac_may_press_f_from_a_browser(self):
         self.start("--warpctl", str(self.warpctl(0)))
         for origin in ("https://evil.example", "http://127.0.0.1.evil.example", "http://localhost:80x",
