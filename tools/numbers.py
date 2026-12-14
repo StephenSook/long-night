@@ -35,6 +35,14 @@ from host.refmodel import DAY_NS, HOUR_NS, scenario
 TOKEN = re.compile(r"<!--\s*(n:.*?|/n\s*)-->", re.DOTALL)
 KEY = re.compile(r"n:([a-z][a-z0-9_]*)\s*")
 FORMATS = {".md", ".markdown", ".html", ".htm"}
+REQUIRED_MARKERS = {
+    "permanent_alarms_per_hour", "table_capacity", "table_hour", "table_day_4", "wrap_counter_bits",
+    "tick_ms", "wrap_ticks", "wrap_day_4", "fixed_days", "transient_draw_modulus", "transient_lifetime_hours",
+    "forecast_development_runs", "forecast_development_block_hits", "forecast_development_block_coverage",
+    "forecast_development_mean_width", "forecast_development_iid_hits", "forecast_final_runs",
+    "forecast_final_block_hits", "forecast_final_block_coverage", "forecast_final_wilson_low",
+    "forecast_final_wilson_high", "forecast_final_mean_width", "forecast_final_iid_hits", "forecast_final_iid_coverage",
+}
 
 
 def published_values(root: Path = ROOT) -> dict[str, str]:
@@ -90,6 +98,7 @@ def check(root: Path) -> bool:
         paths.extend(path for path in (root / directory).rglob("*")
                      if path.suffix.lower() in FORMATS and path.is_file())
     values = published_values(root)
+    seen = set()
     errors = count = 0
     for path in sorted(paths):
         text = path.read_text(encoding="utf-8")
@@ -109,6 +118,7 @@ def check(root: Path) -> bool:
                 continue
             name = KEY.fullmatch(opening[1])
             key = name[1] if name else opening[1]
+            seen.add(key)
             actual = text[opening.end():token.start()]
             expected = values.get(key)
             count += 1
@@ -122,6 +132,9 @@ def check(root: Path) -> bool:
         if opening is not None:
             print(f"{path.relative_to(root)}: unclosed number marker")
             errors += 1
+    for key in sorted(REQUIRED_MARKERS - seen):
+        print(f"numbers: missing number marker {key}")
+        errors += 1
     print(f"numbers: checked {count} marker(s), {errors} error(s)")
     return errors == 0
 
