@@ -16,11 +16,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Waits for the child. Returns rc, or 6 if rc is 0 and the child did not end
- * with status 0. */
-static int child_status(pid_t pid, int rc)
+/* Closes the pipe to the child, so a child still reading it goes on, and waits
+ * for it. Returns rc, or 6 if rc is 0 and the child did not end with status 0. */
+static int child_status(pid_t pid, int to_child, int rc)
 {
     int status = 0;
+    close(to_child);
     if (waitpid(pid, &status, 0) != pid) printf("server: waitpid failed: %s\n", strerror(errno));
     else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return rc;
     else printf("server: the client ended early, status %#x\n", (unsigned)status);
@@ -89,16 +90,15 @@ int main(void)
     char go;
     if (r0 != 0 || r1 != 0 || r2 != 0) {
         printf("server: shm_create_handle failed: %s\n", strerror(errno));
-        close(to_child[1]); /* the child's read ends */
-        return child_status(pid, 3);
+        return child_status(pid, to_child[1], 3);
     }
-    if (write(to_child[1], h, 2 * sizeof h[0]) != (ssize_t)(2 * sizeof h[0])) return child_status(pid, 3);
-    if (read(to_parent[0], &go, 1) != 1) return child_status(pid, 4);
+    if (write(to_child[1], h, 2 * sizeof h[0]) != (ssize_t)(2 * sizeof h[0])) return child_status(pid, to_child[1], 3);
+    if (read(to_parent[0], &go, 1) != 1) return child_status(pid, to_child[1], 4);
     /* The child is alive and has its mapping: try its third handle from the wrong process. */
     int fo = shm_open_handle(h[2], O_RDONLY);
     printf("server: open a handle made for pid %d from pid %d (target alive) -> %s\n", (int)pid, (int)getpid(),
            fo >= 0 ? "ALLOWED" : strerror(errno));
     w[0] = 0x2222;
-    if (write(to_child[1], &go, 1) != 1) return child_status(pid, 5);
-    return child_status(pid, 0);
+    if (write(to_child[1], &go, 1) != 1) return child_status(pid, to_child[1], 5);
+    return child_status(pid, to_child[1], 0);
 }
