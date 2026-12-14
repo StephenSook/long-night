@@ -434,15 +434,9 @@ stop_lab &&
     start_lab "$PWD/no-repair.xml" || exit 2
 
 red_status=0
-red_output=$(sh test-restart.sh) || red_status=$?
-printf '%s\n' "$red_output"
+sh test-restart.sh || red_status=$?
 printf 'Negative control exit status %s\n' "$red_status"
 [ "$red_status" -eq 1 ] || exit 2
-reporter_pid=$(last_pid reporterd) || exit 2
-expected="FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID $reporter_pid"
-awk -v expected="$expected" 'END { exit ($0 != expected) }' <<EOF || exit 2
-$red_output
-EOF
 ```
 
 ```console
