@@ -198,6 +198,8 @@ describe('counted QNX guest pack', () => {
 
   it.each([
     [{}, 'PASS'],
+    [{ kind: '\u0085\u001c' }, 'event kind or detail'],
+    [{ kind: '\ufeff' }, 'PASS'],
     [{ kind: 'uncovered', member: 0xffffffff }, 'uncovered wait'],
     [{ kind: 'uncovered' }, 'reserved kind'],
     [{ kind: 'void' }, 'reserved kind'],

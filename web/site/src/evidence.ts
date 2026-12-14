@@ -55,7 +55,9 @@ function exactKeys(record: Record<string, unknown>, keys: string): boolean {
   return Object.keys(record).length === expected.length && expected.every((key) => Object.hasOwn(record, key))
 }
 function nonempty(value: unknown): value is string {
-  return typeof value === 'string' && Boolean(value.trim())
+  // Python str.strip also counts the four ASCII separators as whitespace.
+  // eslint-disable-next-line no-control-regex
+  return typeof value === 'string' && /[^\p{White_Space}\u001c-\u001f]/u.test(value)
 }
 function uint(value: unknown): value is bigint {
   return typeof value === 'bigint' && value >= 0n
