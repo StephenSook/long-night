@@ -162,3 +162,46 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(rec["outcome"], "MISSING")
         self.assertFalse((self.root / rec["log"]).exists())
         self.assertTrue((self.root / ".private/runs" / f"{run_id}.partial.jsonl").is_file())
+
+    def test_smoke_requires_a_log(self):
+        for runner, case in [(single, "table"), (multi, "mp-msg")]:
+            with self.subTest(case=case):
+                rc, rec = self.simulate(runner, case, lambda *_: subprocess.CompletedProcess([], 0, "", ""),
+                                        lambda _: subprocess.CompletedProcess([], 1))
+                self.assertEqual(rec["outcome"], "NO_LOG")
+                self.assertEqual(rc, 1)
+
+    def test_smoke_requires_the_selected_result_and_exits(self):
+        batch = "/tmp/ln/batch-aaaa-01"
+        log = f"{batch}/table-1.jsonl"
+        for outcome, status, verify, want in [("FAIL_DETECTED", 3, 0, "SMOKE"), ("NO_FAILURE", 3, 0, "VOID"),
+                                              ("FAIL_DETECTED", 1, 0, "VOID"), ("VOID", 1, 1, "VOID")]:
+            text = (f"run1-hashes {batch} ok\n"
+                    f"run1-launch warp-run --lib {batch}/libwarp.so --member 0 --events --one-thread\n"
+                    "run1-launch warpd --runmask 8 --admit-only 42 --exit-when-empty\n"
+                    "warpd: reader self-test passed\n"
+                    f"run1-status {log} ventd={status} warpd=0\n")
+            with self.subTest(outcome=outcome, status=status):
+                rec = single.runner_verdict("table", log, text, 0, outcome, verify, smoke=True,
+                                            members={0}, member_tids={0})
+                self.assertEqual(rec["runner_verdict"], want)
+
+    def test_mp_smoke_requires_the_planned_void_and_member_exits(self):
+        for source, status, want in [("mp-stall", 137, 0), ("mp-stall", 0, 1), ("mp-ties", 137, 1)]:
+            def trial(cmd, manifest):
+                _, batch, log, *_ = cmd.split()
+                text = (f"runmp-hashes {batch} ok\nwarpd: reader self-test passed\n"
+                        f"runmp-status {log} m0={status} m1={status} warpd=0\n")
+                return subprocess.CompletedProcess([], 0, text, "")
+
+            def pull(path):
+                logs = multi.PLAN.parents[2] / "evidence/counted-mp" / source
+                _, body = next(logs.glob("*.jsonl")).read_bytes().split(b"\n", 1)
+                header = path.with_name(path.name.replace(".partial.jsonl", ".hdr"))
+                path.write_bytes(header.read_bytes() + body)
+                return subprocess.CompletedProcess([], 0)
+
+            with self.subTest(source=source, status=status):
+                rc, rec = self.simulate(multi, "mp-stall", trial, pull)
+                self.assertEqual(rc, want)
+                self.assertNotEqual(rec["runner_verdict"], "COUNTED")

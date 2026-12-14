@@ -227,13 +227,14 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
     ventd_exit, warpd_exit = (int(lines[0][0]), int(lines[0][1])) if len(lines) == 1 else (None, None)
     why = [w for w in (
         note,
-        "smoke run, never counted" if smoke else "",
         f"{len(lines)} status lines for this run, want 1" if len(lines) != 1 else "",
         f"{len(hashed)} binary re-hash lines for {batch}, want 1" if len(hashed) != 1 else "",
         f"guest command exit {guest_rc}, want 0" if guest_rc != 0 else "",
         f"warpd exit {warpd_exit}, want 0" if warpd_exit != 0 else "",
         f"ventd exit {ventd_exit}, want {EXPECTED_VENTD_EXIT[case]}" if ventd_exit != EXPECTED_VENTD_EXIT[case] else "",
         "the log is VOID" if outcome == "VOID" else "",
+        f"wrong outcome for {case}: {outcome}"
+        if outcome != ("NO_FAILURE" if case == "none" else "FAIL_DETECTED") else "",
         f"member slots {sorted(members)} in the log; a counted run has one member, slot 0"
         if not set(members) <= {0} else "",
         f"member thread indexes {sorted(member_tids)} in the log; a counted member has one thread"
@@ -241,7 +242,7 @@ def runner_verdict(case: str, remote_log: str, stdout: str, guest_rc: int, outco
         f"the log does not verify (rc {verify_rc})" if verify_rc != 0 else "",
         launch,
     ) if w]
-    verdict = "SMOKE" if smoke else ("VOID" if why else "COUNTED")
+    verdict = "VOID" if why else ("SMOKE" if smoke else "COUNTED")
     return {"ventd_exit": ventd_exit, "warpd_exit": warpd_exit, "guest_rc": guest_rc,
             "warpd_argv": warpd_argv, "warp_run_argv": warp_run_argv, "warpd_selftest": selftest,
             "runner_verdict": verdict, "runner_note": "; ".join(why)}
@@ -295,6 +296,8 @@ def one_run(case: str, spec: dict, ventd_argv: list[str], run_id: str, started: 
                             capture_output=True, text=True)
     try:
         run = read_run(log)
+        if run.case != case or run.run_id != run_id:
+            note = note or "log for another case or run"
         members, member_tids = run.members, run.member_tids
     except (OSError, ValueError) as error:
         note = "; ".join(filter(None, [note, f"log unreadable: {error}"]))
@@ -413,6 +416,7 @@ def run_batch(args, rundef, cases, runs, code_sha, stage: Path) -> int:
     if args.forecast:
         return forecast_runs(rundef, uname, qemu_cmd, out_root, args.smoke, code_sha, batch, binaries,
                              manifest, manifest_path)
+    smoke_ok = True
     for case in cases:
         spec = rundef["cases"][case]
         try:
@@ -430,13 +434,17 @@ def run_batch(args, rundef, cases, runs, code_sha, stage: Path) -> int:
             rec["period_ms"] = period_ms
             manifest["runs"][-1] = rec
             save_manifest(manifest_path, manifest)
+            if args.smoke and rec["runner_verdict"] != "SMOKE":
+                smoke_ok = False
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2
             print(f"{rec['run_id']}: {rec['outcome']} day={rec['failure_day']} hash={rec['normalized_sha256'][:16]} "
                   f"ventd_exit={rec['ventd_exit']} verify: {rec['verify']}", flush=True)
+    if args.smoke:
+        return int(not smoke_ok)
     rc = 0
-    for case in [] if args.smoke else cases:
+    for case in cases:
         logs = [str(ROOT / r["log"]) for r in manifest["runs"] if r["case"] == case and r.get("log")]
         check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted",
                                 "--runs", str(manifest_path), *logs], capture_output=True, text=True)
@@ -464,7 +472,7 @@ def forecast_runs(rundef: dict, uname: str, qemu_cmd: str, out_root: Path, smoke
         run_id, started = start_attempt(manifest_path, manifest, plan["case"], i, "ward")
         rec = one_run(plan["case"], {"scenario": plan["scenario"]}, ventd_argv, run_id, started,
                       uname, qemu_cmd, out_root, smoke, code_sha, batch, seed=seed, label="ward")
-        clean = rec["runner_verdict"] == "COUNTED" and rec["verify_rc"] == 0
+        clean = rec["runner_verdict"] == ("SMOKE" if smoke else "COUNTED") and rec["verify_rc"] == 0
         rec.update(code_sha=code_sha, binary_sha256=binaries, profile=rundef["profile"]["name"],
                    period_ms=period_ms, run_kind="forecast", seed=seed,
                    forecast=forecast_of_log(ROOT / rec["log"], seed, plan["cutoff_day"], plan["resamples"])

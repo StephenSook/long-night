@@ -48,7 +48,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine.run_counted import (build_record_problem, git, guest, pull_footer,  # noqa: E402
                                 qemu_command, save_manifest, sha256, start_attempt)
-from tools.verify_evidence import MP_RECEIPT_FORMAT, read_run  # noqa: E402
+from tools.verify_evidence import MP_RECEIPT_FORMAT, _events, mp_rule_problem, read_run  # noqa: E402
 
 PLAN = ROOT / "scenarios" / "runs" / "mp-counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -89,7 +89,6 @@ def runner_verdict(parsed: dict, guest_rc: int, verify_ok: bool, note: str, smok
     """COUNTED when the run is a well-formed attempt: the case's pass rule is checked by the verifier."""
     why = [w for w in (
         note,
-        "smoke run, never counted" if smoke else "",
         f"{parsed['status_lines']} status lines for this run, want 1" if parsed["status_lines"] != 1 else "",
         "no binary re-hash line for this batch" if not parsed["hashes_line"] else "",
         f"guest command exit {guest_rc}, want 0" if guest_rc != 0 else "",
@@ -97,7 +96,7 @@ def runner_verdict(parsed: dict, guest_rc: int, verify_ok: bool, note: str, smok
         "warpd's reader self-test did not pass" if parsed["warpd_selftest"] != "passed" else "",
         "the log does not read" if not verify_ok else "",
     ) if w]
-    return ("SMOKE" if smoke else "VOID" if why else "COUNTED"), "; ".join(why)
+    return ("VOID" if why else "SMOKE" if smoke else "COUNTED"), "; ".join(why)
 
 
 def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, qemu_cmd: str, out_root: Path, smoke: bool,
@@ -134,11 +133,15 @@ def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, q
                 "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
                 "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, why]))}
     try:
-        read_run(log)
-        verify_ok = True
+        run = read_run(log)
+        verify_ok = run.case == case and run.run_id == run_id
+        if smoke and verify_ok:
+            note = note or mp_rule_problem(case, spec["rounds"], run, _events(log)) or ""
     except (OSError, ValueError):
         verify_ok = False
     parsed = parse_guest_output(res.stdout, remote_log, batch)
+    if smoke and parsed["member_exits"] != spec["member_exits"]:
+        note = note or f"member exits {parsed['member_exits']}, want {spec['member_exits']}"
     verdict, why = runner_verdict(parsed, res.returncode, verify_ok, note, smoke)
     return {
         "run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
@@ -241,6 +244,7 @@ def main(argv: list[str]) -> int:
         return 2
     print(f"run_mp_counted: batch folder {batch}", flush=True)
 
+    smoke_ok = True
     for case in cases:
         spec = plan["cases"][case]
         for i in range(1, runs + 1):
@@ -250,6 +254,8 @@ def main(argv: list[str]) -> int:
             rec["binary_sha256"] = binaries
             manifest["runs"][-1] = rec
             save_manifest(manifest_path, manifest)
+            if args.smoke and rec["runner_verdict"] != "SMOKE":
+                smoke_ok = False
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_mp_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2
@@ -257,7 +263,7 @@ def main(argv: list[str]) -> int:
                   f"exits={rec.get('member_exits')} warpd={rec.get('warpd_exit')} verdict={rec['runner_verdict']} "
                   f"{rec['runner_note']}", flush=True)
     if args.smoke:
-        return 0
+        return int(not smoke_ok)
     # The logs are not committed yet; commit them, then check again without --uncommitted.
     check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted-mp",
                             str(manifest_path), "--uncommitted"], capture_output=True, text=True)
