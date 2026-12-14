@@ -1406,8 +1406,9 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
     }
     if (dcmd == DCMD_WARP_TIMER_DEL) {
         bool queues = false; // unused here
-        if (t.unanswered && signal_pending(*m, t, &queues) != Pending::no)
-            foreign_signals.insert({t.pid, t.signo, t.to_thread}); // its signal outlives it
+        Pending last = t.unanswered ? signal_pending(*m, t, &queues) : Pending::no;
+        if (last == Pending::unreadable) void_signal(t, "could not read whether the last one is still pending");
+        if (last != Pending::no) foreign_signals.insert({t.pid, t.signo, t.to_thread}); // its signal outlives it
         timers.erase(it); // its heap entry goes stale
         return devctl_reply(ctp, msg, out);
     }
