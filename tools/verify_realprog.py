@@ -64,7 +64,7 @@ def read_log(path: Path, cases: set[str]) -> dict:
                     _require(record.keys() == HEADER and record.get("type") == "header", "invalid header fields")
                     _require(record["format"] == FORMAT, "unsupported evidence format")
                     _require(record["case"] in cases, f"unknown case {record['case']!r}")
-                    for key in ("run_id", "scenario", "code_sha", "guest_uname", "prereg_sha", "started_utc"):
+                    for key in ("run_id", "scenario", "code_sha", "guest_uname", "qemu_cmd", "prereg_sha", "started_utc"):
                         _require(_text(record[key]), f"header {key} must be a nonempty string")
                     for key in ("code_sha", "prereg_sha"):
                         _require(SHA.fullmatch(record[key]) is not None, f"invalid {key}")
@@ -108,6 +108,11 @@ def log_problem(run: dict, case: str, spec: dict) -> str | None:
     kinds = [e["kind"] for e in events]
     if not kinds or kinds[0] != "connected":
         return "the first event is not `connected`"
+    # mqtt_uptime.c uses a ten-second keep-alive and a one-byte send limit.
+    connected = {"coremqtt": spec["binary"].removeprefix("mqtt-uptime-"),
+                 "keep_alive_s": 10, "send_bytes_per_call": 1}
+    if kinds.count("connected") != 1 or canonical_event(events[0]["detail"]) != canonical_event(connected):
+        return f"want one connected event with {connected}"
     if spec["expect"] == "FAIL_DETECTED":
         if result["outcome"] != "FAIL_DETECTED":
             return f"outcome {result['outcome']}, want FAIL_DETECTED"
@@ -140,6 +145,8 @@ def log_problem(run: dict, case: str, spec: dict) -> str | None:
     want_days = int(run["fails"][0]["vns"] // DAY_NS) if run["fails"] else spec["horizon_days"]
     if [e["detail"].get("day") for e in days] != list(range(1, want_days + 1)):
         return "the uptime events do not cover every day once"
+    if any(e["vns"] != day * DAY_NS for day, e in enumerate(days, 1)):
+        return "an uptime event is not at the start of its reported day"
     pings = [0] + [e["detail"].get("pings") for e in days]
     if not all(_uint(b) and b - a >= MIN_PINGS_PER_DAY for a, b in zip(pings, pings[1:])):
         return f"the broker counted fewer than {MIN_PINGS_PER_DAY} pings on some day"
@@ -200,6 +207,9 @@ def transcript_problem(r: dict, spec: dict, batch_dirs: set) -> str | None:
     wd = re.findall(r"^real-launch warpd (.*)$", text, re.M)
     if len(wd) != 1 or not re.fullmatch(r"--runmask 8 --admit-only \d+ --exit-when-empty", wd[0]):
         return f"warpd launched with {wd}"
+    if (r.get("warp_run_argv") != launch[0].split() or r.get("warpd_argv") != wd[0].split()
+            or r.get("prog_exit") != prog or r.get("warpd_exit") != warpd or r.get("guest_rc") != 0):
+        return "the receipt disagrees with the launch transcript"
     if len(re.findall(r"^warpd: reader self-test passed", text, re.M)) != 1:
         return "no warpd reader self-test line"
     return None
@@ -211,18 +221,24 @@ def surface_problem(receipts: list, folder: Path) -> str | None:
     if not path.is_file():
         return "no surface-check.txt next to the runs"
     text = path.read_text(encoding="utf-8")
-    if "\nexit: 0\n" not in text or re.search(r": FAIL$", text, re.M):
+    header, _, output = text.partition("\n--- output ---\n")
+    if re.findall(r"^exit: (.*)$", header, re.M) != ["0"] or re.search(r": FAIL$", text, re.M):
         return "surface_check did not pass"
-    read = dict(re.findall(r"^file: build-qnx/realprog/(\S+) sha256 ([0-9a-f]{64})$", text, re.M))
+    read = re.findall(r"^file: build-qnx/realprog/(\S+) sha256 ([0-9a-f]{64})$", header, re.M)
+    plan = json.loads(RUNDEF.read_text(encoding="utf-8"))
+    names = sorted(spec["binary"] for spec in plan["cases"].values())
+    if sorted(name for name, _ in read) != names:
+        return "surface_check did not hash each program once"
+    results, end, _ = output.partition("\n--- end ---")
+    if not end or sorted(results.splitlines()) != [f"build-qnx/realprog/{name}: PASS" for name in names]:
+        return "surface_check needs one PASS per program"
     binaries = {json.dumps(r.get("binary_sha256"), sort_keys=True) for r in receipts}
     if len(binaries) != 1:
         return "the runs name different binaries"
     used = json.loads(binaries.pop()) or {}
-    for name, digest in read.items():
+    for name, digest in read:
         if used.get(name) != digest:
             return f"surface_check read {name} {digest[:12]}, the runs used {str(used.get(name))[:12]}"
-    if len(read) != 2:
-        return f"surface_check read {len(read)} program binaries, want 2"
     return None
 
 
@@ -237,9 +253,13 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
     if len(set(ids)) != len(ids) or len(set(paths)) != len(paths):
         print("receipts: a run id or log appears more than once: FAIL")
         ok = False
+    if any(r.get("case") not in rundef["cases"] for r in receipts["runs"]):
+        print("receipts: unknown case: FAIL")
+        ok = False
     for case, spec in rundef["cases"].items():
-        recs = [r for r in receipts["runs"] if r["case"] == case]
+        recs = [r for r in receipts["runs"] if r.get("case") == case]
         digests = set()
+        days = set()
         problems = []
         if len(recs) != rundef["runs_per_case"]:
             problems.append(f"{len(recs)} attempts on record, want {rundef['runs_per_case']}")
@@ -256,8 +276,18 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
             except (OSError, ValueError) as error:
                 problems.append(str(error))
                 continue
-            if run["header"]["case"] != case or run["header"]["run_id"] != r["run_id"]:
-                problems.append(f"{log.name}: header names another run")
+            header, result = run["header"], run["result"]
+            failure = result["failure_vns"]
+            day = round(failure / DAY_NS, 6) if _uint(failure) else None
+            if day is not None:
+                days.add(day)
+            expected = {key: header[key] for key in ("case", "run_id", "code_sha", "guest_uname")}
+            expected.update({key: result[key] for key in ("events", "outcome", "failure_vns", "normalized_sha256")})
+            expected.update(program_argv=[spec["binary"], *spec["args"]], failure_day=day, verify_rc=0,
+                            qemu_cmd_sha256=hashlib.sha256(header["qemu_cmd"].encode()).hexdigest())
+            for key, value in expected.items():
+                if key not in r or r[key] != value or type(r[key]) is not type(value):
+                    problems.append(f"{log.name}: receipt {key} disagrees with the run")
             logs.append((log, run["header"]["prereg_sha"]))
             why = log_problem(run, case, spec) or transcript_problem(r, spec, batch_dirs)
             if why:
@@ -268,10 +298,8 @@ def check_all(receipts_path: Path, need_prereg: bool = True) -> bool:
         if len(digests) > 1:
             problems.append(f"{len(digests)} different normalized hashes, want one")
         verdict = "PASS" if not problems else "FAIL"
-        days = sorted({round(json.loads((ROOT / r['log']).read_text().splitlines()[-1])["failure_vns"] / DAY_NS, 6)
-                       for r in recs if r.get("failure_vns") is not None})
         print(f"{case}: {len(recs)} runs, {len(digests)} hash(es)"
-              + (f", failure day {days}" if days else "") + f": {verdict}")
+              + (f", failure day {sorted(days)}" if days else "") + f": {verdict}")
         for p in problems:
             print(f"  {p}")
         ok &= not problems
