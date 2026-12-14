@@ -1,4 +1,5 @@
-# Day-one probes (P1 to P10). Build inside the qnx-dev container:
+# Day-one probes (P1 to P10), and P11, added before the multi-process counted runs.
+# Build inside the qnx-dev container:
 #   source ~/qnx800/qnxsdp-env.sh && make -C probes
 # Binaries go to build-qnx/probes/ (gitignored).
 # P1 used guest shell checks such as uname -a and reads of the image files.
