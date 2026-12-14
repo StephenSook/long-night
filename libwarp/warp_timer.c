@@ -97,6 +97,16 @@ static void free_slot(struct slot *s)
     errno = saved;
 }
 
+/* A forked child has none of its parent's timers. Their event registrations
+ * belong to the parent, so they are left alone. */
+void warp_timers_after_fork(void)
+{
+    for (int i = 0; i < MAX_TIMERS; i++) {
+        SIGEV_NONE_INIT(&slots[i].registered);
+        atomic_store(&slots[i].id, SLOT_FREE);
+    }
+}
+
 /* The next id, or -1 once every one has been given out. */
 static int new_id(void)
 {

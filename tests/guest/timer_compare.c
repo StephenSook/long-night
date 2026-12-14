@@ -22,10 +22,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/neutrino.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 #define NS 1000000000LL
+#define HELD 1024 /* as many as libwarp keeps at a time */
 #define TIMERS 3000 /* far more than the kernel lets one process register at a time */
 
 static long long unit;
@@ -188,6 +190,27 @@ static void overdue(int quarters)
     drop(t, SIGNAL);
 }
 
+/* A forked child starts with no timers, however many its parent holds. */
+static void forked(void)
+{
+    static timer_t held[HELD];
+    struct sigevent none;
+    SIGEV_NONE_INIT(&none);
+    for (int i = 0; i < HELD; i++) ok(timer_create(CLOCK_MONOTONIC, &none, &held[i]), "timer_create");
+    unsetenv("WARP_MEMBER"); /* the child joins warpd as a member of its own */
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == -1) broken("fork: errno %d", errno);
+    if (child == 0) {
+        timer_t own;
+        _exit(timer_create(CLOCK_MONOTONIC, &none, &own) == 0 ? 0 : 1);
+    }
+    int st;
+    if (waitpid(child, &st, 0) != child || !WIFEXITED(st)) broken("the child did not exit by itself: status %d", st);
+    printf("parent holds %d timers, forked child makes one: %s\n", HELD, WEXITSTATUS(st) == 0 ? "yes" : "no");
+    for (int i = 0; i < HELD; i++) ok(timer_delete(held[i]), "timer_delete");
+}
+
 int main(int argc, char **argv)
 {
     sigemptyset(&usr1);
@@ -239,6 +262,8 @@ int main(int argc, char **argv)
 
     for (int i = 0; i < TIMERS; i++) ok(timer_delete(make(SIGNAL)), "timer_delete");
     printf("created and deleted %d timers\n", TIMERS);
+
+    forked();
 
     /* 2^64 ns: a deadline that does not fit 64 bits is far away, never "disarm". */
     struct itimerspec far = {.it_value = {.tv_sec = 18446744073LL, .tv_nsec = 709551616L}};
