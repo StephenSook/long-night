@@ -278,7 +278,12 @@ class EvidenceTest(unittest.TestCase):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(why, result.stdout)
+
+    def test_format_2_receipts_are_refused_even_with_guest_rc_zero(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
         old = self.receipts_for(logs, receipt_format="longnight-receipt/2")
+        self.assertEqual(json.loads(old.read_text())["format"], "longnight-receipt/2")
         result = self.cli("--counted", "--runs", old, *logs)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("no launch record", result.stdout)
@@ -297,9 +302,10 @@ class EvidenceTest(unittest.TestCase):
             with self.subTest(why=why):
                 self.assertIn(why, build_record_problem(broken, sha, hashes))
 
-    def test_format_2_receipts_need_guest_rc_zero(self):
+    def test_format_3_receipts_need_guest_rc_zero(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        self.assertEqual(json.loads(self.receipts_for(logs).read_text())["format"], "longnight-receipt/3")
         for edits in ({"guest_rc": 1}, {"guest_rc": False}, {"runner_verdict": "SMOKE"}):
             with self.subTest(edits=edits):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
