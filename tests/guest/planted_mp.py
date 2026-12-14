@@ -134,6 +134,8 @@ def t_exitvoid(args) -> int:
            "kill $V; wait $V; echo \"ventd stopped\"; wait $W; echo \"warpd exit $?\"; "
            f"grep '^warpd: uncovered' {log}.err; echo uncovered-lines-end")
     res = guest("run", "--timeout", "1800", "--", cmd, timeout=1800)
+    if res.returncode:
+        raise SystemExit(f"planted_mp: guest command failed with exit {res.returncode}")
     out = pull_log(log, run_id)
     lines = [ln for ln in res.stdout.splitlines() if ln.startswith("warpd: uncovered")]
     (OUT / f"{run_id}.uncovered.txt").write_text("".join(f"{ln}\n" for ln in lines))
@@ -236,6 +238,8 @@ def t_ties(args) -> int:
             log = f"{folder}/{run_id}.jsonl"
             res = guest("run", "--timeout", "900", "--",
                         f"sh {folder}/run_mp.sh {folder} {log} {folder}/{run_id}.hdr ties {rounds} {extra}", timeout=900)
+            if res.returncode:
+                raise SystemExit(f"planted_mp: guest command failed with exit {res.returncode}")
             out = pull_log(log, run_id)
             # Keep what run_mp.sh and warpd printed (launch, statuses, warpd's lines), never a duration.
             keep = [ln for ln in res.stdout.splitlines() if ln.startswith(("runmp", "warpd:", "WARP LOST"))]
