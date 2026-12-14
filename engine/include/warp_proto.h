@@ -21,7 +21,7 @@
 #include <signal.h>
 
 #define WARP_PATH "/dev/warp"
-#define WARP_PROTO_VERSION 1u
+#define WARP_PROTO_VERSION 2u
 #define WARP_PAGE_MAGIC 0x5057524c4e47544eULL /* "NTGNLRWP" */
 
 /* Exit status of a member that lost /dev/warp. It never falls back to real time. */
