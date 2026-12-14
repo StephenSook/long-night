@@ -15,7 +15,7 @@ which come from a gitignored local file and are never committed.
 
 Exit codes:
   run          the guest command's own exit code (0-255)
-  124          the end marker never arrived (timeout); Ctrl-C is sent to free the console
+  124          guest exit 124 or a timeout (the driver reports a missing marker)
   125          harness error (socket missing, transfer hash mismatch, bad arguments)
 
 Files move over HTTP, not over the serial line: this process serves (push) or
@@ -75,16 +75,25 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
     with console_lock(sock_path):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(sock_path)
-        s.settimeout(0.3)
+        start = time.monotonic()
+        deadline = start + timeout
+        drain_until = start + min(0.3, timeout / 2)
         try:  # drain whatever the console printed before we arrived
-            while s.recv(65536):
-                pass
+            while (left := drain_until - time.monotonic()) > 0:
+                s.settimeout(left)
+                if not s.recv(65536):
+                    break
         except socket.timeout:
             pass
-        s.sendall(f"echo {begin}; {command}; echo E{tag} rc=$?\r".encode())
+        if time.monotonic() >= deadline:
+            s.close()
+            print("guest: timeout before sending command", file=sys.stderr)
+            return EXIT_TIMEOUT, ""
+        s.settimeout(0.3)
+        s.sendall(f"echo {begin}; ( {command} ); printf '\\nE{tag} rc=%s\\n' \"$?\"\r".encode())
         buf = b""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        while (left := deadline - time.monotonic()) > 0:
+            s.settimeout(min(0.3, left))
             try:
                 chunk = s.recv(65536)
             except socket.timeout:
@@ -100,6 +109,7 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
             s.sendall(b"\x03")  # free the console for the next caller
             time.sleep(0.5)
             s.close()
+            print("guest: end marker not seen before timeout", file=sys.stderr)
             return EXIT_TIMEOUT, text[-3000:]
         s.close()
     lines = text[: m.start()].split("\n")
@@ -334,8 +344,6 @@ def main(argv: list[str]) -> int:
             rc, out = run(a.sock, " ".join(cmd), a.timeout)
             if out:
                 print(out)
-            if rc == EXIT_TIMEOUT:
-                print("guest: end marker not seen before timeout", file=sys.stderr)
             return rc
         if a.cmd == "push":
             return push(a.sock, a.local, a.remote, a.exec, a.timeout)
