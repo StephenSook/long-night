@@ -287,19 +287,21 @@ def selftest(sock_path: str) -> int:
     return 0 if ok else 1
 
 
-def load_local_env() -> None:
-    """Fill unset QNX_GUEST_* variables from the repo's gitignored .private/guest.env."""
+def effective_config() -> dict[str, str]:
+    """Resolve the same guest for the serial driver and the evidence writers."""
+    config = {k: v for k, v in os.environ.items() if k.startswith("QNX_GUEST_") and v}
     env_file = Path(__file__).resolve().parents[1] / ".private" / "guest.env"
     if not env_file.exists():
-        return
+        return config
     for line in env_file.read_text().splitlines():
         m = re.match(r'^\s*(?:export\s+)?(QNX_GUEST_[A-Z_]+)="?([^"]*)"?\s*$', line)
-        if m and not os.environ.get(m.group(1)):
-            os.environ[m.group(1)] = m.group(2)
+        if m and not config.get(m.group(1)):
+            config[m.group(1)] = m.group(2)
+    return config
 
 
 def main(argv: list[str]) -> int:
-    load_local_env()
+    os.environ.update(effective_config())
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sock", default=os.environ.get("QNX_GUEST_SOCK"))
     sub = ap.add_subparsers(dest="cmd", required=True)
