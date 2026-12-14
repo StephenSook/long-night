@@ -344,7 +344,7 @@ Save this as `test-restart.sh`. The test checks for recovery up to 20 times. It 
 ```sh
 #!/bin/sh
 set -eu
-cd /tmp/qnx-slm-lab
+cd /tmp/qnx-slm-lab || exit 2
 node=/dev/slm_codelab
 
 fail_setup() {
@@ -384,7 +384,7 @@ max_checks=20
 checks=0
 while [ "$checks" -lt "$max_checks" ]; do
     if [ "$checks" -gt 0 ]; then
-        sleep 1
+        sleep 1 || fail_setup "sleep failed"
     fi
     checks=$((checks + 1))
     read_starts
@@ -434,9 +434,15 @@ stop_lab &&
     start_lab "$PWD/no-repair.xml" || exit 2
 
 red_status=0
-sh test-restart.sh || red_status=$?
+red_output=$(sh test-restart.sh) || red_status=$?
+printf '%s\n' "$red_output"
 printf 'Negative control exit status %s\n' "$red_status"
 [ "$red_status" -eq 1 ] || exit 2
+reporter_pid=$(last_pid reporterd) || exit 2
+expected="FAIL: heartbeatd stayed down after 20 checks, restarts 0 -> 0, reporterd PID $reporter_pid"
+awk -v expected="$expected" 'END { exit ($0 != expected) }' <<EOF || exit 2
+$red_output
+EOF
 ```
 
 ```console
