@@ -1,5 +1,9 @@
 # Long Night
 
+[![Watch the Long Night film on YouTube](docs/devpost/youtube-thumbnail.jpg)](https://www.youtube.com/watch?v=3b-oHR1xlDc)
+
+**[Watch the film](https://www.youtube.com/watch?v=3b-oHR1xlDc) (2 min 46 s).** One uncut take runs from 0:37 to 1:08: the same test program twice, one copy on the virtual clock. The planted bug hits on virtual day 170.67, and QNX restarts only that copy.
+
 **The problem.** A 2023 US recall covered 21,429 ventilators. In neonatal use, a software fault could occur after more than 91 days without a restart ([FDA](https://www.fda.gov/medical-devices/medical-device-recalls-and-early-alerts/hamilton-medical-inc-recalls-hamilton-c1-c2-c3-t1-ventilators-software-issues-may-cause-ventilators)). A bug like that hides for months, so a short test does not show it. We never tested those machines.
 
 Engineers who keep ventilators running can watch a ventilator-style program live months on QNX 8.0 in a QEMU virtual machine and see the virtual day it breaks. Two planted defects fail on virtual days 170.67 and 248.55. Each gave the same failure day and the same event hash in 5 of 5 runs. In a separate recorded bench, SLM restarted the aged copy after the planted alarm-table fault. The real-time copy kept its process ID (PID) with zero restarts. The public site replays those records and lets you check 15 guest logs.

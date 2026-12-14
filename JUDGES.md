@@ -14,7 +14,9 @@ We also ran a real open-source MQTT client library, coreMQTT, unmodified, under 
 
 ## 2. Watch (1 minute)
 
-- Film: [FILM]
+[![Watch the Long Night film on YouTube](docs/devpost/youtube-thumbnail.jpg)](https://www.youtube.com/watch?v=3b-oHR1xlDc)
+
+- **[Watch the film](https://www.youtube.com/watch?v=3b-oHR1xlDc) (2 min 46 s).** Short on time? Watch 0:37 to 1:08, one uncut take.
 - Site: https://long-night-web.vercel.app (on `/evidence` your browser checks the 15 counted `ventd` logs and the page lists the Python checks for the other sets). The twin panel at `/panel` replays a recorded bench from the QNX guest.
 
 ## 3. Check it without QNX (1 minute)
