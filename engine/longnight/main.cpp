@@ -176,12 +176,21 @@ int check_wait(const std::string &warpd)
     }
     close(fd); // warpd ends on its own once its one member has left
     int status = 0;
-    for (int i = 0; i < 100 && waitpid(child, &status, WNOHANG) == 0; i++) usleep(100000);
-    if (waitpid(child, &status, WNOHANG) == 0) {
+    pid_t ended = 0;
+    for (int i = 0; i < 100 && (ended = waitpid(child, &status, WNOHANG)) == 0; i++) usleep(100000);
+    std::string server; // what was wrong with how the private warpd ended
+    if (ended == 0) {
         kill(child, SIGTERM);
         waitpid(child, &status, 0);
-        if (problem.empty()) problem = "the private warpd did not end after its member left";
+        server = "the private warpd did not end after its member left";
+    } else if (ended != child) {
+        server = std::string("waitpid on the private warpd: ") + std::strerror(errno);
+    } else if (WIFSIGNALED(status)) {
+        server = "the private warpd was ended by signal " + std::to_string(WTERMSIG(status));
+    } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        server = "the private warpd exited " + std::to_string(WEXITSTATUS(status)) + ", want 0";
     }
+    if (problem.empty()) problem = server;
     if (!problem.empty()) return fail(kWait, "wait", problem);
     std::printf("longnight check: wait: a private warpd parked this process and answered at exactly +60 s of "
                 "virtual time (%" PRIu64 " ns)\n", woke);
