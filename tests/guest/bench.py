@@ -449,7 +449,10 @@ def start() -> None:
 def bench_processes() -> list[str]:
     """`pid args` lines of every process running from the bench folder, and the bench's slm."""
     rc, out = sh("sudo -n pidin arg")
-    return [line.strip() for line in out.splitlines()
+    rows = [line.strip() for line in out.splitlines() if re.match(r"^\s*\d+\s+\S", line)]
+    if rc or not rows:
+        raise SystemExit(f"bench: pidin arg did not return a process list (exit {rc})")
+    return [line for line in rows
             if (f"{B}/bin/" in line or f"slm -n {NODE}" in line) and "pidin" not in line and "grep" not in line]
 
 
@@ -471,16 +474,18 @@ def stop() -> list[str]:
     """Stops SLM and returns the bench processes still running afterwards."""
     # From here on, a warpd run that ends was stopped by the bench (start-aged.sh).
     sh(f"touch {B}/teardown")
-    slm = [line.split()[0] for line in bench_processes() if f"slm -n {NODE}" in line]
-    if slm:
-        sh(f"sudo -n kill -TERM {slm[0]}; i=0; "
-           f"while [ -e {NODE} ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done", timeout=60)
-    sh("sleep 1")
-    left = bench_processes()
-    if left:  # leave the guest as it was found
-        sh("sudo -n kill -KILL " + " ".join(line.split()[0] for line in left))
-    sh(f"sudo -n rm -f {KEY} {STATE}/aged.next")  # no live swap credential outlives the bench
-    TOKEN_FILE.unlink(missing_ok=True)
+    try:
+        slm = [line.split()[0] for line in bench_processes() if f"slm -n {NODE}" in line]
+        if slm:
+            sh(f"sudo -n kill -TERM {slm[0]}; i=0; "
+               f"while [ -e {NODE} ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done", timeout=60)
+        sh("sleep 1")
+        left = bench_processes()
+        if left:  # leave the guest as it was found
+            sh("sudo -n kill -KILL " + " ".join(line.split()[0] for line in left))
+    finally:
+        sh(f"sudo -n rm -f {KEY} {STATE}/aged.next")  # no live swap credential outlives the bench
+        TOKEN_FILE.unlink(missing_ok=True)
     return left
 
 
@@ -791,7 +796,8 @@ def slog2_checks(public_slog2: str, dropped: int) -> list[tuple[str, bool]]:
                                           'logged fail {"reason":"table"}', "run ended: outcome FAIL_DETECTED"))
          and dropped == 0),
         ("slog2 holds lnwatch's own lines: ready and the real-time ring going STALE",
-         "lnwatch." in public_slog2 and "rt copy heartbeat FRESH -> STALE" in public_slog2),
+         re.search(r"^lnwatch\.\d+ ready: pid \d+\b", public_slog2, re.M) is not None
+         and re.search(r"^lnwatch\.\d+ rt copy heartbeat FRESH -> STALE\b", public_slog2, re.M) is not None),
         ("slog2 shows warpd refusing the outside process", "refused a hello from pid" in public_slog2),
     ]
 
