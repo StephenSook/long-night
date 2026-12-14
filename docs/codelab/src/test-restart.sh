@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd /tmp/qnx-slm-lab
+cd /tmp/qnx-slm-lab || exit 2
 node=/dev/slm_codelab
 
 fail_setup() {
@@ -40,7 +40,7 @@ max_checks=20
 checks=0
 while [ "$checks" -lt "$max_checks" ]; do
     if [ "$checks" -gt 0 ]; then
-        sleep 1
+        sleep 1 || fail_setup "sleep failed"
     fi
     checks=$((checks + 1))
     read_starts

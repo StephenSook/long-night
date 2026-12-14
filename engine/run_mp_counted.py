@@ -40,15 +40,15 @@ import shlex
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import (build_record_problem, close_as_void, git, guest, has_footer,  # noqa: E402
-                                qemu_command, sha256)
-from tools.verify_evidence import MP_RECEIPT_FORMAT, read_run  # noqa: E402
+from engine.run_counted import (build_record_problem, git, guest, pull_footer,  # noqa: E402
+                                qemu_command, save_manifest, sha256, start_attempt)
+from tools.verify_evidence import MP_RECEIPT_FORMAT, _events, mp_rule_problem, read_run  # noqa: E402
 
 PLAN = ROOT / "scenarios" / "runs" / "mp-counted.json"
 GUEST_DIR = "/tmp/ln"
@@ -89,7 +89,6 @@ def runner_verdict(parsed: dict, guest_rc: int, verify_ok: bool, note: str, smok
     """COUNTED when the run is a well-formed attempt: the case's pass rule is checked by the verifier."""
     why = [w for w in (
         note,
-        "smoke run, never counted" if smoke else "",
         f"{parsed['status_lines']} status lines for this run, want 1" if parsed["status_lines"] != 1 else "",
         "no binary re-hash line for this batch" if not parsed["hashes_line"] else "",
         f"guest command exit {guest_rc}, want 0" if guest_rc != 0 else "",
@@ -97,13 +96,11 @@ def runner_verdict(parsed: dict, guest_rc: int, verify_ok: bool, note: str, smok
         "warpd's reader self-test did not pass" if parsed["warpd_selftest"] != "passed" else "",
         "the log does not read" if not verify_ok else "",
     ) if w]
-    return ("SMOKE" if smoke else "VOID" if why else "COUNTED"), "; ".join(why)
+    return ("VOID" if why else "SMOKE" if smoke else "COUNTED"), "; ".join(why)
 
 
-def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_root: Path, smoke: bool,
+def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, qemu_cmd: str, out_root: Path, smoke: bool,
             code_sha: str, batch: str) -> dict:
-    started = datetime.now(timezone.utc).replace(microsecond=0)
-    run_id = f"{case}-{index}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     header = {
         "type": "header", "format": "longnight-evidence/1", "run_id": run_id, "case": case,
         "scenario": "mp_group", "seed": 0, "code_sha": code_sha, "guest_uname": uname, "qemu_cmd": qemu_cmd,
@@ -128,27 +125,23 @@ def one_run(case: str, spec: dict, index: int, uname: str, qemu_cmd: str, out_ro
     out_dir = out_root / case
     out_dir.mkdir(parents=True, exist_ok=True)
     log = out_dir / f"{run_id}.jsonl"
-    pulled = guest("pull", remote_log, str(log))
-    if pulled.returncode != 0 or not log.exists() or log.stat().st_size == 0:
-        # No usable log: the attempt is still recorded, so it counts against its
-        # case. Whatever bytes arrived are kept privately for diagnosis.
-        why = "the log could not be pulled" if pulled.returncode != 0 else "no log was written"
-        if log.exists():
-            log.replace(ROOT / ".private" / "runs-mp" / f"{run_id}.partial.jsonl")
-            why += f"; partial bytes kept privately as .private/runs-mp/{run_id}.partial.jsonl"
+    footer = pull_footer(guest, remote_log, log, tmp, note)
+    if footer is None:
+        why = "no complete log received"
         return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
                 "outcome": "NO_LOG", "guest_uname": uname, "guest_rc": res.returncode,
                 "qemu_cmd_sha256": hashlib.sha256(qemu_cmd.encode()).hexdigest(),
                 "runner_verdict": "VOID", "runner_note": "; ".join(filter(None, [note, why]))}
-    if not has_footer(log):
-        close_as_void(log, note or "warpd exited without a result footer")
-    footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     try:
-        read_run(log)
-        verify_ok = True
+        run = read_run(log)
+        verify_ok = run.case == case and run.run_id == run_id
+        if smoke and verify_ok:
+            note = note or mp_rule_problem(case, spec["rounds"], run, _events(log)) or ""
     except (OSError, ValueError):
         verify_ok = False
     parsed = parse_guest_output(res.stdout, remote_log, batch)
+    if smoke and parsed["member_exits"] != spec["member_exits"]:
+        note = note or f"member exits {parsed['member_exits']}, want {spec['member_exits']}"
     verdict, why = runner_verdict(parsed, res.returncode, verify_ok, note, smoke)
     return {
         "run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "batch": batch,
@@ -171,8 +164,30 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        ap.error("--runs must be positive")
     cases = args.case or list(plan["cases"])
     runs = args.runs or plan["runs_per_case"]
+
+    out_root = ROOT / ".private" / "smoke-mp" if args.smoke else (ROOT / args.out).resolve()
+    if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
+        print("run_mp_counted: --out must be a folder under evidence/")
+        return 2
+    manifest_path = out_root / "runs.json"
+    manifest = (json.loads(manifest_path.read_text()) if manifest_path.exists() else
+                {"format": MP_RECEIPT_FORMAT,
+                 "about": "One receipt per counted multi-process run, written by engine/run_mp_counted.py; "
+                          "check with tools/verify_evidence.py --counted-mp this-file.",
+                 "runs": []})
+    if manifest.get("format") != MP_RECEIPT_FORMAT:
+        print(f"run_mp_counted: {manifest_path} is not a {MP_RECEIPT_FORMAT} file")
+        return 2
+    if not args.smoke:
+        for case in set(cases):
+            prior = sum(r["case"] == case for r in manifest["runs"])
+            if prior + cases.count(case) * runs > plan["runs_per_case"]:
+                print(f"run_mp_counted: too many attempts for {case}. Use --out with a fresh folder.")
+                return 2
 
     dirty = git("status", "--porcelain", "--", *CODE_PATHS)
     if dirty and not args.smoke:
@@ -180,7 +195,10 @@ def main(argv: list[str]) -> int:
         return 2
     code_sha = git("rev-parse", "HEAD")
     if not args.skip_build:
-        if subprocess.run(["python3", "-I", str(ROOT / "engine" / "build.py")]).returncode != 0:
+        build = ["python3", "-I", str(ROOT / "engine" / "build.py")]
+        if args.smoke:
+            build.append("--worktree")
+        if subprocess.run(build).returncode != 0:
             return 2
     # Stage the binaries once: everything after this uses the staged copies.
     stage = ROOT / ".private" / "runs-mp" / f"stage-{code_sha[:12]}-{secrets.token_hex(4)}"
@@ -226,28 +244,18 @@ def main(argv: list[str]) -> int:
         return 2
     print(f"run_mp_counted: batch folder {batch}", flush=True)
 
-    out_root = ROOT / ".private" / "smoke-mp" if args.smoke else (ROOT / args.out).resolve()
-    if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
-        print("run_mp_counted: --out must be a folder under evidence/")
-        return 2
-    manifest_path = out_root / "runs.json"
-    manifest = (json.loads(manifest_path.read_text()) if manifest_path.exists() else
-                {"format": MP_RECEIPT_FORMAT,
-                 "about": "One receipt per counted multi-process run, written by engine/run_mp_counted.py; "
-                          "check with tools/verify_evidence.py --counted-mp this-file.",
-                 "runs": []})
-    if manifest.get("format") != MP_RECEIPT_FORMAT:
-        print(f"run_mp_counted: {manifest_path} is not a {MP_RECEIPT_FORMAT} file")
-        return 2
+    smoke_ok = True
     for case in cases:
         spec = plan["cases"][case]
         for i in range(1, runs + 1):
-            rec = one_run(case, spec, i, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
+            run_id, started = start_attempt(manifest_path, manifest, case, i)
+            rec = one_run(case, spec, run_id, started, uname, qemu_cmd, out_root, args.smoke, code_sha, batch)
             rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
-            manifest["runs"].append(rec)  # recorded before anything else can stop the runner
-            manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            manifest["runs"][-1] = rec
+            save_manifest(manifest_path, manifest)
+            if args.smoke and rec["runner_verdict"] != "SMOKE":
+                smoke_ok = False
             if git("rev-parse", "HEAD") != code_sha:
                 print("run_mp_counted: HEAD moved during the runs; stopping (commit nothing while runs are going)")
                 return 2
@@ -255,7 +263,7 @@ def main(argv: list[str]) -> int:
                   f"exits={rec.get('member_exits')} warpd={rec.get('warpd_exit')} verdict={rec['runner_verdict']} "
                   f"{rec['runner_note']}", flush=True)
     if args.smoke:
-        return 0
+        return int(not smoke_ok)
     # The logs are not committed yet; commit them, then check again without --uncommitted.
     check = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_evidence.py"), "--counted-mp",
                             str(manifest_path), "--uncommitted"], capture_output=True, text=True)

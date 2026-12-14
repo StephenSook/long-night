@@ -1,21 +1,26 @@
 """docs/QNX-MAP.md: every WIRED row links a commit and a tracked, non-empty evidence log,
 and the site's generated map (web/site/src/qnx-map.json) matches the markdown."""
+import json
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
-from web.site.scripts.qnx_map import OUTPUT, SOURCE, render
+from web.site.scripts.qnx_map import HEADER, OUTPUT, SOURCE, render
 
 ROOT = Path(__file__).resolve().parents[2]
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def rows(text):
-    for line in text.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.startswith("|") and len(cells) == 5 and cells[3] in ("PLANNED", "WIRED", "CUT"):
-            yield cells
+    cards = json.loads(render(text))
+    lines = text.splitlines()
+    first = next(i for i, line in enumerate(lines) if HEADER.fullmatch(line)) + 2
+    for i, card in enumerate(cards, first):
+        # The site omits the evidence column from the rendered card.
+        evidence = re.split(r"(?<!\\)\|", lines[i][1:-1])[-1]
+        yield card["name"], card["status"], evidence
 
 
 def tracked(root):
@@ -27,7 +32,7 @@ def problems(map_path, root):
     """Why each WIRED row is not backed by a tracked, non-empty evidence file."""
     found, files = [], tracked(root)
     wired = 0
-    for feature, _, _, status, cell in rows(map_path.read_text(encoding="utf-8")):
+    for feature, status, cell in rows(map_path.read_text(encoding="utf-8")):
         if status != "WIRED":
             continue
         wired += 1
@@ -50,9 +55,21 @@ def problems(map_path, root):
 
 
 class QnxMapTest(unittest.TestCase):
+    def test_escaped_bar_in_a_wired_row_does_not_hide_missing_evidence(self):
+        text = ("| QNX feature | Use | What the engineer sees | Status | Commit and log |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                "| example | command | left \\| right | WIRED | missing |\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "map.md"
+            path.write_text(text, encoding="utf-8")
+            found, wired = problems(path, ROOT)
+        self.assertEqual(wired, len(json.loads(render(text))))
+        self.assertIn("example: no evidence log link", found)
+
     def test_every_wired_row_has_a_tracked_nonempty_log(self):
         found, wired = problems(ROOT / "docs/QNX-MAP.md", ROOT)
         self.assertGreater(wired, 0, "no WIRED rows read; the table format may have changed")
+        self.assertEqual(wired, sum(card["status"] == "WIRED" for card in json.loads(OUTPUT.read_bytes())))
         self.assertEqual(found, [])
 
     def test_the_check_catches_an_untracked_or_missing_log(self):

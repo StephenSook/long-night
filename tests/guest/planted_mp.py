@@ -134,6 +134,8 @@ def t_exitvoid(args) -> int:
            "kill $V; wait $V; echo \"ventd stopped\"; wait $W; echo \"warpd exit $?\"; "
            f"grep '^warpd: uncovered' {log}.err; echo uncovered-lines-end")
     res = guest("run", "--timeout", "1800", "--", cmd, timeout=1800)
+    if res.returncode:
+        raise SystemExit(f"planted_mp: guest command failed with exit {res.returncode}")
     out = pull_log(log, run_id)
     lines = [ln for ln in res.stdout.splitlines() if ln.startswith("warpd: uncovered")]
     (OUT / f"{run_id}.uncovered.txt").write_text("".join(f"{ln}\n" for ln in lines))
@@ -185,7 +187,8 @@ def one_pingpong(warpd_args: str, label: str, rounds: int) -> tuple[int, bool]:
     if "--no-quiescence-check" in warpd_args:
         checks += [("warpd voided the run for an ORDER VIOLATION",
                     any(v.startswith("ORDER VIOLATION") for v in voids)),
-                   ("the parker woke before a (out of deadline order)", not right and len(wakes) == 2),
+                   ("the parker woke before a (out of deadline order)",
+                    [role for role, _ in wakes] == ["parker", "a"]),
                    ("warpd footer and verifier say VOID", footer["outcome"] == "VOID" and verdict(p.log) == "VOID")]
     else:
         checks += [("a woke at 1 s before the parker at 10 s", right),
@@ -236,6 +239,8 @@ def t_ties(args) -> int:
             log = f"{folder}/{run_id}.jsonl"
             res = guest("run", "--timeout", "900", "--",
                         f"sh {folder}/run_mp.sh {folder} {log} {folder}/{run_id}.hdr ties {rounds} {extra}", timeout=900)
+            if res.returncode:
+                raise SystemExit(f"planted_mp: guest command failed with exit {res.returncode}")
             out = pull_log(log, run_id)
             # Keep what run_mp.sh and warpd printed (launch, statuses, warpd's lines), never a duration.
             keep = [ln for ln in res.stdout.splitlines() if ln.startswith(("runmp", "warpd:", "WARP LOST"))]
@@ -274,6 +279,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--rounds-ties", type=int, default=20)
     ap.add_argument("--label", default="")
     args = ap.parse_args(argv)
+    if args.repeat < 1:
+        print("planted_mp: --repeat must be at least 1")
+        return 2
     return TESTS[args.test](args)
 
 

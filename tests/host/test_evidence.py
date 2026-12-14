@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -87,7 +88,7 @@ class EvidenceTest(unittest.TestCase):
             record = dict(log=str(log), run_id=header["run_id"], case=header["case"],
                           code_sha=header["code_sha"], guest_uname=header["guest_uname"],
                           log_sha256=hashlib.sha256(data).hexdigest(), outcome=run.outcome,
-                          normalized_sha256=run.digest, warpd_exit=0,
+                          normalized_sha256=run.digest, failure_vns=run.failure_vns, warpd_exit=0,
                           ventd_exit=0 if header["case"] in ("none", "fixed") else 3,
                           runner_verdict="COUNTED", period_ms=60000,
                           qemu_cmd_sha256=hashlib.sha256(json.dumps(header["qemu_cmd"], separators=(",", ":"))
@@ -121,6 +122,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("log bytes differ from the runner receipt", result.stdout)
         logs[1].write_text(text)
         for edits, message in [({"code_sha": "1" * 40}, "receipt code_sha differs"),
+                               ({"failure_vns": 42}, "receipt failure_vns differs"),
                                ({"outcome": "NO_FAILURE"}, "receipt outcome or digest differs"),
                                ({"ventd_exit": 0}, "VOID by exit status: warpd 0 (want 0), ventd 0 (want 3)"),
                                ({"ventd_exit": None}, "ventd None (want 3)"),
@@ -135,6 +137,18 @@ class EvidenceTest(unittest.TestCase):
         other = self.write_log("run-x", [event(0, 0), fail])
         result = self.cli("--counted", "--runs", runs, *logs[:4], other)
         self.assertIn("no runner receipt names this log", result.stdout)
+
+    def test_counted_cases_must_share_the_ventd_executable(self):
+        manifest = json.loads((ROOT / "evidence/counted-3/runs.json").read_text())
+        for row in manifest["runs"]:
+            if row["case"] == "wrap":
+                row["binary_sha256"]["ventd"] = "c" * 64
+        runs = self.root / "runs.json"
+        runs.write_text(json.dumps(manifest))
+        logs = [ROOT / row["log"] for row in manifest["runs"]]
+        result = self.cli("--counted", "--runs", runs, *logs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("different ventd", result.stdout)
 
     def test_receipts_need_binary_hashes_and_one_build_and_guest_per_case(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
@@ -277,7 +291,12 @@ class EvidenceTest(unittest.TestCase):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(why, result.stdout)
+
+    def test_format_2_receipts_are_refused_even_with_guest_rc_zero(self):
+        fail = event(2, TABLE_NS, "fail", reason="table")
+        logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
         old = self.receipts_for(logs, receipt_format="longnight-receipt/2")
+        self.assertEqual(json.loads(old.read_text())["format"], "longnight-receipt/2")
         result = self.cli("--counted", "--runs", old, *logs)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("no launch record", result.stdout)
@@ -296,9 +315,10 @@ class EvidenceTest(unittest.TestCase):
             with self.subTest(why=why):
                 self.assertIn(why, build_record_problem(broken, sha, hashes))
 
-    def test_format_2_receipts_need_guest_rc_zero(self):
+    def test_format_3_receipts_need_guest_rc_zero(self):
         fail = event(2, TABLE_NS, "fail", reason="table")
         logs = [self.write_log(f"run-{i}", [event(0, 0), fail]) for i in range(5)]
+        self.assertEqual(json.loads(self.receipts_for(logs).read_text())["format"], "longnight-receipt/3")
         for edits in ({"guest_rc": 1}, {"guest_rc": False}, {"runner_verdict": "SMOKE"}):
             with self.subTest(edits=edits):
                 result = self.cli("--counted", "--runs", self.receipts_for(logs, **edits), *logs)
@@ -434,6 +454,8 @@ class EvidenceTest(unittest.TestCase):
         good = self.cli("--counted", "--runs", self.receipts_for(logs), *logs)
         self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
         for kwargs, message in [({"drop": ("ventd_exit",)}, "ventd None (want 0)"),
+                                ({"drop": ("failure_vns",)}, "receipt failure_vns differs"),
+                                ({"failure_vns": 42}, "receipt failure_vns differs"),
                                 ({"ventd_exit": False}, "ventd False (want 0)"),
                                 ({"warpd_exit": False}, "warpd False (want 0)")]:
             with self.subTest(message=message):
@@ -824,16 +846,12 @@ class EvidenceTest(unittest.TestCase):
     def copy_coverage_row(self, wrapper="clock_gettime"):
         register = json.loads((ROOT / "docs/coverage.json").read_text())
         row = next(r for r in register["wrappers"] if r["wrapper"] == wrapper)
-        for field in ("green_log", "red_mutant_log", "static_hit"):
-            target = self.root / row[field]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / row[field]).read_bytes())
+        shutil.copytree(ROOT / "evidence/coverage-2", self.root / "evidence/coverage-2")
         chains = self.root / "docs/coverage-chains.json"
         chains.parent.mkdir(parents=True, exist_ok=True)
         chains.write_bytes((ROOT / "docs/coverage-chains.json").read_bytes())
         coverage = self.root / "coverage.json"
-        coverage.write_text(json.dumps({"format": "longnight-coverage/2", "code_sha": register["code_sha"],
-                                        "wrappers": [row, {"status": "UNCOVERED"}]}))
+        coverage.write_text(json.dumps(register))
         return coverage, row
 
     def check_coverage(self, path, root=None):
@@ -857,6 +875,22 @@ class EvidenceTest(unittest.TestCase):
         ok, out = self.check_coverage(ROOT / "docs/coverage.json", ROOT)
         self.assertTrue(ok, out)
         self.assertIn("33 COVERED: PASS", out)
+
+    def test_coverage_needs_each_name_once_and_a_reason_for_each_limit(self):
+        register = json.loads((ROOT / "docs/coverage.json").read_text())
+        rows = register["wrappers"]
+        path = self.root / "coverage.json"
+        for name, changed in (
+            ("duplicate", [rows[0], rows[0], *rows[2:]]),
+            ("missing", rows[:-1]),
+            ("unknown", [*rows[:-1], dict(rows[-1], wrapper="other")]),
+            ("no name", [{"status": "UNCOVERED"}]),
+            ("no reason", [*rows[:-1], dict(rows[-1], note=" ")]),
+            ("no source", [dict(rows[0], file=""), *rows[1:]]),
+        ):
+            with self.subTest(name):
+                path.write_text(json.dumps(dict(register, wrappers=changed)))
+                self.assertFalse(self.check_coverage(path, ROOT)[0])
 
     def test_a_register_in_another_format_is_refused(self):
         coverage, _ = self.copy_coverage_row()

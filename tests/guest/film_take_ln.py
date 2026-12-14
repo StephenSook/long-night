@@ -1,52 +1,23 @@
 #!/usr/bin/env python3
-"""LN-T1: the twin panel against the live bridge, recorded losslessly (film take).
+"""Record the live twin panel and the guest console for LN-T6.
 
-Runs the bench (tests/guest/bench.py: SLM, the twins, lnwatch, lnbridge) and,
-once the aged copy is already running, records the panel page (web/site's
-built panel.html, served locally, pointed at the live bridge on
-127.0.0.1:8091) as a sequence of PNG frames from a headless Chromium at 2x
-scale, until the aged copy has failed, stopped and come back with
-restarts 1, plus a hold. `pidin` for both ventd processes is read on the
-guest just after recording starts and again after the restart.
+Use a Python environment with Playwright and Pillow. The recording needs
+ffmpeg and macOS script. Keep the frames and raw recordings in a private
+output folder. The take record goes to evidence/film/<take_id>/.
 
-The recording never starts at the aged copy's start, so no real duration
-from start to failure can be read off it. The panel's guest date (a real
-clock) is hidden in every frame. Nothing on screen shows a timing.
-
-After recording, while the bench still runs, it records LN-T3 as a real
-terminal session (macOS `script -r`): the guest wrapper runs uname -a and
-pidin for lnwatch, both ventd copies, warpd and lnbridge on the guest's serial
-console, and tools/script_rec.py renders the recording at 2x with the times it
-was recorded with, under the label "Serial console of the QNX guest, through
-the guest wrapper".
-
-Writes to <out> (private, git-ignored media): frames/*.png, take.mkv
-(lossless FFV1), marks.json (capture offsets, private), ln-t3.script (the raw
-recording, whose record times are a wall clock) and ln-t3-terminal/ (its
-frames and take.mkv). Writes the evidence for the repo to
-evidence/film/<take_id>/: the bridge's state frames in order and the other
-frame kinds seen (as bench.py commits them), SLM's log, the start and exit
-records, both pidin listings, the LN-T3 output and the recording's SHA-256.
-
-Needs Python Playwright (run with a venv that has it) and ffmpeg.
-Usage: <venv>/bin/python tests/guest/film_take_ln.py <site-dist> <out> [--hold S]
-
---take ln-t6 (the spine with F, research/private/films/LN-CAPTURE.md Step 2):
-runs `tests/guest/bench.py --wait-for-f SECONDS` as its own process and opens
-the built panel (served on 127.0.0.1) in a HEADED Chromium owned by this
-script, pointed at the live bridge through the panel's Setup form. Two page
-rules while recording, recorded in take.json: the guest date is hidden, and
-in the F block's request line the virtual-day figure is replaced by the words
-"day hidden". Nothing else on the page changes. The script fills the token
-field from .private/bench/swap-token (a password field; the token is never
-printed or logged) and moves focus out of it. Frames start once the bench
+The script starts `tests/guest/bench.py --wait-for-f SECONDS` and opens the
+built panel in a Chromium window. It uses the panel's Setup form to connect
+to the live bridge. It hides the guest date and replaces the day in the F
+request line with "day hidden". Nothing else on the page changes. The script fills the token
+field from .private/bench/swap-token without printing or logging the token.
+It moves focus out of the field. Frames start once the bench
 says both copies are ALIVE and the panel shows LIVE with both cards ALIVE.
 
-  --plan a   prints READY; a person clicks the panel's dark background and
+  --plan a   prints READY. A person clicks the panel's dark background and
              presses F once. The script waits for the request line.
   --plan b   the script presses F itself (take.json: "pressed by the harness").
 
-Before the first frame the take checks that both cards show Restarts 0; if
+Before the first frame the take checks that both cards show Restarts 0. If
 either copy has already restarted (its first run ended before recording, as
 when warpd voided the aged copy's first run "no admitted process joined",
 docs/lanes/ln-bench-void.md), it records nothing, says why and exits 1. On
@@ -60,9 +31,9 @@ window ends at once, without that frame, if the watchdog leaves the state it
 showed at the start or the real-time card changes (the bench's own later
 steps stop the watchdog and pause the real-time copy). Then, once the bench
 has resumed both (watchdog DOWN then UP, then the real-time line still and
-moving again, or 60 s after the watchdog's return), LN-T3b is recorded as in
-LN-T1, never after the bench has ended. The bench runs to its end and its exit
-code and evidence path go into take.json. Exit 0 when F was requested, the
+moving again, or 60 s after the watchdog's return), the script records the
+serial console for LN-T3b while the bench is still running. The script saves
+the bench exit code and evidence path in take.json. Exit 0 when F was requested, the
 restart line was recorded, the window ended at the hold or at the bench's next
 step, LN-T3b and the encodes succeeded, and the bench exited 0.
 
@@ -70,12 +41,12 @@ step, LN-T3b and the encodes succeeded, and the bench exited 0.
 device scale (default 1280x1800 at 2, a portrait page). For a landscape film
 frame, --scroll-to SELECTOR scrolls the page once, before the first frame, so
 that element's top sits --scroll-margin CSS pixels below the top of the window
-(window.scrollTo; nothing on the page changes). Each frame's states.jsonl row
+without changing the page. Each frame's states.jsonl row
 records the scroll position and where the stream row, the F block, the two
 cards and the fault card (or the line that holds its place) sit in the window,
 to check that nothing the film needs was outside the frame.
 
-Usage: <venv>/bin/python -I tests/guest/film_take_ln.py <site-dist> <out> --take ln-t6 --plan a|b
+Usage: <venv>/bin/python -I tests/guest/film_take_ln.py <site-dist> <out> [--take ln-t6] --plan a|b
        [--hold S] [--wait-for-f S] [--bench-evidence-dir DIR]
        [--viewport WxH] [--scale S] [--scroll-to SELECTOR [--scroll-margin PX]]
 """
@@ -88,7 +59,6 @@ import json
 import signal
 import subprocess
 import sys
-import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -98,7 +68,7 @@ sys.path.insert(0, str(ROOT / "tests" / "guest"))
 sys.path.insert(0, str(ROOT))
 
 import bench as B  # noqa: E402
-from engine.run_counted import git, guest  # noqa: E402
+from engine.run_counted import git  # noqa: E402
 
 # By path, never by putting tools/ on sys.path: tools/numbers.py would shadow
 # the standard library's numbers module (decimal then fails to import, and
@@ -112,16 +82,11 @@ WEB_PORT = 4193
 # the fault card and the watchdog in one portrait frame (each frame's states.jsonl row records the
 # page height and where those parts sit, to check nothing was cut).
 VIEW_H = 1800
-PIDIN = "sudo -n pidin -p ventd -F '%a %b %N %p'"
 T3 = "uname -a; sudo -n pidin -F '%a %b %N %p %J' | grep -E '^ +pid |lnwatch|ventd|warpd|lnbridge'"
 T3_ARGV = ["python3", "-I", "tools/guest.py", "run", "--", T3]
 assert '"' not in T3
 T3_LINE = f'python3 -I tools/guest.py run -- "{T3}"'  # the same command as a shell line
 T3_LABEL = "Serial console of the QNX guest, through the guest wrapper"
-
-
-def aged_running(frames) -> bool:
-    return sum(1 for e, d, _ in frames if e == "breath" and d["twin"] == "aged") >= 5
 
 
 # LN-T6's two page rules. Installed before the page's own scripts run, when the document may
@@ -164,7 +129,7 @@ PAGE_STATE = r"""() => {
     answer: t('fkey-answer'), answer_kind: document.getElementById('fkey-answer')?.dataset.kind ?? '',
     restart: shown('fkey-restart') ? t('fkey-restart') : '',
     fault: shown('panel-fault') ? [t('fault-title'), t('fault-day'), t('fault-hash'),
-      shown('fault-forecast-row') ? 'Forecast interval (uncalibrated): ' + t('fault-forecast') : ''] : null,
+      shown('fault-press-row') ? 'F pressed: ' + t('fault-press') : ''] : null,
     fault_kicker: shown('panel-fault') ? (document.querySelector('#panel-fault')?.innerText ?? '') : '',
     watchdog: t('panel-watchdog'), rt_line: document.getElementById('rt-line')?.getAttribute('d') ?? '',
     aged_line: document.getElementById('aged-line')?.getAttribute('d') ?? '',
@@ -448,9 +413,9 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dist", type=Path)
     ap.add_argument("out", type=Path)
-    ap.add_argument("--hold", type=float, default=None)
-    ap.add_argument("--take", choices=["ln-t1", "ln-t6"], default="ln-t1")
-    ap.add_argument("--plan", choices=["a", "b"], help="ln-t6: a, a person presses F; b, the script does")
+    ap.add_argument("--hold", type=float, default=5.0)
+    ap.add_argument("--take", choices=["ln-t6"], default="ln-t6")
+    ap.add_argument("--plan", choices=["a", "b"], required=True, help="a for a person to press F, b for the script")
     ap.add_argument("--wait-for-f", type=float, default=900.0, help="ln-t6: the bench's wait for F")
     ap.add_argument("--bench-evidence-dir", type=Path, metavar="DIR",
                     help="ln-t6: passed to the bench as --evidence-dir (a new folder directly under evidence/)")
@@ -462,158 +427,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--scroll-margin", type=int, default=12, metavar="PX",
                     help="ln-t6: CSS pixels left above that element (default 12)")
     args = ap.parse_args(argv)
-    if args.take == "ln-t6":
-        if args.plan is None:
-            ap.error("--take ln-t6 needs --plan a or --plan b")
-        try:
-            args.view_w, args.view_h = (int(v) for v in args.viewport.lower().split("x"))
-        except ValueError:
-            ap.error("--viewport must be WxH, for example 2000x1125")
-        if min(args.view_w, args.view_h) < 320 or not 1 <= args.scale <= 4:
-            ap.error("--viewport needs both sides at least 320 and --scale must be from 1 to 4")
-        args.hold = 5.0 if args.hold is None else args.hold
-        return ln_t6(args)
-    args.hold = 10.0 if args.hold is None else args.hold
-    from playwright.sync_api import sync_playwright
-    take_id = "ln-t1-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out = args.out.resolve() / take_id
-    (out / "frames").mkdir(parents=True)
-    evidence = ROOT / "evidence" / "film" / take_id
-    evidence.mkdir(parents=True)
-
-    code_sha = git("rev-parse", "HEAD")
-    web = subprocess.Popen([sys.executable, "-m", "http.server", str(WEB_PORT), "--bind", "127.0.0.1",
-                            "--directory", str(args.dist.resolve())],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    marks: list[dict] = []
-    t0 = time.monotonic()
-
-    def mark(name: str, **extra):
-        marks.append({"name": name, "t": round(time.monotonic() - t0, 3), **extra})
-
-    with B.bench_lock():
-        B.setup(code_sha)
-        B.start()
-        stream = B.Stream(600)
-        listings: dict[str, str] = {}
-        try:
-            # Wait for the aged copy to be well under way before recording.
-            stream.until(aged_running, 300)
-            done = threading.Event()
-            back = threading.Event()
-
-            def read():
-                stream.until(B.aged_back, 300)
-                back.set()
-                done.wait()
-
-            reader = threading.Thread(target=read, daemon=True)
-            reader.start()
-            with sync_playwright() as p:
-                browser = p.chromium.launch()
-                # Tall enough that both twins, the failure card and the watchdog fit in
-                # one frame (2560 x 2400 pixels); the film crops as it needs.
-                page = browser.new_page(viewport={"width": 1280, "height": 1200}, device_scale_factor=2)
-                page.goto(f"http://127.0.0.1:{WEB_PORT}/panel.html", wait_until="domcontentloaded")
-                # The guest date is a real clock: hidden in every frame of the film.
-                page.add_style_tag(content=".panel-footer > div:first-child { visibility: hidden !important; }")
-                page.wait_for_selector("#stream-state[data-state='LIVE']", timeout=15000)
-                page.wait_for_timeout(1500)
-                n = 0
-                t_rec = time.monotonic()
-                mark("recording starts")
-
-                def shot():
-                    nonlocal n
-                    page.screenshot(path=str(out / "frames" / f"{n:05d}.png"))
-                    marks.append({"name": "frame", "n": n, "t": round(time.monotonic() - t0, 3)})
-                    n += 1
-
-                before = {}
-
-                def pidin(key):
-                    rc, text = B.sh(PIDIN)
-                    before[key] = text
-
-                t_before = threading.Thread(target=pidin, args=("before",))
-                t_before.start()
-                mark("pidin before (guest command sent)")
-                while not back.is_set() and time.monotonic() - t_rec < 300:
-                    shot()
-                mark("aged copy back with restarts 1")
-                t_before.join()
-                t_after = threading.Thread(target=pidin, args=("after",))
-                t_after.start()
-                mark("pidin after (guest command sent)")
-                hold_until = time.monotonic() + args.hold
-                while time.monotonic() < hold_until:
-                    shot()
-                mark("recording ends")
-                t_after.join()
-                listings = before
-                browser.close()
-            # LN-T3 while the bench still runs, as a recorded terminal session:
-            # `script -r` runs the guest wrapper in a pseudo-terminal and keeps each
-            # output chunk with its time. stdin stays an open pipe, so no EOF (^D)
-            # reaches the session.
-            mark("LN-T3 terminal recording starts")
-            term = subprocess.Popen(["script", "-q", "-r", str(out / "ln-t3.script"), *T3_ARGV], cwd=ROOT,
-                                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                t3_rc = term.wait(timeout=240)
-            except subprocess.TimeoutExpired:
-                term.kill()
-                t3_rc = term.wait()
-            term.stdin.close()
-            mark("LN-T3 terminal recording ends", exit_status=t3_rc)
-            done.set()
-        finally:
-            stream.close()
-            left = B.stop()
-            web.terminate()
-            web.wait()
-
-    for name in ("slm.log", "aged.exits", "aged.starts", "rt.starts"):
-        guest("pull", f"{B.B}/{name}", str(evidence / name))
-    B.write_public_frames(evidence, stream.frames, {})
-    (evidence / "snapshot.json").unlink(missing_ok=True)
-    (evidence / "pidin-before.txt").write_text(listings.get("before", ""))
-    (evidence / "pidin-after.txt").write_text(listings.get("after", ""))
-    (out / "marks.json").write_text(json.dumps(marks, indent=1) + "\n")
-
-    # LN-T3: the raw recording stays private (its record times are a wall clock);
-    # the repo gets its SHA-256, the argv, the exit status and the decoded output.
-    raw = (out / "ln-t3.script").read_bytes()
-    (evidence / "ln-t3.txt").write_text(SR.text(SR.parse(raw)))
-    (evidence / "ln-t3-terminal.json").write_text(json.dumps({
-        "recording": "macOS script -r, kept with the private captures",
-        "recording_sha256": hashlib.sha256(raw).hexdigest(),
-        "argv": T3_ARGV,
-        "exit_status": t3_rc,
-        "label": T3_LABEL,
-    }, indent=1) + "\n")
-    t3_enc = SR.render(out / "ln-t3.script", out / "ln-t3-terminal", T3_LINE, T3_LABEL, hold=4.0)
-
-    # Lossless video from the frames, each shown for as long as it was on screen.
-    frames = [m for m in marks if m["name"] == "frame"]
-    lines = []
-    for i, fr in enumerate(frames):
-        dur = (frames[i + 1]["t"] - fr["t"]) if i + 1 < len(frames) else 0.1
-        lines += [f"file 'frames/{fr['n']:05d}.png'", f"duration {dur:.3f}"]
-    lines.append(f"file 'frames/{frames[-1]['n']:05d}.png'")
-    (out / "concat.txt").write_text("\n".join(lines) + "\n")
-    enc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                          "-i", "concat.txt", "-c:v", "ffv1", "-level", "3", "-pix_fmt", "bgr0",
-                          "-fps_mode", "vfr", "take.mkv"], cwd=out)
-    twins = [d for e, d, _ in stream.frames if e == "twin"]
-    aged = [d for d in twins if d["twin"] == "aged"]
-    rt = [d for d in twins if d["twin"] == "rt"]
-    print(f"take: {out} ({len(frames)} frames, ffmpeg rc {enc.returncode})")
-    print(f"evidence: {evidence.relative_to(ROOT)}")
-    print("aged restarts seen:", sorted({d['restarts'] for d in aged}), "rt restarts seen:",
-          sorted({d['restarts'] for d in rt}), "left running:", left)
-    print(f"LN-T3 terminal: exit {t3_rc}, render rc {t3_enc}")
-    return 0 if enc.returncode == 0 and t3_rc == 0 and t3_enc == 0 and not left else 1
+    try:
+        args.view_w, args.view_h = (int(v) for v in args.viewport.lower().split("x"))
+    except ValueError:
+        ap.error("--viewport must be WxH, for example 2000x1125")
+    if min(args.view_w, args.view_h) < 320 or not 1 <= args.scale <= 4:
+        ap.error("--viewport needs both sides at least 320 and --scale must be from 1 to 4")
+    return ln_t6(args)
 
 
 if __name__ == "__main__":

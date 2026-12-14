@@ -203,14 +203,17 @@ def sh(cmd: str, stdin: bytes | None = None, check: bool = True) -> subprocess.C
     return r
 
 
-def rows() -> list[tuple[str, str, str]]:
-    return [tuple(r.split()) for r in FILES.read_text().splitlines() if r.strip() and not r.startswith("#")]
+def rows(commit: str | None = None) -> list[tuple[str, str, str]]:
+    text = FILES.read_text() if commit is None else git("show", f"{commit}:{FILES.relative_to(ROOT).as_posix()}")
+    return [tuple(r.split()) for r in text.splitlines() if r.strip() and not r.startswith("#")]
 
 
-def our_files(trial: bool, commit: str) -> dict[str, tuple[bytes, str]]:
+def our_files(trial: bool, commit: str, mapping: list[tuple[str, str, str]] | None = None) -> dict[str, tuple[bytes, str]]:
     """Every file we add, name -> (bytes, perms): binaries from build-qnx/, the rest from the commit."""
     files = {}
-    for name, host, perms in rows():
+    if mapping is None:
+        mapping = rows(None if trial else commit)
+    for name, host, perms in mapping:
         if host.startswith("build-qnx/") or trial:
             data = (ROOT / host).read_bytes()
         else:
@@ -269,16 +272,16 @@ def main() -> int:
     if out.name == "ifs.bin" or out.parent.name == "qemu-run":
         raise SystemExit("build_ifs_ln: refusing to write the shared stock image or its folder")
     commit = git("rev-parse", "HEAD").strip()
+    mapping = rows(None if args.trial else commit)
+    files = our_files(args.trial, commit, mapping)
     if not args.trial:
         record_path = ROOT / "build-qnx" / "build-record.json"
         record = json.loads(record_path.read_text()) if record_path.exists() else None
-        binaries = {n: h for n, h, _ in rows() if h.startswith("build-qnx/")}
-        hashes = {n: hashlib.sha256((ROOT / h).read_bytes()).hexdigest() for n, h in binaries.items()
-                  if (ROOT / h).exists()}
+        binaries = {n: h for n, h, _ in mapping if h.startswith("build-qnx/")}
+        hashes = {n: hashlib.sha256(files[n][0]).hexdigest() for n in binaries}
         problem = build_record_problem(record, commit, hashes, binaries)
         if problem:
             raise SystemExit(f"build_ifs_ln: {problem}")
-    files = our_files(args.trial, commit)
     files["ln-image.txt"] = (b"longnight-image/1\n", "0444")  # first build: a placeholder manifest
     cmp = build_image(files, args.trial, commit)
     files["ln-image.txt"] = (manifest(files, commit, args.trial, cmp["added_sha256"]), "0444")
@@ -298,7 +301,7 @@ def main() -> int:
         if items:
             print(f"FAIL {what}: {items}")
             bad = True
-    if cmp["old_files"] < 60 or len(listed) < len(rows()):
+    if cmp["old_files"] < 60 or len(listed) < len(mapping):
         print(f"FAIL read only {cmp['old_files']} quickstart files or {len(listed)} manifest rows")
         bad = True
     if bad:

@@ -15,7 +15,7 @@ which come from a gitignored local file and are never committed.
 
 Exit codes:
   run          the guest command's own exit code (0-255)
-  124          the end marker never arrived (timeout); Ctrl-C is sent to free the console
+  124          guest exit 124 or a timeout (the driver reports a missing marker)
   125          harness error (socket missing, transfer hash mismatch, bad arguments)
 
 Files move over HTTP, not over the serial line: this process serves (push) or
@@ -75,16 +75,25 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
     with console_lock(sock_path):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(sock_path)
-        s.settimeout(0.3)
+        start = time.monotonic()
+        deadline = start + timeout
+        drain_until = start + min(0.3, timeout / 2)
         try:  # drain whatever the console printed before we arrived
-            while s.recv(65536):
-                pass
+            while (left := drain_until - time.monotonic()) > 0:
+                s.settimeout(left)
+                if not s.recv(65536):
+                    break
         except socket.timeout:
             pass
-        s.sendall(f"echo {begin}; {command}; echo E{tag} rc=$?\r".encode())
+        if time.monotonic() >= deadline:
+            s.close()
+            print("guest: timeout before sending command", file=sys.stderr)
+            return EXIT_TIMEOUT, ""
+        s.settimeout(0.3)
+        s.sendall(f"echo {begin}; ( {command} ); printf '\\nE{tag} rc=%s\\n' \"$?\"\r".encode())
         buf = b""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        while (left := deadline - time.monotonic()) > 0:
+            s.settimeout(min(0.3, left))
             try:
                 chunk = s.recv(65536)
             except socket.timeout:
@@ -100,6 +109,7 @@ def run(sock_path: str, command: str, timeout: float) -> tuple[int, str]:
             s.sendall(b"\x03")  # free the console for the next caller
             time.sleep(0.5)
             s.close()
+            print("guest: end marker not seen before timeout", file=sys.stderr)
             return EXIT_TIMEOUT, text[-3000:]
         s.close()
     lines = text[: m.start()].split("\n")
@@ -157,10 +167,11 @@ def push(sock_path: str, local: Path, remote: str, make_exec: bool, timeout: flo
     handler = type("PushHandler", (_OneFile,), {"payload": data})
     with one_file_server(handler) as port:
         code = (
-            "import urllib.request,hashlib;"
+            "import urllib.request,hashlib,sys;"
             f"d=urllib.request.urlopen(\"http://10.0.2.2:{port}/f\",timeout=120).read();"
-            f"open(\"{remote}\",\"wb\").write(d);"
-            "print(\"SHA\",hashlib.sha256(d).hexdigest())"
+            f"f=open(\"{remote}\",\"wb\");n=f.write(d);f.close();"
+            "n==len(d) or sys.exit(\"short write\");"
+            f"print(\"SHA\",hashlib.sha256(open(\"{remote}\",\"rb\").read()).hexdigest())"
         )
         rc, out = run(sock_path, f"python3 -c '{code}'", timeout)
     if rc != 0:
@@ -287,19 +298,21 @@ def selftest(sock_path: str) -> int:
     return 0 if ok else 1
 
 
-def load_local_env() -> None:
-    """Fill unset QNX_GUEST_* variables from the repo's gitignored .private/guest.env."""
+def effective_config() -> dict[str, str]:
+    """Resolve the same guest for the serial driver and the evidence writers."""
+    config = {k: v for k, v in os.environ.items() if k.startswith("QNX_GUEST_") and v}
     env_file = Path(__file__).resolve().parents[1] / ".private" / "guest.env"
     if not env_file.exists():
-        return
+        return config
     for line in env_file.read_text().splitlines():
         m = re.match(r'^\s*(?:export\s+)?(QNX_GUEST_[A-Z_]+)="?([^"]*)"?\s*$', line)
-        if m and not os.environ.get(m.group(1)):
-            os.environ[m.group(1)] = m.group(2)
+        if m and not config.get(m.group(1)):
+            config[m.group(1)] = m.group(2)
+    return config
 
 
 def main(argv: list[str]) -> int:
-    load_local_env()
+    os.environ.update(effective_config())
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sock", default=os.environ.get("QNX_GUEST_SOCK"))
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -332,8 +345,6 @@ def main(argv: list[str]) -> int:
             rc, out = run(a.sock, " ".join(cmd), a.timeout)
             if out:
                 print(out)
-            if rc == EXIT_TIMEOUT:
-                print("guest: end marker not seen before timeout", file=sys.stderr)
             return rc
         if a.cmd == "push":
             return push(a.sock, a.local, a.remote, a.exec, a.timeout)

@@ -266,7 +266,6 @@ def probe_field(line: str, key: str) -> str | None:
 def t_admitexec(args, out: Path) -> int:
     rc = 0
     probe = ROOT / "build-qnx" / "tests" / "admit_exec"
-    # A fresh boot has no /tmp/ln yet (the other tests push there after an earlier one made it).
     if guest("run", "--timeout", "30", "--", "mkdir -p /tmp/ln").returncode != 0:
         raise SystemExit("admitexec: could not make /tmp/ln on the guest")
     if guest("push", str(probe), "/tmp/ln/admit_exec", "--exec").returncode != 0:
@@ -364,11 +363,14 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--probe-rounds", type=int, default=300, help="admitexec: rounds of each probe mode")
     ap.add_argument("--old-warpd", type=Path, default=OLD_WARPD, help="admitexec: the warpd before the fix")
     args = ap.parse_args(argv)
+    if args.repeat < 1:
+        print("planted_p5g: --repeat must be at least 1")
+        return 2
     if args.test == "admitexec" and not args.old_warpd.is_file():
         print(f"planted_p5g: admitexec needs the warpd before the fix at {args.old_warpd}")
         return 2
-    if args.test == "admitexec" and min(args.repeat, args.chain, args.probe_rounds) < 1:
-        print("planted_p5g: admitexec needs --repeat, --chain and --probe-rounds of at least 1")
+    if args.test == "admitexec" and min(args.chain, args.probe_rounds) < 1:
+        print("planted_p5g: admitexec needs --chain and --probe-rounds of at least 1")
         return 2
     run, extra = TESTS[args.test]
     problem = built_problem(extra)

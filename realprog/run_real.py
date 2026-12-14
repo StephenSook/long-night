@@ -34,6 +34,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,8 +42,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from engine.run_counted import (build_record_problem, close_as_void, git, guest, has_footer,  # noqa: E402
-                                qemu_command, sha256)
+from engine.run_counted import (build_record_problem, git, guest, pull_footer,  # noqa: E402
+                                qemu_command, save_manifest, sha256, stage_binaries)
 
 RUNDEF = ROOT / "realprog" / "runs.json"
 OUT = ROOT / "evidence" / "real-program" / "coremqtt"
@@ -118,16 +119,14 @@ def one_run(case: str, spec: dict, run_id: str, started: datetime, uname: str, q
     # and tools/verify_realprog.py reads the statuses from it, not from the receipt.
     transcript = out_dir / f"{run_id}.launch.txt"
     transcript.write_text(f"guest command exit: {res.returncode}\n--- output ---\n{res.stdout.strip()}\n--- end ---\n")
-    if guest("pull", remote_log, str(log)).returncode != 0 or not log.exists():
+    footer = pull_footer(guest, remote_log, log, tmp, note)
+    if footer is None:
         return {"run_id": run_id, "case": case, "log": log.relative_to(ROOT).as_posix(), "outcome": "MISSING",
                 "launch_transcript": transcript.relative_to(ROOT).as_posix(),
                 "launch_transcript_sha256": sha256(transcript), "launch_problems": ["the log could not be pulled"]}
-    if not has_footer(log):
-        close_as_void(log, note or "warpd exited without a result footer")
     (ROOT / ".private" / "timing").mkdir(parents=True, exist_ok=True)
     (ROOT / ".private" / "timing" / f"{run_id}.txt").write_text(
         f"real_s={real_s:.1f}\nguest_rc={res.returncode}\n{res.stdout}\n{res.stderr}\n")
-    footer = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     status, why = launch_lines(res.stdout, remote_log, posixpath.dirname(remote_log))
     verify = subprocess.run(["python3", "-I", str(ROOT / "tools" / "verify_realprog.py"), "--log", str(log)],
                             capture_output=True, text=True)
@@ -155,6 +154,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
                     help="a new folder directly under evidence/ for this repeat")
     args = ap.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        ap.error("--runs must be positive")
     global OUT
     if args.evidence_dir is not None:
         repeat = args.evidence_dir.resolve()
@@ -171,20 +172,29 @@ def main(argv: list[str]) -> int:
         print("run_real: code paths have uncommitted changes; commit first so code_sha is true")
         return 2
     code_sha = git("rev-parse", "HEAD")
+    with tempfile.TemporaryDirectory() as folder:
+        return run_batch(rundef, cases, runs, code_sha, Path(folder))
+
+
+def run_batch(rundef, cases, runs, code_sha, stage: Path) -> int:
+    try:
+        binaries = stage_binaries(ROOT, stage, BINARIES)
+    except OSError as error:
+        print(f"Could not stage binaries: {error}")
+        return 2
     record = ROOT / "build-qnx" / "build-record.json"
     problem = build_record_problem(json.loads(record.read_text()) if record.exists() else None, code_sha,
-                                   {n: sha256(ROOT / rel) for n, rel in BINARIES.items() if (ROOT / rel).exists()},
-                                   expected=BINARIES)
+                                   binaries, BINARIES)
     if problem:
         print(f"run_real: {problem}")
         return 2
     OUT.mkdir(parents=True, exist_ok=True)
     surface = subprocess.run(["python3", "-I", str(ROOT / "tools" / "surface_check.py"),
                               *[BINARIES[rundef["cases"][c]["binary"]] for c in rundef["cases"]]],
-                             cwd=ROOT, capture_output=True, text=True)
+                             cwd=stage, capture_output=True, text=True)
     (OUT / "surface-check.txt").write_text(
         f"code_sha: {code_sha}\n" +
-        "".join(f"file: {BINARIES[n]} sha256 {sha256(ROOT / BINARIES[n])}\n"
+        "".join(f"file: {BINARIES[n]} sha256 {binaries[n]}\n"
                 for n in [rundef["cases"][c]["binary"] for c in rundef["cases"]]) +
         f"command: python3 -I tools/surface_check.py <both files>\nexit: {surface.returncode}\n"
         f"--- output ---\n{surface.stdout.strip()}\n--- end ---\n")
@@ -196,7 +206,7 @@ def main(argv: list[str]) -> int:
         print(f"run_real: could not make the batch folder {batch}")
         return 2
     for name, rel in BINARIES.items():
-        if guest("push", str(ROOT / rel), f"{batch}/{name}", "--exec").returncode != 0:
+        if guest("push", str(stage / rel), f"{batch}/{name}", "--exec").returncode != 0:
             print(f"run_real: push of {name} failed")
             return 2
     if guest("push", str(ROOT / SCRIPT), f"{batch}/run_real.sh", "--exec").returncode != 0:
@@ -207,8 +217,7 @@ def main(argv: list[str]) -> int:
         print("run_real: could not read the guest uname")
         return 2
     qemu_cmd = qemu_command()
-    binaries = {n: sha256(ROOT / rel) for n, rel in BINARIES.items()}
-    back = ROOT / ".private" / "runs" / "real-pulled-back"
+    back = stage / "pulled-back"
     back.mkdir(parents=True, exist_ok=True)
     for name in BINARIES:
         copy = back / name
@@ -231,7 +240,7 @@ def main(argv: list[str]) -> int:
             # Each attempt is on record before it starts, so one that dies is a miss, not a gap.
             run_id, started = new_run_id(case, i)
             manifest["runs"].append({"run_id": run_id, "case": case, "outcome": "STARTED"})
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            save_manifest(manifest_path, manifest)
             rec = one_run(case, rundef["cases"][case], run_id, started, uname, qemu_cmd, code_sha, batch)
             manifest["runs"].pop()
             if git("rev-parse", "HEAD") != code_sha:
@@ -240,7 +249,7 @@ def main(argv: list[str]) -> int:
             rec["code_sha"] = code_sha
             rec["binary_sha256"] = binaries
             manifest["runs"].append(rec)
-            manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+            save_manifest(manifest_path, manifest)
             print(f"{rec['run_id']}: {rec['outcome']} day={rec.get('failure_day')} "
                   f"hash={str(rec.get('normalized_sha256'))[:16]} prog_exit={rec.get('prog_exit')} "
                   f"problems={rec['launch_problems']} verify: {rec.get('verify')}", flush=True)

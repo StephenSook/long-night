@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 # Routes from web/site/vite.config.ts. web/site/vercel.json serves them without .html.
 PAGES: dict[str, tuple[str, ...]] = {
@@ -78,6 +79,10 @@ def check_image(base: str) -> bool:
     size = struct.unpack(">II", body[16:24])
     if size != IMAGE_SIZE:
         print(f"FAIL {status} {url}: PNG is {size[0]}x{size[1]}, expected {IMAGE_SIZE[0]}x{IMAGE_SIZE[1]}")
+        return False
+    expected = Path(__file__).resolve().parents[1] / "web/site/public" / IMAGE.lstrip("/")
+    if body != expected.read_bytes():
+        print(f"FAIL {status} {url}: PNG does not match the repository image")
         return False
     print(f"PASS {status} {url}: PNG {size[0]}x{size[1]}, {len(body)} bytes")
     return True
