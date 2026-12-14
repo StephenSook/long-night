@@ -8,11 +8,12 @@ import sys
 import unittest
 import xml.parsers.expat
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.build_ifs_ln import boot_config, rows  # noqa: E402
+from tools.build_ifs_ln import FILES, boot_config, our_files, rows  # noqa: E402
 
 
 class BootConfigTest(unittest.TestCase):
@@ -36,6 +37,15 @@ class BootConfigTest(unittest.TestCase):
 
 
 class FileListTest(unittest.TestCase):
+    def test_only_trial_images_use_a_changed_script_mapping(self):
+        changed = FILES.read_text().replace("config/bench/start-aged.sh", "config/bench/start-rt.sh")
+        read = Path.read_text
+        with mock.patch.object(Path, "read_text", lambda path: changed if path == FILES else read(path)), \
+                mock.patch.object(Path, "read_bytes", lambda path: path.name.encode()):
+            self.assertEqual(our_files(True, "HEAD")["start-aged.sh"][0], b"start-rt.sh")
+            self.assertEqual(our_files(False, "HEAD")["start-aged.sh"][0],
+                             (ROOT / "config/bench/start-aged.sh").read_text().encode())
+
     def test_every_source_is_a_build_output_or_a_tracked_file(self):
         names = [name for name, _, _ in rows()]
         self.assertEqual(len(names), len(set(names)))
