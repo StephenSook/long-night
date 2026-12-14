@@ -1,7 +1,7 @@
 {
  "format": "longnight-coverage/2",
  "about": "libwarp coverage register. COVERED needs a green on-target test, a red run with a mutant library that leaves out the wrapper and every libwarp wrapper libc's own version of the call reaches (docs/coverage-chains.json), and a static hit (docs/PREREG.md, 2026-12-11 amendment). Built by tests/guest/coverage.py.",
- "code_sha": "9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2",
+ "code_sha": "06e6701798b026652386a5f0794399252188bf45",
  "wrappers": [
   {
    "wrapper": "clock_gettime",
@@ -172,7 +172,8 @@
    "static_hit": "evidence/coverage-3/static/timer_getoverrun.txt",
    "mutant_leaves_out": [
     "timer_getoverrun"
-   ]
+   ],
+   "limit": "exact when the timer is the only source of its signal. If another timer, kill() or sigqueue() raises the same blocked signal, the kernel keeps both and warpd cannot, so warpd voids the run when it sees them pending together. It cannot see every case: one raised by kill() or sigqueue() after the timer's own signal was taken is counted as the timer's. After sigwait() takes a signal that was already pending, the QNX 8.0 kernel can count the next expirations as overruns and raise nothing. libwarp raises the next one."
   },
   {
    "wrapper": "timer_delete",

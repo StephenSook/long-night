@@ -1,9 +1,9 @@
 wrapper: poll
 run: red (expects FAIL)
-code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
-library: libwarp/mutants/libwarp-no-poll.so sha256 b1e11ff4263362a86325fbf0855d4f3e4806c3146762d8e871595507dd33f5d9
-warpd sha256 12df99d7f7859af908230e305abd9f4c0ebc31d3ae7ec666df8fd9b120be6671
-wraptest sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+library: libwarp/mutants/libwarp-no-poll.so sha256 4b2e012952208cd4fe4f191507fe5ccb0b07374e072fc71ecd0d8a3d28a5c865
+warpd sha256 b7e5edafda2f521a2ef61ef1fd5f48a53a9955e105a402475ebfc5900f430f2d
+wraptest sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4
 guest command: /tmp/ln/cover1.sh /tmp/ln/mutants/libwarp-no-poll.so poll 1000000000
 guest exit: 0
 --- guest output ---

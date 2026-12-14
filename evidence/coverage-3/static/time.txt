@@ -1,8 +1,8 @@
 wrapper: time
-code_sha: 9a26cd8d29c27cb3cbcd0338d93b089ee2569ce2
-libwarp.so exports time: yes (sha256 e5043c4e7720ec6175818f15251f905b5131e0923f44527f31f13549f919c4eb)
-libwarp-no-time.so exports time: no (sha256 ad6fee0c0b7598b15bd1508808f3c8b6545a9920c3d6d222ca865b149bc6f0b1)
-wraptest imports time: yes (sha256 85eede0c35dd98be3dd9bdfe5bb07a578c6869837214aa623017cb9a7de42cf0)
+code_sha: 06e6701798b026652386a5f0794399252188bf45
+libwarp.so exports time: yes (sha256 fb0ecccb6f4cfc2f0ca11082155028c9b7c995c86338746183e7328519c04b28)
+libwarp-no-time.so exports time: no (sha256 b00e7278716f5f550b09df3f2f778446ba0eb1d0ad9b7f36e35c4b8827ba86c3)
+wraptest imports time: yes (sha256 4b7899f4f1dc96d98733fb421762d5fdb489155e16158d51affac459baa206b4)
 mutant leaves out (docs/coverage-chains.json): time ClockTime
 libwarp.so exports all of them: yes
 libwarp-no-time.so exports none of them: yes
