@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import posixpath
 import re
 import secrets
@@ -46,6 +47,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +55,7 @@ sys.path.insert(0, str(ROOT))
 
 from host.forecast import forecast_of_log  # noqa: E402  (tools/verify_evidence.py --forecast uses it too)
 from host.refmodel import scenario  # noqa: E402
+from tools.guest import effective_config  # noqa: E402
 from tools.verify_evidence import (COUNTED_PERIOD_MS, EXPECTED_VENTD_EXIT, RECEIPT_FORMAT, launch_problem,  # noqa: E402
                                    WARPD_MEMBER, canonical_event, counted_ventd_argv, read_run)
 
@@ -75,16 +78,13 @@ def git(*args: str) -> str:
 
 def guest(*args: str, timeout: float = 600) -> subprocess.CompletedProcess:
     return subprocess.run(["python3", "-I", str(ROOT / "tools" / "guest.py"), *args],
-                          capture_output=True, text=True, timeout=timeout + 60)
+                          capture_output=True, text=True, timeout=timeout + 60, env={**os.environ, **guest_env()})
 
 
+@cache
 def guest_env() -> dict[str, str]:
-    env = {}
-    for line in (ROOT / ".private" / "guest.env").read_text().splitlines():
-        m = re.match(r'^\s*(?:export\s+)?(QNX_GUEST_[A-Z_]+)="?([^"]*)"?\s*$', line)
-        if m:
-            env[m.group(1)] = m.group(2)
-    return env
+    """Keep the same guest for every command and receipt in this process."""
+    return effective_config()
 
 
 def qemu_command() -> str:
