@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const pages = ['index.html', 'evidence.html', 'judge.html', 'panel.html']
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
@@ -196,7 +196,35 @@ it('gives each recorded bench on the panel a plain name', () => {
   for (const title of titles) expect(title).not.toMatch(/\bLN-T\d|\btake\b/i)
 })
 
+it('starts with the entire recorded restart summary hidden', () => {
+  expect(read('panel.html')).toMatch(/<p class="panel-lede" id="lede-replay" hidden>SLM restarted/)
+})
+
 it('ships the panel with no guest date element or placeholder', () => {
   const panel = read('panel.html')
   expect(panel).not.toMatch(/guest-date|Guest date/)
+})
+
+it('explains the separate bench and the automatic model fallback', () => {
+  const guide = read('src/judge-page.ts')
+  expect(guide).toContain('The Twin panel replays a separate development bench.')
+  expect(guide).toContain('Home switches to the model automatically if no guest replay passes.')
+})
+
+it('renders the terminal command even when the guest index returns 404', async () => {
+  const command = { append: vi.fn() }
+  const status = { dataset: {}, textContent: '' }
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  vi.stubGlobal('location', { hash: '' })
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => id === 'counted-command' ? command : id === 'evidence-status' ? status : { dataset: {} },
+    createElement: () => ({ setAttribute: vi.fn(), append: vi.fn(), addEventListener: vi.fn() }),
+  })
+  try {
+    await import('../src/evidence-page')
+    await vi.waitFor(() => expect(status.textContent).toContain('404'))
+    expect(command.append).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

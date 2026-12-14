@@ -33,7 +33,7 @@ nonnegative JavaScript safe integer range. Text is UTF-8.
 | `hello` | `boot_id`: nonempty string, stable for one bench (a new bench gets a new id, even on the same guest boot). `guest_uname`: verbatim output of guest `uname -a`, including any trailing newline. |
 | `breath` | `twin`: `"rt"` or `"aged"`. `seq`: increasing sample integer for that process lifetime. `virtual_ms` for aged or `real_ms` for rt: elapsed application-clock milliseconds since process start, integer. `value`: finite sample amplitude from 0 to 1. |
 | `twin` | `twin`: `"rt"` or `"aged"`. `state`: `"ALIVE"`, `"STOPPED"` or `"RESTARTING"`. `pid`: positive integer or null when unavailable. `restarts`: integer, counted per twin since the bench started. `exe_sha256`: lowercase 12-character prefix of that twin's executable SHA-256, or null when unavailable. |
-| `fault` | `twin`: `"rt"` or `"aged"`. `defect`: `"table"` or `"wrap"`. `virtual_day`: finite nonnegative number from the recorded failure instant. `receipt_sha256`: lowercase 64-character hash of the exact receipt artifact bytes, or null while unavailable. Optional `forecast_interval`: `[lower_day, upper_day]`, an ordered pair of finite nonnegative bounds from the forecast for this run. |
+| `fault` | `twin`: `"rt"` or `"aged"`. `defect`: `"table"` or `"wrap"`. `virtual_day`: finite nonnegative number from the recorded failure instant. `receipt_sha256`: normalized event hash from the result footer as 64 lowercase hexadecimal characters, or null while unavailable. Optional `forecast_interval`: `[lower_day, upper_day]`, an ordered pair of finite nonnegative bounds from the forecast for this run. |
 | `date` | `guest_date`: verbatim output of `busybox date` in the guest (the QNX 8.0 image has no `date` binary; busybox carries the applet), including any trailing newline. Send every 5 seconds. |
 | `watchdog` | `state`: `"UP"` or `"DOWN"`. |
 | `heartbeat` | No additional live fields. Send every 400 ms even when the twins are quiet. |
@@ -44,11 +44,11 @@ Follow these with new observations in order. Send STOPPED before reporting
 a restart. Report the new PID and incremented restart count when the process
 returns. The other twin keeps its own sequence and restart count. Retain
 the latest fault across a twin restart. Send the fault again with the hash
-when its receipt becomes available.
+when the result footer becomes available.
 
 On a live bench, `receipt_sha256` carries the run's normalized event hash
 from warpd's result footer (`normalized_sha256`), the same hash a replay
-carries: the fault goes out first with null, then again with the hash once
+carries. The bridge sends the fault first with null, then again with the hash once
 warpd has written the footer. `forecast_interval` is present only when the
 forecast (the bridge's helper running `host/forecast.py` on that run's own
 samples up to virtual day 20) finished while the run's log still had no
@@ -58,8 +58,9 @@ an interval of zero width.
 Take the failure instant from the JSONL `fail` event's `vns` and its
 `defect` from `detail.reason`. JSONL uses `longnight-evidence/1`. The
 separate runner receipt can use `longnight-receipt/1`. Its `log_sha256`
-and `normalized_sha256` are hashes of log data. `receipt_sha256` identifies
-the receipt artifact itself. The counted clean control uses `none` with both
+and `normalized_sha256` cover different data. The first hashes the whole
+log. The second hashes the normalized events and is the value sent in
+`receipt_sha256`. The counted clean control uses `none` with both
 defects off. The separate restart experiment can run `ventd-fixed`.
 
 ## GET /snapshot.json
@@ -160,7 +161,7 @@ Each mock replay payload adds `mode: "REPLAY"`. A replay `hello` also adds
 `"reference-model"` or `"qnx-guest-log"`. The replay snapshot also adds
 `mode: "REPLAY"`. Preserve the log's `guest_uname`. In a replay fault,
 `receipt_sha256` carries the verified normalized JSONL event hash. Display
-it as a log hash. A mock may illustrate breaths and process transitions
+it as an event hash. A mock may illustrate breaths and process transitions
 because the log has no record of these. A reference-model mock omits
 `date` and `watchdog` because it has no guest observations to report.
 

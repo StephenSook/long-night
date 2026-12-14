@@ -8,10 +8,15 @@ export function receiptChecks({ entry, group, modelMatch }: Replay): string[] {
   const checks = ['Event hash recomputed in this browser']
   if (entry.source !== 'qnx-guest') return checks
   checks.push('Rebuilt log matches the SHA-256 on its receipt')
+  const total = entry.place?.of ?? group?.runs
   if (group && group.hashes === 1 && group.runs > 1) {
     // The host model is named only when its log was loaded and holds this very hash.
-    checks.push(modelMatch ? `Same event hash on ${group.runs} of ${group.runs} guest runs and on the host model` :
-      `Same event hash on ${group.runs} of ${group.runs} guest runs`)
+    const match = `Same event hash on ${group.runs} of ${total} guest runs`
+    checks.push(modelMatch ? `${match} and on the host model` : match)
+  }
+  if (group && total && group.runs < total) {
+    const missing = total - group.runs
+    checks.push(`${missing} guest ${missing === 1 ? 'run' : 'runs'} missing or rejected`)
   }
   return checks
 }
@@ -62,7 +67,7 @@ export function receiptView(reduced: MediaQueryList): View & { refresh(): void }
     const checks = node('ul', '', 'slip-checks')
     for (const line of receiptChecks(replay)) {
       const item = node('li', '')
-      const tick = node('span', '✓')
+      const tick = node('span', line.endsWith('missing or rejected') ? '×' : '✓')
       tick.setAttribute('aria-hidden', 'true')
       item.append(tick, node('span', line))
       checks.append(item)

@@ -363,6 +363,7 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#ledger-facts')).toContainText('evidence/bench/bench-20261211T065311Z/frames.jsonl')
     await expect(page.locator('.panel-step')).toHaveCount(6)
     await expect(page.locator('#rt-pid')).toHaveText('22147102')
+    await expect(page.locator('#lede-replay')).toBeHidden()
     await page.locator('.panel-step').nth(2).click()
     await expect(page.locator('#fault-hash')).toHaveText('None sent in this recorded bench')
     await expect(page.locator('#fault-press-row')).toBeHidden()
@@ -376,6 +377,20 @@ test.describe('Twin panel', () => {
     await expect(page.locator('#rt-pid')).toHaveText('6094878')
     expect(local).toEqual([])
     expect(problems).toEqual([])
+  })
+
+  test('does not credit a browser without its answer record', async ({ page }) => {
+    await page.route('**/bench/index.json', async (route) => {
+      const data = await (await route.fetch()).json()
+      delete data.benches[0].fkey.panel_source
+      data.benches[0].fkey.answer = null
+      await route.fulfill({ json: data })
+    })
+    await page.goto('/panel?source=replay')
+    await page.locator('.panel-step').nth(1).click()
+    await expect(page.locator('#fault-wait')).toContainText('warpd recorded the request')
+    await expect(page.locator('#ledger-facts')).not.toContainText('browser pressed')
+    await expect(page.locator('#lede-replay')).toBeHidden()
   })
 
   test('plays the steps by itself, and falls back to the bench when no bridge answers', async ({ page }) => {
@@ -433,7 +448,8 @@ test('connects to a live bridge from Setup, shows its frames, and says when the 
     await page.locator('#bridge-address').fill(`http://127.0.0.1:${port}`)
     await page.locator('#bridge-form button').click()
     await expect(page.locator('#stream-state')).toHaveText('LIVE')
-    // The lede's replay sentence (F pressed, virtual day 3,652) describes the recording, not this bench.
+    await expect(page.locator('.panel-lede')).toBeHidden()
+    await expect(page.locator('#aged-restarts')).toHaveText('0')
     await expect(page.locator('#lede-replay')).toBeHidden()
     await expect(page.locator('#rt-pid')).toHaveText('4101')
     await expect(page.locator('#aged-pid')).toHaveText('4202')
@@ -627,14 +643,25 @@ test.describe('Twin panel with reduced motion', () => {
 })
 
 test.describe('Judge guide', () => {
+  test('keeps the terminal check available without the guest index', async ({ page }) => {
+    await page.route('**/counted-3/index.json', (route) => route.fulfill({ status: 404 }))
+    await page.goto('/judge')
+    await page.locator('a[href="/evidence#counted-command"]').click()
+    await expect(page.locator('#evidence-status')).toContainText('404')
+    await expect(page.locator('#counted-command code')).toContainText('tools/verify_evidence.py --counted --runs')
+    await page.goto('/?shutter=off')
+    await expect(page.locator('#clock-source')).toContainText('REFERENCE MODEL')
+  })
+
   test('checks the guest logs on the page and leads with the guest and the twins', async ({ page }, info) => {
     const problems = watch(page)
     await page.goto('/judge')
     await expect(page.locator('#judge-check')).toHaveText('✓ 15 of 15 QNX guest logs pass in this browser.', { timeout: 30_000 })
     await expect(page.locator('.stop h2 a').first()).toHaveAttribute('href', '/evidence#guest')
     await expect(page.locator('.stop h2 a').nth(1)).toHaveAttribute('href', '/panel')
-    await expect(page.locator('#judge-source')).toContainText('15 counted logs. The default on every page.')
-    await expect(page.locator('#judge-source')).toContainText('Shown only when you switch to the host model.')
+    await expect(page.locator('#judge-source')).toContainText('15 counted logs. This guide and Evidence check all of them.')
+    await expect(page.locator('#judge-source')).toContainText('Home switches to the model automatically if no guest replay passes.')
+    await expect(page.locator('#judge-source')).toContainText('The Twin panel replays a separate development bench.')
     await expectNoSidewaysScroll(page)
     await shot(page, info.project.name, 'judge')
     await expectAccessible(page)

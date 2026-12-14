@@ -19,6 +19,12 @@ export interface FKeyPress {
   /** Planted presses the bench sent to be refused. */
   refused: number
 }
+
+export function panelPressed(press: FKeyPress): boolean {
+  return Boolean(press.answer?.trim() && press.source.endsWith('/fkey.json') &&
+    press.panelSource === press.source.replace(/fkey\.json$/, 'browser/answers.json'))
+}
+
 /** How one aged run ended, read from its own log and the bench's build, start and exit records. */
 export interface AgedRun {
   runId: string
@@ -113,6 +119,7 @@ export function readBenches(index: unknown): Bench[] {
     requireThat(events[0]?.type === 'hello' && events.filter((event) => event.type === 'hello').length === 1,
       'A bench replay starts with one hello')
     requireThat(/^QNX /.test(events[0].guest_uname), 'The bench frames do not name a QNX guest')
+    openingEnd(events)
     const records = value.records.map((record: unknown): BenchRecord => {
       requireThat(isObject(record) && typeof record.name === 'string' && typeof record.source === 'string' &&
         typeof record.text === 'string', 'Invalid bench record')
@@ -163,11 +170,12 @@ export function benchStory(bench: Bench): BenchStory {
     }
     if (!story.aged) {
       if (event.state === 'ALIVE') story.aged = { before: event, stopped: false, newPid: false, newBinary: false }
-    } else if (event.state === 'STOPPED') {
+    } else if (event.state === 'STOPPED' && story.fault?.twin === 'aged' &&
+      event.restarts === story.aged.before.restarts && (event.pid === null || event.pid === story.aged.before.pid)) {
       story.aged.stopped = true
     } else if (event.state === 'ALIVE' && story.aged.stopped && event.restarts > story.aged.before.restarts) {
       story.aged.after = event
-      story.aged.newPid = event.pid !== null && event.pid !== story.aged.before.pid
+      story.aged.newPid = story.aged.before.pid !== null && event.pid !== null && event.pid !== story.aged.before.pid
       story.aged.newBinary = event.exe_sha256 !== null && event.exe_sha256 !== story.aged.before.exe_sha256
     }
   }
@@ -211,19 +219,27 @@ export function fixedRestart(bench: Bench, event: PanelEvent): AgedRun | undefin
   return run?.build === 'fixed' && run.exeSha256 === event.exe_sha256 ? run : undefined
 }
 
+function openingEnd(events: PanelEvent[]): number {
+  const alive = new Set<string>()
+  // The opening step takes every frame up to the first change: the fault, a stop, or the watchdog going down.
+  let index = 0
+  while (index + 1 < events.length) {
+    const next = events[index + 1]
+    const opening = (next.type === 'twin' && next.state === 'ALIVE' && next.restarts === 0) ||
+      (next.type === 'watchdog' && next.state === 'UP' && !events.slice(0, index + 1).some((event) => event.type === 'watchdog'))
+    if (!opening) break
+    if (next.type === 'twin') alive.add(next.twin)
+    index++
+  }
+  requireThat(alive.has('rt') && alive.has('aged'), 'A bench must show both copies alive with zero restarts')
+  return index
+}
+
 export function benchSteps(bench: Bench): BenchStep[] {
   const steps: BenchStep[] = []
   const story = benchStory(bench)
   const watchdogTested = bench.checks?.names.some((name) => /lnwatch stopped the watchdog went DOWN/.test(name)) ?? false
-  // The opening step takes every frame up to the first change: the fault, a stop, or the watchdog going down.
-  let index = 0
-  while (index + 1 < bench.events.length) {
-    const next = bench.events[index + 1]
-    const opening = (next.type === 'twin' && next.state === 'ALIVE' && next.restarts === 0) ||
-      (next.type === 'watchdog' && next.state === 'UP' && !bench.events.slice(0, index + 1).some((event) => event.type === 'watchdog'))
-    if (!opening) break
-    index++
-  }
+  let index = openingEnd(bench.events)
   const rtPid = story.rt?.pid ?? 'unavailable'
   const agedPid = story.aged?.before.pid ?? 'unavailable'
   steps.push({ through: index, tone: 'ok', title: 'Both copies alive',
@@ -236,10 +252,14 @@ export function benchSteps(bench: Bench): BenchStep[] {
     const event = bench.events[index]
     if (event.type === 'fault' && press && !pressTold) {
       pressTold = true
-      steps.push({ through: index - 1, tone: 'ok', kind: 'press', title: `F pressed on virtual day ${press.virtualDay}`,
-        detail: "In the live panel, before the fault. warpd recorded it: the aged copy's next start runs the fixed build." })
+      const panel = panelPressed(press)
+      steps.push({ through: index - 1, tone: 'ok', kind: 'press',
+        title: `${panel ? 'F pressed' : 'Fixed build requested'} on virtual day ${press.virtualDay}`,
+        detail: panel ? "In the live panel, before the fault. warpd recorded it: the aged copy's next start runs the fixed build." :
+          "warpd recorded the request before the fault. The aged copy's next start runs the fixed build." })
     }
-    const fixed = fixedRestart(bench, event)
+    const restarted = story.aged?.after === event && story.aged.newPid
+    const fixed = restarted && fixedRestart(bench, event)
     const horizon = horizonRun(bench, event)
     if (event.type === 'fault') {
       steps.push({ through: index, tone: 'alarm', title: `Planted fault on virtual day ${virtualDay(event)}`,
@@ -254,6 +274,9 @@ export function benchSteps(bench: Bench): BenchStep[] {
     } else if (fixed && story.aged?.before.exe_sha256 && story.aged.before.exe_sha256 !== fixed.exeSha256) {
       steps.push({ through: index, tone: 'ok', kind: 'restart', title: 'ventd-aged is back on the fixed build',
         detail: `New PID ${fixed.pid}. Restarts ${event.type === 'twin' ? event.restarts : ''}. SHA-256 prefix ${fixed.exeSha256}, was ${story.aged.before.exe_sha256}.` })
+    } else if (event.type === 'twin' && event.state === 'ALIVE' && !restarted) {
+      steps.push({ through: index, tone: 'plain', title: `ventd-${event.twin} alive`,
+        detail: `PID ${event.pid ?? 'unavailable'}. Restarts ${event.restarts}.` })
     } else if (event.type === 'twin' && event.state === 'ALIVE') {
       steps.push({ through: index, tone: 'ok', title: `ventd-${event.twin} is back`,
         detail: `New PID ${event.pid ?? 'unavailable'}. Restarts ${event.restarts}.${rt}` })
