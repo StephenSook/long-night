@@ -167,10 +167,11 @@ def push(sock_path: str, local: Path, remote: str, make_exec: bool, timeout: flo
     handler = type("PushHandler", (_OneFile,), {"payload": data})
     with one_file_server(handler) as port:
         code = (
-            "import urllib.request,hashlib;"
+            "import urllib.request,hashlib,sys;"
             f"d=urllib.request.urlopen(\"http://10.0.2.2:{port}/f\",timeout=120).read();"
-            f"open(\"{remote}\",\"wb\").write(d);"
-            "print(\"SHA\",hashlib.sha256(d).hexdigest())"
+            f"f=open(\"{remote}\",\"wb\");n=f.write(d);f.close();"
+            "n==len(d) or sys.exit(\"short write\");"
+            f"print(\"SHA\",hashlib.sha256(open(\"{remote}\",\"rb\").read()).hexdigest())"
         )
         rc, out = run(sock_path, f"python3 -c '{code}'", timeout)
     if rc != 0:

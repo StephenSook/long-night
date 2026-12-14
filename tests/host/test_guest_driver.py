@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import shlex
 import subprocess
 import sys
 import unittest
@@ -78,3 +79,35 @@ class SerialTest(unittest.TestCase):
         rc, out, _, elapsed = self.shell("echo done", noisy=True)
         self.assertLess(elapsed, 1)
         self.assertEqual((rc, out), (0, "done"))
+
+
+class PushTest(unittest.TestCase):
+    def push(self, *, short=False, corrupt=False, close_error=False):
+        path = Path(__file__)
+        data = path.read_bytes()
+        writer = mock.Mock()
+        writer.write.return_value = 0 if short else len(data)
+        if close_error:
+            writer.close.side_effect = OSError("disk full")
+
+        def run(sock, command, timeout):
+            output = io.StringIO()
+            with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(data)), \
+                    mock.patch("builtins.open", side_effect=[writer, io.BytesIO(b"" if corrupt else data)]), \
+                    contextlib.redirect_stdout(output):
+                try:
+                    exec(shlex.split(command)[2], {})
+                except (OSError, SystemExit):
+                    return 1, output.getvalue()
+            return 0, output.getvalue()
+
+        with mock.patch.object(guest, "run", side_effect=run), \
+                mock.patch.object(guest, "one_file_server", return_value=contextlib.nullcontext(80)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return guest.push("", path, "/tmp/example", False, 30)
+
+    def test_push_verifies_saved_bytes(self):
+        self.assertEqual(self.push(), 0)
+        for fault in ("short", "corrupt", "close_error"):
+            with self.subTest(fault=fault):
+                self.assertNotEqual(self.push(**{fault: True}), 0)
