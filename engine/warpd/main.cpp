@@ -711,7 +711,8 @@ bool group_quiet()
 }
 
 // One real one-shot timer drives both polls; a shorter request replaces a
-// longer pending one.
+// longer pending one. Without it warpd could sleep through a release that is
+// due, so a timer that will not arm ends the run.
 void arm_poll(unsigned us)
 {
     if (poll_armed && armed_us <= us) return;
@@ -720,7 +721,12 @@ void arm_poll(unsigned us)
     std::memset(&its, 0, sizeof its);
     its.it_value.tv_sec = us / 1'000'000;
     its.it_value.tv_nsec = static_cast<long>(us % 1'000'000) * 1000;
-    if (timer_settime(poll_timer, 0, &its, nullptr) == 0) poll_armed = true;
+    if (timer_settime(poll_timer, 0, &its, nullptr) != 0) {
+        std::fprintf(stderr, "warpd: cannot arm the poll timer: %s\n", std::strerror(errno));
+        elog.void_run(elapsed(), "{\"reason\":\"warpd could not arm its poll timer\"}");
+        finish_and_exit(1);
+    }
+    poll_armed = true;
 }
 
 // --- releases -------------------------------------------------------------
@@ -1445,6 +1451,19 @@ pid_t parse_pid(const char *s)
     return static_cast<pid_t>(v);
 }
 
+// Zero would disarm the poll timer, so warpd would never look at the group again.
+unsigned parse_poll_us(const char *s)
+{
+    char *end = nullptr;
+    errno = 0;
+    unsigned long v = std::strtoul(s, &end, 10);
+    if (!std::isdigit(static_cast<unsigned char>(s[0])) || errno != 0 || *end != '\0' || v == 0 || v > 1'000'000) {
+        std::fprintf(stderr, "warpd: --poll-us needs a whole number from 1 to 1000000, got '%s'\n", s);
+        usage();
+    }
+    return static_cast<unsigned>(v);
+}
+
 void parse(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
@@ -1468,7 +1487,7 @@ void parse(int argc, char **argv)
         else if (a == "--prio") opt.priority = std::atoi(next());
         else if (a == "--runmask") opt.runmask = static_cast<unsigned>(std::strtoul(next(), nullptr, 16));
         else if (a == "--epoch") opt.real_base_ns = std::strtoull(next(), nullptr, 10) * kSecond;
-        else if (a == "--poll-us") opt.poll_us = static_cast<unsigned>(std::strtoul(next(), nullptr, 10));
+        else if (a == "--poll-us") opt.poll_us = parse_poll_us(next());
         else usage();
     }
     if ((opt.log_path == nullptr) != (opt.header_path == nullptr)) usage();
