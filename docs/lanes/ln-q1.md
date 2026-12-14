@@ -118,5 +118,3 @@ sh probes/run_p11.sh 2000                                   # on the guest, P11
 ## 10. Guest state
 
 Guest `ln` holds three processes stuck in their exit from the development runs and probes above (pids 29667355, 41943069, 42881052, all STOPPED). They hold no device and do not affect runs, which use new folders. A reboot of `ln` clears them.
-</content>
-</invoke>
