@@ -182,6 +182,7 @@ function compare(guest: Loaded[], model: Loaded[]) {
 }
 
 async function showEvidence() {
+  byId('counted-command').append(commandBlock(countedCommand, 'The full check, from the repository root. It also checks each receipt.'))
   let guest: Loaded[] = []
   try {
     guest = await loadGuestPack()
@@ -192,7 +193,6 @@ async function showEvidence() {
     const passes = guest.filter((row) => row.run && passesWindow(row.run)).length
     status.textContent = `${guest.length} QNX guest logs rebuilt and checked in this browser: ${passes} PASS, ${guest.length - passes} FAIL.`
     status.dataset.result = passes === guest.length ? 'pass' : 'fail'
-    byId('counted-command').append(commandBlock(countedCommand, 'The full check, from the repository root. It also checks each receipt.'))
   } catch (error) {
     status.textContent = `QNX guest logs unavailable. ${errorMessage(error)}`
     status.dataset.result = 'fail'

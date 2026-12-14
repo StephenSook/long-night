@@ -20,14 +20,16 @@ async function showSources() {
     const all = passes === guest.length
     check.textContent = `${all ? '✓' : '×'} ${passes} of ${guest.length} QNX guest logs pass in this browser.`
     check.dataset.result = all ? 'pass' : 'fail'
-    line('qnx-guest', `${guest.length} counted logs. The default on every page.`)
+    line('qnx-guest', `${guest.length} counted logs. This guide and Evidence check all of them. ` +
+      'Home starts with the guest logs for the two planted defects. The Twin panel replays a separate development bench.')
   } catch (error) {
     check.textContent = `× The QNX guest logs did not load. ${errorMessage(error)}`
     check.dataset.result = 'fail'
   }
   try {
     const model = await loadEvidence()
-    line('reference-model', `${model.length} ${model.length === 1 ? 'log' : 'logs'}. Shown only when you switch to the host model.`)
+    line('reference-model', `${model.length} ${model.length === 1 ? 'log' : 'logs'}. Evidence compares these with guest logs. ` +
+      'You can select the model on Home. Home switches to the model automatically if no guest replay passes.')
   } catch {
     // The model is the optional comparison. The guest line above stands without it.
   }

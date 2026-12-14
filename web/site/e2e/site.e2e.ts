@@ -627,14 +627,25 @@ test.describe('Twin panel with reduced motion', () => {
 })
 
 test.describe('Judge guide', () => {
+  test('keeps the terminal check available without the guest index', async ({ page }) => {
+    await page.route('**/counted-3/index.json', (route) => route.fulfill({ status: 404 }))
+    await page.goto('/judge')
+    await page.locator('a[href="/evidence#counted-command"]').click()
+    await expect(page.locator('#evidence-status')).toContainText('404')
+    await expect(page.locator('#counted-command code')).toContainText('tools/verify_evidence.py --counted --runs')
+    await page.goto('/?shutter=off')
+    await expect(page.locator('#clock-source')).toContainText('REFERENCE MODEL')
+  })
+
   test('checks the guest logs on the page and leads with the guest and the twins', async ({ page }, info) => {
     const problems = watch(page)
     await page.goto('/judge')
     await expect(page.locator('#judge-check')).toHaveText('✓ 15 of 15 QNX guest logs pass in this browser.', { timeout: 30_000 })
     await expect(page.locator('.stop h2 a').first()).toHaveAttribute('href', '/evidence#guest')
     await expect(page.locator('.stop h2 a').nth(1)).toHaveAttribute('href', '/panel')
-    await expect(page.locator('#judge-source')).toContainText('15 counted logs. The default on every page.')
-    await expect(page.locator('#judge-source')).toContainText('Shown only when you switch to the host model.')
+    await expect(page.locator('#judge-source')).toContainText('15 counted logs. This guide and Evidence check all of them.')
+    await expect(page.locator('#judge-source')).toContainText('Home switches to the model automatically if no guest replay passes.')
+    await expect(page.locator('#judge-source')).toContainText('The Twin panel replays a separate development bench.')
     await expectNoSidewaysScroll(page)
     await shot(page, info.project.name, 'judge')
     await expectAccessible(page)
