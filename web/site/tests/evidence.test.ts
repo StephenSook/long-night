@@ -160,6 +160,53 @@ describe('counted QNX guest pack', () => {
       return new Response(Object.hasOwn(changes, name) ? changes[name](text) : text)
     })
 
+  it.each([
+    [{}, 'PASS'],
+    [{ kind: 'uncovered', member: 0xffffffff }, 'uncovered wait'],
+    [{ kind: 'uncovered' }, 'reserved kind'],
+    [{ kind: 'void' }, 'reserved kind'],
+    [{ member: 0xffffffff }, 'reserved kind'],
+    [{ member: 1 }, 'member slots'],
+    [{ tid: 1 }, 'thread indexes'],
+    [{ detail: { nested: ['\ud800'] } }, 'lone surrogate'],
+    [{ detail: { '\udfff': true } }, 'lone surrogate'],
+  ] as const)('checks the same rehashed wrap events as Python for %j', async (change, expected) => {
+    const fixture = JSON.parse(python(`
+import contextlib, hashlib, io, json, sys, tempfile
+from pathlib import Path
+from tools.verify_evidence import canonical_event, verify_logs
+pack = Path(sys.argv[1])
+index = json.loads((pack / "index.json").read_text())
+group = next(g for g in index["cases"] if g["case"] == "wrap")
+*events, footer = map(json.loads, (pack / group["body"]).read_text().splitlines())
+events[0].update(json.loads(sys.argv[2]))
+footer["normalized_sha256"] = hashlib.sha256(b"\\n".join(map(canonical_event, events))).hexdigest()
+body = "".join(json.dumps(row) + "\\n" for row in [*events, footer])
+output = io.StringIO()
+with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(output):
+    paths = []
+    for run in group["runs"]:
+        data = (run["header"] + "\\n" + body).encode()
+        run["log_sha256"] = hashlib.sha256(data).hexdigest()
+        path = Path(folder) / Path(run["log"]).name
+        path.write_bytes(data)
+        paths.append(path)
+    passed = verify_logs(paths, counted=True)
+print(json.dumps(dict(index=index, body=body, passed=passed, output=output.getvalue())))
+`, pack, JSON.stringify(change)))
+    expect(fixture.output).toContain(expected)
+    expect(fixture.passed).toBe(expected === 'PASS')
+    const rows = await loadGuestPack(['wrap'], undefined, files({
+      'index.json': () => JSON.stringify(fixture.index),
+      'wrap.body.jsonl': () => fixture.body,
+    }))
+    expect(rows).toHaveLength(5)
+    for (const row of rows) {
+      if (fixture.passed) expect(row.run && passesWindow(row.run)).toBe(true)
+      else expect(row.error).toContain(expected)
+    }
+  })
+
   it('rebuilds all 15 logs to the bytes on their receipts and recomputes each hash', async () => {
     const transferred = vi.fn()
     const rows = await loadGuestPack(undefined, transferred, files())

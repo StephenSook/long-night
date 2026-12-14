@@ -99,7 +99,7 @@ function readHeader(line: string): RunHead {
 }
 
 /** Reads the event lines and the result line. `lines` starts at the log's second line. */
-async function readBody(lines: string[]): Promise<RunBody> {
+async function readBody(lines: string[], counted = false): Promise<RunBody> {
   requireThat(lines.length >= 1, 'Missing header or result footer')
   const events: RunEvent[] = []
   const canonical: string[] = []
@@ -107,6 +107,7 @@ async function readBody(lines: string[]): Promise<RunBody> {
   let last = -1n
   let firstFailure: bigint | null = null
   let sawVoid = false
+  let sawUncovered = false
   for (let index = 0; index < lines.length - 1; index++) {
     try {
       const record = readRecord(lines[index])
@@ -115,6 +116,13 @@ async function readBody(lines: string[]): Promise<RunBody> {
       requireThat(uint(seq) && uint(vns) && uint(member) && uint(tid), 'Invalid event coordinates')
       requireThat(seq > previousSeq && vns >= last, 'Event order is invalid')
       requireThat(nonempty(kind) && object(detail), 'Invalid event kind or detail')
+      const warpd = member === 0xffffffffn
+      requireThat((kind === 'void' || kind === 'uncovered') === warpd,
+        'The reserved kind and warpd member slot must go together')
+      if (counted && !warpd) {
+        requireThat(member === 0n, 'Unexpected member slots in a counted run')
+        requireThat(tid === 0n, 'Unexpected thread indexes in a counted run')
+      }
       if (kind === 'table_used') {
         requireThat(uint(detail.used) && uint(detail.capacity) &&
           detail.capacity > 0n && detail.used <= detail.capacity, 'Invalid table occupancy')
@@ -124,6 +132,7 @@ async function readBody(lines: string[]): Promise<RunBody> {
         firstFailure ??= vns
       }
       sawVoid ||= kind === 'void'
+      sawUncovered ||= kind === 'uncovered'
       events.push({ vns, kind, detail })
       canonical.push(canonicalEvent(record))
       previousSeq = seq
@@ -146,6 +155,7 @@ async function readBody(lines: string[]): Promise<RunBody> {
   }
   requireThat(outcome !== 'NO_FAILURE' || firstFailure === null, 'NO_FAILURE has a fail event')
   requireThat(!sawVoid || outcome === 'VOID', 'Void event requires a VOID result')
+  requireThat(!sawUncovered || outcome === 'VOID', 'An uncovered wait requires a VOID result')
   const digest = await sha256(new TextEncoder().encode(canonical.join('\n')))
   requireThat(digest === footer.normalized_sha256, 'normalized_sha256 mismatch')
   return { outcome, failure, last, digest, events }
@@ -308,7 +318,7 @@ export async function loadGuestPack(
     try {
       if (download.status === 'rejected') throw download.reason
       const text = utf8.decode(download.value)
-      shared = { bytes: download.value, text, body: await readBody(splitLines(text)) }
+      shared = { bytes: download.value, text, body: await readBody(splitLines(text), true) }
     } catch (error) {
       shared = { error: errorMessage(error) }
     }
