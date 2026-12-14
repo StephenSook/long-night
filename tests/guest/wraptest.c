@@ -311,7 +311,24 @@ static int t_timer_getoverrun(void)
     if (sigismember(&pending, SIGUSR1)) return fail("a second signal is pending");
     if ((n = timer_getoverrun(t)) != 4) return fail("overrun %d after 5 expirations, expected 4", n);
     if ((n = timer_getoverrun(t)) != 0) return fail("overrun %d when read again, expected 0", n);
-    return at(MONO0 + NS + 5 * NS + 500000000ULL);
+    if (at(MONO0 + NS + 5 * NS + 500000000ULL)) return 1;
+    if (timer_delete(t) != 0) return fail("timer_delete errno %d", errno);
+    /* With an SA_SIGINFO handler the kernel queues every signal it is sent. A
+     * timer still leaves one, and the rest are overruns. */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_signal;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGUSR1, &sa, NULL);
+    struct sigevent ev;
+    SIGEV_SIGNAL_CODE_INIT(&ev, SIGUSR1, 0, SI_MINAVAIL);
+    if (timer_create(CLOCK_MONOTONIC, &ev, &t) != 0) return fail("timer_create errno %d", errno);
+    if (arm(t, NS, NS)) return 1;
+    if (clock_nanosleep(CLOCK_MONOTONIC, 0, &rq, NULL) != 0) return fail("sleep interrupted");
+    int taken = 0;
+    for (; sigpending(&pending) == 0 && sigismember(&pending, SIGUSR1); taken++) sigwait(&set, &sig);
+    n = timer_getoverrun(t);
+    return taken == 1 && n == 4 ? 0 : fail("SA_SIGINFO: %d signals and overrun %d after 5 expirations, expected 1 and 4", taken, n);
 }
 
 static int t_timer_delete(void)

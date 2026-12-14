@@ -168,7 +168,8 @@ struct VTimer {
     rcvid_t rcvid = 0; // from the message that created it; used for MsgDeliverEvent
     struct sigevent event{};
     std::int32_t signo = 0;   // the signal event raises, 0 if it raises none
-    bool signalled = false;   // it has raised that signal at least once
+    bool to_thread = false;   // that signal goes to one thread (SIGEV_SIGNAL_THREAD)
+    bool unanswered = false;  // it raised that signal, and no read since has found it taken
     std::uint64_t expiry = 0; // absolute elapsed; 0 = disarmed
     std::uint64_t interval = 0;
     std::uint32_t overrun = 0; // expirations while signo was still pending, since timer_getoverrun last read them
@@ -188,6 +189,8 @@ std::priority_queue<Due, std::vector<Due>, DueLater> heap;
 std::unordered_map<std::uint64_t, Park> parks;   // token -> park
 std::set<std::pair<pid_t, std::int32_t>> parked; // (pid, tid) now held by warpd
 std::map<std::pair<pid_t, std::int32_t>, VTimer> timers;
+using SignalKey = std::tuple<pid_t, std::int32_t, bool>; // a member, a signal number, sent to a thread
+std::set<SignalKey> foreign_signals; // seen pending, and not raised by a live virtual timer
 std::set<std::tuple<std::uint32_t, std::uint32_t, unsigned>> uncovered_seen;
 std::uint64_t next_token = 1;
 std::uint32_t next_slot = 0;
@@ -795,19 +798,82 @@ bool stale(const Due &d)
     return true;
 }
 
-// True if signo is pending for the member: on the process, or on one of its
-// threads (SIGEV_SIGNAL_THREAD).
-bool signal_pending(const Member &m, int signo)
+enum class Pending { no, yes, unreadable };
+
+// Whether the timer's signal waits to be taken by its member: on the process,
+// or for a SIGEV_SIGNAL_THREAD event on one of its threads. *queues: the
+// program handles it with SA_SIGINFO, so the kernel queues every copy sent.
+Pending signal_pending(const Member &m, const VTimer &t, bool *queues)
 {
     procfs_info pi;
     std::memset(&pi, 0, sizeof pi);
-    if (devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr) != EOK) return false;
-    if (sigismember(&pi.sig_pending, signo) == 1) return true;
+    if (devctl(m.ctl_fd, DCMD_PROC_INFO, &pi, sizeof pi, nullptr) != EOK) return Pending::unreadable;
+    *queues = sigismember(&pi.sig_queue, t.signo) == 1;
+    if (!t.to_thread) return sigismember(&pi.sig_pending, t.signo) == 1 ? Pending::yes : Pending::no;
     procfs_status st;
     std::memset(&st, 0, sizeof st);
-    for (st.tid = 1; tid_status(m.ctl_fd, st) == EOK; st.tid++)
-        if (sigismember(&st.sig_pending, signo) == 1) return true;
-    return false;
+    for (st.tid = 1;; st.tid++) {
+        int r = tid_status(m.ctl_fd, st);
+        if (r == ESRCH) return Pending::no; // past the last thread
+        if (r != EOK) return Pending::unreadable;
+        if (sigismember(&st.sig_pending, t.signo) == 1) return Pending::yes;
+    }
+}
+
+void void_signal(const VTimer &t, const char *why)
+{
+    std::fprintf(stderr, "warpd: signal %d of a virtual timer: %s\n", static_cast<int>(t.signo), why);
+    if (elog.voided()) return;
+    char head[80];
+    std::snprintf(head, sizeof head, "{\"member\":%" PRIu32 ",\"reason\":", t.member);
+    std::string detail = head;
+    evlog::escape_into(detail, std::string("a virtual timer's signal: ") + why);
+    std::snprintf(head, sizeof head, ",\"signal\":%d}", static_cast<int>(t.signo));
+    detail += head;
+    elog.void_run(elapsed(), detail);
+}
+
+// A timer that raises a signal has expired. Returns true if warpd should send
+// the signal, false if this expiration is an overrun.
+//
+// The kernel's own timers each keep one pending signal, however the program
+// handles it, and count what expires meanwhile. Copies sent with MsgDeliverEvent do
+// not behave like that (tests/guest/timer_compare.c): with SA_SIGINFO the kernel
+// queues every copy, and without it all pending copies of one number, whoever
+// sent them, become one. So warpd sends nothing while the timer's last signal
+// is pending. procfs does not say who raised a pending signal, so when another
+// source of the same number may be pending too, and warpd cannot give what the
+// kernel would, the run is VOID. Limit: one raised by kill or sigqueue after
+// the timer's own was taken looks like the timer's own.
+bool signal_due(const std::pair<pid_t, std::int32_t> &key, VTimer &t)
+{
+    const SignalKey sig{t.pid, t.signo, t.to_thread};
+    auto m = members.find(t.pid);
+    bool queues = false;
+    Pending pending = m == members.end() ? Pending::unreadable : signal_pending(m->second, t, &queues);
+    if (pending == Pending::unreadable) {
+        void_signal(t, "could not read whether the last one is still pending");
+        return true;
+    }
+    bool others = foreign_signals.count(sig) != 0;
+    for (auto &[k, u] : timers) {
+        if (k == key || SignalKey{u.pid, u.signo, u.to_thread} != sig) continue;
+        if (pending == Pending::no) u.unanswered = false;
+        others = others || u.unanswered;
+    }
+    if (pending == Pending::no) {
+        foreign_signals.erase(sig);
+        t.unanswered = true;
+        return true;
+    }
+    if (t.unanswered && !others) {
+        if (t.overrun < DELAYTIMER_MAX) t.overrun++;
+        return false;
+    }
+    if (t.unanswered || !queues) void_signal(t, "another source of the same signal may be pending with it");
+    if (!others) foreign_signals.insert(sig);
+    t.unanswered = true;
+    return true;
 }
 
 // Releases at most one entry. Returns true if it released one.
@@ -845,18 +911,8 @@ bool release_one()
     }
     for (auto &[key, t] : timers) {
         if (t.member != d.member || key.second != d.timer_id || t.token != d.token) continue;
-        if (t.signo != 0) {
-            // The event still goes out: the kernel holds one pending copy of it, so
-            // the member takes one signal either way. Limit: procfs does not say
-            // who raised a pending signal, so if two timers share a signal number
-            // and the member has taken only one of the two signals, the other can
-            // be counted against the wrong timer.
-            auto mt = members.find(t.pid);
-            if (t.signalled && t.overrun < DELAYTIMER_MAX && mt != members.end() && signal_pending(mt->second, t.signo))
-                t.overrun++;
-            t.signalled = true;
-        }
-        if (SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
+        bool send = SIGEV_GET_TYPE(&t.event) != SIGEV_NONE && (t.signo == 0 || signal_due(key, t));
+        if (send && MsgDeliverEvent(t.rcvid, &t.event) == -1) {
             // If delivery fails the expiry is lost and the member never hears
             // its timer, so the run is VOID. On QNX 8.0 delivery through the
             // saved rcvid still works after the thread that armed the timer
@@ -880,7 +936,7 @@ bool release_one()
         if (t.interval != 0) {
             t.expiry = t.interval > UINT64_MAX - t.expiry ? UINT64_MAX : t.expiry + t.interval;
             push_timer(key, t);
-        } else { // one-shot, or the next expiry lies past the end of 64-bit virtual time
+        } else {
             t.expiry = 0;
             t.token = 0;
         }
@@ -1100,6 +1156,7 @@ void drop_member(pid_t pid)
         }
     }
     for (auto t = timers.begin(); t != timers.end();) t = t->first.first == pid ? timers.erase(t) : std::next(t);
+    std::erase_if(foreign_signals, [pid](const SignalKey &s) { return std::get<0>(s) == pid; });
     if (it->second.ctl_fd >= 0) close(it->second.ctl_fd);
     hello_ocbs.erase(it->second.hello_ocb);
     members.erase(it);
@@ -1329,6 +1386,7 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         t.rcvid = ctp->rcvid;
         t.event = in.timer.event;
         t.signo = in.timer.signo;
+        t.to_thread = (in.timer.flags & WARP_TIMER_TO_THREAD) != 0;
         timers[{m->pid, id}] = t;
         out.timer.id = id;
         return devctl_reply(ctp, msg, out);
@@ -1347,6 +1405,9 @@ int on_timer(resmgr_context_t *ctp, io_devctl_t *msg, int dcmd, union warp_msg i
         return devctl_reply(ctp, msg, out);
     }
     if (dcmd == DCMD_WARP_TIMER_DEL) {
+        bool queues = false; // unused here
+        if (t.unanswered && signal_pending(*m, t, &queues) != Pending::no)
+            foreign_signals.insert({t.pid, t.signo, t.to_thread}); // its signal outlives it
         timers.erase(it); // its heap entry goes stale
         return devctl_reply(ctp, msg, out);
     }

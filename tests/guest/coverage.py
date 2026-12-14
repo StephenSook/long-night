@@ -63,6 +63,19 @@ UNWRAPPED_TIMED = ("Not wrapped. For a future deadline set through TimerTimeout 
                    "TIMER_ABSTIME and passes the remaining virtual time to the kernel as a relative timeout. The wait "
                    "uses real time. warpd marks the run VOID if a scan sees it. A short wait can escape the scan "
                    "(docs/ASSUMPTIONS.md).")
+# What a COVERED row does not promise.
+LIMITS = {
+    **dict.fromkeys(FILES["warp_wait.c"],
+                    "exact for single-thread members (the counted shape): the thread parks on warpd until the virtual "
+                    "deadline, so something another process makes ready during the wait is seen at the deadline, not at "
+                    "once."),
+    "timer_getoverrun":
+        "exact when the timer is the only source of its signal. If another timer, kill() or sigqueue() raises the same "
+        "blocked signal, the kernel keeps both and warpd cannot, so warpd voids the run when it sees them pending "
+        "together. It cannot see every case: one raised by kill() or sigqueue() after the timer's own signal was taken "
+        "is counted as the timer's. After sigwait() takes a signal that was already pending, the QNX 8.0 kernel can "
+        "count the next expirations as overruns and raise nothing. libwarp raises the next one.",
+}
 UNCOVERED = [
     ("TimerTimeout, a future timeout on another kernel call",
      "TimerTimeout and TimerTimeout_r keep only the sleep form (_NTO_TIMEOUT_NANOSLEEP) and an immediate or "
@@ -216,10 +229,8 @@ def main(argv: list[str]) -> int:
         row = {"wrapper": w, "status": "COVERED" if covered else "UNCOVERED", "file": f"libwarp/{FILE_OF[w]}",
                "green_log": green.relative_to(ROOT).as_posix(), "red_mutant_log": red.relative_to(ROOT).as_posix(),
                "static_hit": static.relative_to(ROOT).as_posix(), "mutant_leaves_out": chain}
-        if w in FILES["warp_wait.c"]:
-            row["limit"] = ("exact for single-thread members (the counted shape): the thread parks on warpd until "
-                            "the virtual deadline, so something another process makes ready during the wait is "
-                            "seen at the deadline, not at once.")
+        if w in LIMITS:
+            row["limit"] = LIMITS[w]
         if len(chain) > 1:
             row["note"] = (f"libc's own {w} reaches {', '.join(chain[1:])} through its PLT, so the red run's mutant "
                            f"leaves those out too. The red run shows the test fails on libc's real-time path; it does "

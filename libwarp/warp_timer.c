@@ -139,6 +139,7 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
     int type = SIGEV_GET_TYPE(&m.timer.event);
     if (type == SIGEV_SIGNAL || type == SIGEV_SIGNAL_CODE || type == SIGEV_SIGNAL_THREAD)
         m.timer.signo = m.timer.event.sigev_signo;
+    if (type == SIGEV_SIGNAL_THREAD) m.timer.flags = WARP_TIMER_TO_THREAD;
 #ifndef WARP_PLANTED_NO_REGISTER /* planted build only (libwarp/Makefile): the registration left out */
     if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE) {
         if (MsgRegisterEvent(&m.timer.event, warp_fd()) == -1) {
@@ -239,7 +240,8 @@ WARP_API int timer_gettime(timer_t id, struct itimerspec *value)
  * count sets it to 0, arming the timer does not, and a pulse timer (pulses
  * queue) has none. One difference: once a program has taken a signal that was
  * already pending with sigwait, the QNX 8.0 kernel can count the next
- * expirations as overruns and raise nothing. Here the next one raises its signal. */
+ * expirations as overruns and raise nothing. Here the next one raises its signal.
+ * Where another source raises the same signal, see signal_due in engine/warpd. */
 #ifndef WARP_OMIT_timer_getoverrun
 WARP_API int timer_getoverrun(timer_t id)
 {
