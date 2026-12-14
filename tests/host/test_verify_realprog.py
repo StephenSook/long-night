@@ -65,6 +65,20 @@ class RealProgramRulesTest(unittest.TestCase):
         self.assertIsNone(self.problem("mqtt-v2.2.0", run_events("mqtt-v2.2.0")))
         self.assertIsNone(self.problem("mqtt-v2.3.0", run_events("mqtt-v2.3.0", None)))
 
+    def test_connected_must_match_the_program_and_transport(self):
+        for key, value in (("coremqtt", "v2.3.0"), ("send_bytes_per_call", 100), ("keep_alive_s", 1)):
+            with self.subTest(key=key):
+                events = run_events("mqtt-v2.2.0")
+                events[0]["detail"][key] = value
+                self.assertIn("connected", self.problem("mqtt-v2.2.0", events))
+
+    def test_daily_samples_must_be_at_the_reported_day(self):
+        events = run_events("mqtt-v2.3.0", None)
+        for e in events:
+            if e["kind"] == "uptime":
+                e["vns"] = 0
+        self.assertIn("uptime", self.problem("mqtt-v2.3.0", events))
+
     def test_v220_rules(self):
         early = run_events("mqtt-v2.2.0", 4_294_940_000)  # before the bug's span
         self.assertIn("outside", self.problem("mqtt-v2.2.0", early))
@@ -107,7 +121,9 @@ class RealProgramRulesTest(unittest.TestCase):
         binaries = {"mqtt-uptime-v2.2.0": "1" * 64, "mqtt-uptime-v2.3.0": "2" * 64}
         (self.dir / "surface-check.txt").write_text(
             "".join(f"file: build-qnx/realprog/{n} sha256 {h}\n" for n, h in binaries.items())
-            + "exit: 0\n--- output ---\nx: PASS\n--- end ---\n")
+            + "exit: 0\n--- output ---\n"
+            + "".join(f"build-qnx/realprog/{n}: PASS\n" for n in binaries)
+            + "--- end ---\n")
         runs = []
         for case, fail in (("mqtt-v2.2.0", FAIL_MS), ("mqtt-v2.3.0", None)):
             for i in range(5):
@@ -121,10 +137,21 @@ class RealProgramRulesTest(unittest.TestCase):
                              "real-launch warpd --runmask 8 --admit-only 123 --exit-when-empty\n"
                              "warpd: reader self-test passed (x)\n"
                              f"real-status /tmp/ln/b/{run_id}.jsonl prog={exit_code} warpd=0\n--- end ---\n")
+                spec = RUNDEF["cases"][case]
+                footer = json.loads(path.read_text().splitlines()[-1])
                 runs.append({"case": case, "run_id": run_id, "log": str(path),
                              "log_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                              "failure_vns": FAIL_MS * 10**6 if fail else None, "launch_problems": [],
                              "launch_transcript": str(t), "launch_transcript_sha256": hashlib.sha256(t.read_bytes()).hexdigest(),
+                             "code_sha": "a" * 40, "guest_uname": "QNX test",
+                             "qemu_cmd_sha256": hashlib.sha256(b"qemu-system-x86_64").hexdigest(),
+                             "failure_day": round(FAIL_MS * 10**6 / DAY_NS, 6) if fail else None,
+                             "events": footer["events"], "normalized_sha256": footer["normalized_sha256"],
+                             "outcome": footer["outcome"], "guest_rc": 0, "verify_rc": 0,
+                             "program_argv": [spec["binary"], *spec["args"]],
+                             "prog_exit": spec["exit"], "warpd_exit": 0,
+                             "warp_run_argv": "--lib /tmp/ln/b/libwarp.so --member 0 --events --one-thread".split(),
+                             "warpd_argv": "--runmask 8 --admit-only 123 --exit-when-empty".split(),
                              "binary_sha256": binaries})
         return runs
 
@@ -149,6 +176,33 @@ class RealProgramRulesTest(unittest.TestCase):
         self.assertFalse(self.check(runs[:5] + [runs[0]] + runs[6:]))
         missing = dict(runs[0], outcome="MISSING")
         self.assertFalse(self.check([missing] + runs[1:]))
+
+    def test_receipt_must_agree_with_log_plan_and_transcript(self):
+        runs = self.receipts()
+        for key, value in (("code_sha", "0" * 40), ("outcome", "NO_FAILURE"), ("guest_rc", 1),
+                           ("program_argv", ["mqtt-uptime-v2.3.0", "--days", "1"]), ("prog_exit", 1),
+                           ("warpd_exit", 1), ("warp_run_argv", []), ("warpd_argv", []),
+                           ("normalized_sha256", "0" * 64), ("failure_vns", 42), ("events", 1)):
+            with self.subTest(key=key):
+                self.assertFalse(self.check([{**runs[0], key: value}, *runs[1:]]))
+        extra = dict(runs[0], case="other", run_id="extra", log="extra.jsonl")
+        self.assertFalse(self.check([*runs, extra]))
+
+    def test_missing_log_and_false_control_failure_give_verdicts(self):
+        runs = self.receipts()
+        with self.subTest("missing log"):
+            self.assertFalse(self.check([dict(runs[0], log=str(self.dir / "missing")), *runs[1:]]))
+        with self.subTest("control"):
+            self.assertFalse(self.check([*runs[:-1], dict(runs[-1], failure_vns=42)]))
+
+    def test_surface_check_needs_one_pass_per_binary(self):
+        runs = self.receipts()
+        path = self.dir / "surface-check.txt"
+        header, output = path.read_text().split("--- output ---\n")
+        for body in ("", output.replace("v2.3.0", "v2.2.0")):
+            with self.subTest(body=body):
+                path.write_text(header + "--- output ---\n" + body)
+                self.assertFalse(self.check(runs))
 
     def test_surface_check_must_name_the_binaries_used(self):
         runs = self.receipts()

@@ -187,14 +187,20 @@ class HttpTest(BridgeTestCase):
         # The helper starts a long sleep of its own and never finishes. On the
         # timeout the whole group is killed, and no helper ever held the
         # bridge's sockets, so a new bridge can bind the same port at once.
-        marker = f"{30 + self.port % 7}.{self.port % 97}"
+        marker = f"30.{self.port}"
         helper = self.bench / "stuck-date.sh"
         helper.write_text(f"#!/bin/sh\nsleep {marker} &\nsleep {marker}\n")
         helper.chmod(0o755)
         self.start("--date-command", str(helper))
-        time.sleep(3.0)  # past the 2 s limit
-        left = subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True, text=True).stdout.split()
-        self.assertEqual(left, [], "the helper's own child outlived the timeout")
+        lookup = ["pgrep", "-f", f"(^|/)sleep 30[.]{self.port}$"]
+        time.sleep(0.5)
+        started = subprocess.run(lookup, capture_output=True, text=True)
+        time.sleep(2.5)  # past the 2 s limit
+        left = subprocess.run(lookup, capture_output=True, text=True)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertTrue(started.stdout.split(), "the helper never started its child")
+        self.assertEqual(left.returncode, 1, left.stderr or left.stdout)
+        self.assertEqual(left.stdout.split(), [], "the helper's own child outlived the timeout")
         self.stop()
         self.start()  # the same port, straight away
         self.assertTrue(self.exchange(b"GET /snapshot.json HTTP/1.1\r\n\r\n").startswith(b"HTTP/1.1 200 "))

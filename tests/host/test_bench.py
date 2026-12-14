@@ -10,10 +10,13 @@ import contextlib
 import io
 import json
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
@@ -212,16 +215,18 @@ class LockTest(unittest.TestCase):
 
 class CleanTreeTest(unittest.TestCase):
     def test_the_bench_inputs_are_checked_for_uncommitted_changes(self):
-        # dirty_bench_files() asks git about exactly the files the bench uploads
-        # or runs; on a clean checkout it reports none.
-        self.assertIsInstance(dirty_bench_files(), list)
-        target = ROOT / "config" / "slm" / "longnight.xml"
-        original = target.read_text()
-        try:
-            target.write_text(original.replace("45f", "44f", 1))
-            self.assertIn("config/slm/longnight.xml", dirty_bench_files())
-        finally:
-            target.write_text(original)
+        name = "config/slm/longnight.xml"
+        with tempfile.TemporaryDirectory() as tmp, patch("bench.ROOT", Path(tmp)):
+            target = Path(tmp) / name
+            target.parent.mkdir(parents=True)
+            target.write_bytes((ROOT / name).read_bytes())
+            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+            subprocess.run(["git", "add", "--", name], cwd=tmp, check=True)
+            subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                            "commit", "--no-gpg-sign", "-qm", "Track bench input"], cwd=tmp, check=True)
+            self.assertEqual(dirty_bench_files(), [])
+            target.write_text(target.read_text() + "\n")
+            self.assertEqual(dirty_bench_files(), [name])
 
 
 class CommittedBenchTest(unittest.TestCase):

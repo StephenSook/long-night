@@ -103,11 +103,22 @@ describe.each(pages)('%s link preview', (file) => {
     expect(html.match(/property="og:title"/g)).toHaveLength(1)
   })
 
+  it('labels the planted defect in both image descriptions', () => {
+    expect(html).toMatch(/property="og:image:alt" content="[^"]*planted defect/i)
+    expect(html).toMatch(/name="twitter:image:alt" content="[^"]*planted defect/i)
+  })
+
   it('uses the page title and description, which say prototype and not a medical device', () => {
     const title = /<title>([^<]+)<\/title>/.exec(html)?.[1] ?? ''
     expect(html).toContain(`<meta property="og:title" content="${title}">`)
     expect(/property="og:description" content="([^"]+)"/.exec(html)?.[1]).toMatch(/Prototype, not for real-world use\..*[Nn]ot a medical device\./)
   })
+})
+
+it('labels the planted defect on the preview and checks the aged state before capture', () => {
+  const capture = read('e2e/og.e2e.ts')
+  expect(capture).toContain('Replay of a QNX guest log · Planted defect')
+  expect(capture.split('const clock =')[0]).toContain("locator('#twin-aged-chip')).toHaveAttribute('data-state', 'ALIVE')")
 })
 
 it('ships the link preview image at the size the tags state', () => {

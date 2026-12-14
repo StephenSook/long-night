@@ -1,5 +1,5 @@
 import { gsap } from 'gsap'
-import type { Entry, Loaded, Run, RunEvent } from '../evidence'
+import { passesWindow, type Entry, type Loaded, type Run, type RunEvent } from '../evidence'
 import { lastAt, positionAtTime, rangeMax, samples, stackState, stopTime, timeAtPosition, weekNs } from '../replay-model'
 
 export interface Replay {
@@ -14,9 +14,9 @@ export interface Replay {
 export function replaysFrom(rows: Loaded[]): Replay[] {
   return rows.flatMap((row): Replay[] => {
     const { entry, run } = row
-    if (!entry.replay || !run || run.outcome === 'VOID' || run.case === 'none' || run.failure === null) return []
+    if (!entry.replay || !run || !passesWindow(run) || run.case === 'none' || run.failure === null) return []
     if (entry.source !== 'qnx-guest') return [{ entry, run }]
-    const siblings = rows.filter((other) => other.entry.source === 'qnx-guest' && other.run?.case === run.case)
+    const siblings = rows.filter((other) => other.entry.source === 'qnx-guest' && other.run?.case === run.case && passesWindow(other.run))
     return [{ entry, run, group: { runs: siblings.length, hashes: new Set(siblings.map((other) => other.run?.digest)).size } }]
   })
 }

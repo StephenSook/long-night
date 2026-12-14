@@ -40,15 +40,22 @@ class GuardsTest(unittest.TestCase):
         shutil.copytree(ROOT / "scenarios", self.root / "scenarios")
         evidence = ROOT / "evidence/forecast/calibration.json"
         self.write("evidence/forecast/calibration.json", evidence.read_text(encoding="utf-8"))
+        self.write("README.md", "No markers here.")
+        with self.subTest("empty"):
+            self.assertEqual(self.cli("numbers.py", "--check").returncode, 1)
         self.write("README.md", "Day <!-- n:table_day -->170.67<!-- /n -->.\n")
         self.write("docs/example.md", "<!-- n:table_capacity -->4,096<!-- /n -->")
         self.write("web/page.html", "<!-- n:wrap_day_6 -->248.551348<!-- /n -->")
         forecast = "<!-- n:forecast_final_block_hits -->"
         hits = published_values()["forecast_final_block_hits"]
         self.write("docs/FORECAST.md", f"{forecast}{hits}<!-- /n -->")
+        with self.subTest("incomplete"):
+            self.assertEqual(self.cli("numbers.py", "--check").returncode, 1)
+        for name in ("FORECAST.md", "SCENARIOS.md"):
+            self.write(f"docs/copy-{name}", (ROOT / "docs" / name).read_text())
         control = self.cli("numbers.py", "--check")
         self.assertEqual(control.returncode, 0, control.stdout + control.stderr)
-        self.assertIn("checked 4 marker", control.stdout)
+        self.assertIn("checked 32 marker", control.stdout)
         self.write("docs/FORECAST.md", f"{forecast}{int(hits) + 1}<!-- /n -->")
         red = self.cli("numbers.py", "--check")
         self.assertEqual(red.returncode, 1, red.stdout + red.stderr)
@@ -106,12 +113,28 @@ class GuardsTest(unittest.TestCase):
         self.assertEqual(len(scan(self.root)), 12)
 
     def test_guest_source_folders_are_scanned(self):
-        for folder in ("engine/warpd", "ventd", "probes", "libwarp", "tests/guest"):
+        folders = ("engine/warpd", "ventd", "probes", "libwarp", "tests/guest",
+                   "realprog/coremqtt/glue", "docs/codelab/src")
+        for folder in folders:
             self.write(f"{folder}/fixture.c", "Interrupt" + "Attach(1);")
         self.write("tools/fixture.py", "Interrupt" + "Attach(1)")
         found = scan(self.root)
-        self.assertEqual(len(found), 5, found)
+        self.assertCountEqual([f.split(":")[0] for f in found], [f"{d}/fixture.c" for d in folders])
         self.assertFalse(any(f.startswith("tools/") for f in found))
+
+    def test_missing_tracked_files_do_not_count_toward_scan_floor(self):
+        self.copy_tool("check_repo.py")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        files = [f"sample{i}" for i in range(5)]
+        for name in files:
+            self.write(name, "sample")
+        subprocess.run(["git", "add", "--", *files], cwd=self.root, check=True)
+        self.assertEqual(self.cli("check_repo.py").returncode, 0)
+        for name in files:
+            (self.root / name).unlink()
+        result = self.cli("check_repo.py")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("walked only 0 files", result.stderr)
 
     def test_interrupt_attach_thread_and_event_are_allowed(self):
         self.write("engine/fixture.c", "Interrupt" + "AttachThread(1, 0);\nInterrupt" + "AttachEvent(1, &ev, 0);\n")

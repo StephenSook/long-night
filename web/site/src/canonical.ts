@@ -28,6 +28,11 @@ export function parseLine(line: string): unknown {
     }
     expect(end)
   }
+  function decodeString(token: string): string {
+    const decoded: string = JSON.parse(token)
+    if (/[\ud800-\udfff]/u.test(decoded)) throw new Error('String holds a lone surrogate escape')
+    return decoded
+  }
   function value(): Json {
     const token = take()
     if (token === '{') {
@@ -35,7 +40,7 @@ export function parseLine(line: string): unknown {
       list('}', () => {
         const key = take()
         if (!key.startsWith('"')) throw new Error('Expected a JSON key')
-        const decoded: string = JSON.parse(key)
+        const decoded = decodeString(key)
         if (Object.hasOwn(entries, decoded)) throw new Error(`Duplicate JSON key: ${decoded}`)
         expect(':')
         entries[decoded] = value()
@@ -49,7 +54,7 @@ export function parseLine(line: string): unknown {
     }
     if (token === 'null') return null
     if (token === 'true' || token === 'false') return token === 'true'
-    if (token.startsWith('"')) return JSON.parse(token) as string
+    if (token.startsWith('"')) return decodeString(token)
     if (/^-?\d/.test(token)) return /[.eE]/.test(token) ? Number(token) : BigInt(token)
     throw new Error('Expected a JSON value')
   }

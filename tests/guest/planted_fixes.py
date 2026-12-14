@@ -345,10 +345,11 @@ def t_pingpong(args) -> int:
                         footer["outcome"] == "NO_FAILURE" and verdict(p) == "NO_FAILURE")]
         rc |= finish(p, "pingpong", f"{args.label} {label}".strip(), checks)
         if all(ok for _, ok in checks[:2]):
-            tally.setdefault(label, []).append(right)
+            parker_first = [role for role, _ in wakes] == ["parker", "a"]
+            tally.setdefault(label, []).append(parker_first if label == "old warpd" else right)
     old, new = tally.get("old warpd", []), tally.get("current warpd", [])
-    summary = [(f"the defect shows on the old warpd: parker first in {old.count(False)} of {len(old)} runs",
-                old.count(False) >= 1),
+    summary = [(f"the defect shows on the old warpd: parker first in {old.count(True)} of {len(old)} runs",
+                old.count(True) >= 1),
                (f"the current warpd keeps the order in {new.count(True)} of {args.repeat} runs",
                 len(new) == args.repeat and all(new))]
     for name, ok in summary:
@@ -401,6 +402,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--admit", default="--admit-only",
                     help="warpd admission option for the admit and spawn tests ('' for none)")
     args = ap.parse_args(argv)
+    if args.repeat < 1:
+        print("planted_fixes: --repeat must be at least 1")
+        return 2
     return TESTS[args.test](args)
 
 

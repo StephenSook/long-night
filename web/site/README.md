@@ -51,8 +51,8 @@ machine. See the [panel protocol](../../docs/PANEL-PROTOCOL.md).
 To add a bench, add one entry to `benches.json` (its id, a title, its
 folder under `evidence/`, the small text records to show, and the receipts
 file if it has one). Then run, from the repository root,
-`python3 -m web.site.scripts.bench_evidence`. The first entry is the one
-the panel opens on. The script keeps state frames only (hello, twin, fault,
+`python3 -m web.site.scripts.bench_evidence`. The panel opens on
+the bench named in `default`. The script keeps state frames only (hello, twin, fault,
 watchdog) and refuses a guest date frame. A fault frame that carries a
 receipt hash shows it on the card. A forecast interval in the frame is kept in
 the record and left off the card. A restarted

@@ -102,24 +102,38 @@ QNX SDP 8.0 has Linux and Windows host tools only. Create a Linux x86_64 Docker 
    python3 -I engine/build.py
    ```
 
-3. Boot the guest from a folder that holds the quickstart disk as a copy-on-write `overlay.qcow2`, with the quickstart `ifs.bin` one level up. The counted `ventd`, multi-process and forecast logs record this executable name and these arguments (`qemu_cmd`). The coreMQTT runs used a separate 2 GB guest, and their logs record its command:
+3. Configure the guest. Create `.private/guest.env` in the repo (gitignored). Set `QNX_GUEST_SOCK` to the absolute path of `serial.sock` in the guest folder. Set `QNX_GUEST_USER` and `QNX_GUEST_PASS` for that guest. Check that any exported values point to the same guest.
+
+   For either image, boot from the guest folder. Then run `python3 -I tools/guest.py wait-boot` from the repo to log in before running any checks.
+
+   Put the quickstart disk overlay `overlay.qcow2` in the guest folder and the quickstart `ifs.bin` one level up. For our own image, first set `GUEST` to the absolute path of the guest folder and run these commands from the repo:
+
+   ```sh
+   python3 -I tools/build_ifs_ln.py --out "$GUEST/ifs-ln.bin"
+   shasum -a 256 "$GUEST/ifs-ln.bin" | cut -d" " -f1 > "$GUEST/launch-kernel.sha256"
+   ```
+
+   Run this command in the guest folder. For our own image, replace `-kernel ../ifs.bin` with `-kernel ifs-ln.bin`. The counted `ventd`, multi-process and forecast logs record the quickstart command (`qemu_cmd`). The coreMQTT logs record the command for a separate 2 GB guest.
 
    ```sh
    qemu-system-x86_64 -smp 4 -cpu max -m 4G -drive file=overlay.qcow2,if=ide,id=drv0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22,hostfwd=tcp:127.0.0.1:8091-:8080 -device virtio-net-pci,netdev=net0,mac=52:54:00:cf:bf:02 -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 -kernel ../ifs.bin -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial-boot.log,logappend=off -serial chardev:ser0 -monitor unix:monitor.sock,server=on,wait=off -display none -daemonize -pidfile qemu.pid
    ```
 
-   To test our own boot image instead, build it, save its hash beside it, boot it with `-kernel <guest folder>/ifs-ln.bin`, then run the boot check. The check refuses an image whose hash file is missing or wrong, so it cannot test a different image by mistake:
+4. From the repo, log in to either image:
 
    ```sh
-   python3 -I tools/build_ifs_ln.py --out <guest folder>/ifs-ln.bin
-   shasum -a 256 <guest folder>/ifs-ln.bin | cut -d" " -f1 > <guest folder>/launch-kernel.sha256
-   python3 -I tests/guest/boot_check.py --expect pass --image <guest folder>/ifs-ln.bin   # after the boot
+   python3 -I tools/guest.py wait-boot
    ```
 
-4. Run on the guest, booted from the quickstart image. (Our own image starts the twin bench by itself, and the trial runner refuses to start while `/dev/warp` is in use.) Put `QNX_GUEST_SOCK` (the path of `serial.sock`), `QNX_GUEST_USER` and `QNX_GUEST_PASS` in `.private/guest.env` (gitignored), then:
+   **Our image** starts the twin bench on boot. Check the image and save the result in a new folder. The check compares the image hash with the one saved at launch.
 
    ```sh
-   python3 -I tools/guest.py wait-boot           # logs in and prints the QNX version
+   python3 -I tests/guest/boot_check.py --expect pass --image "$GUEST/ifs-ln.bin" --evidence-dir "evidence/boot-recheck-$(date -u +%Y%m%dT%H%M%SZ)"
+   ```
+
+   **Quickstart image** only. The trial runner needs `/dev/warp` to be free.
+
+   ```sh
    python3 -I engine/run_counted.py --smoke      # a trial set, written to .private/smoke/, never counted
    python3 -I engine/run_counted.py --forecast --out "evidence/forecast-recheck-$(date -u +%Y%m%dT%H%M%SZ)"   # the forecast seeds again, in a new folder
    python3 -I tests/guest/bench.py --trial       # the twin bench under SLM, written to .private/bench-trial/, bridge on 127.0.0.1:8091

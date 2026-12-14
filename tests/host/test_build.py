@@ -1,4 +1,6 @@
 """engine/build.py builds the pinned commit's tree, whatever happens to HEAD meanwhile."""
+import fcntl
+import hashlib
 import importlib.util
 import io
 import json
@@ -94,6 +96,31 @@ class BuildSourceTest(unittest.TestCase):
         self.assertEqual(self.run_build(["--worktree"]), 0)
         self.assertEqual((self.root / "build-qnx/engine/warpd").read_bytes(), b"dirty")
         self.assertIsNone(self.record())
+
+    def test_record_hashes_the_archive_even_if_the_published_file_changes(self):
+        extract = tarfile.TarFile.extractall
+
+        def replace_warpd(tar, *args, **kwargs):
+            extract(tar, *args, **kwargs)
+            (self.root / "build-qnx/engine/warpd").write_bytes(b"dirty")
+
+        with mock.patch.object(tarfile.TarFile, "extractall", replace_warpd):
+            self.assertEqual(self.run_build([]), 0)
+        self.assertEqual(self.record()["artifacts"]["build-qnx/engine/warpd"], hashlib.sha256(b"A").hexdigest())
+
+    def test_all_build_modes_lock_publication(self):
+        extract = tarfile.TarFile.extractall
+
+        def check_lock(tar, *args, **kwargs):
+            extract(tar, *args, **kwargs)
+            with (self.root / "build-qnx/.build.lock").open("a") as other:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        with mock.patch.object(tarfile.TarFile, "extractall", check_lock):
+            for args in ([], ["engine"], ["--worktree"]):
+                with self.subTest(args=args):
+                    self.assertEqual(self.run_build(args), 0)
 
     def test_a_failed_make_leaves_no_record(self):
         self.assertEqual(self.run_build([]), 0)

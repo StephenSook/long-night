@@ -35,6 +35,14 @@ from host.refmodel import DAY_NS, HOUR_NS, scenario
 TOKEN = re.compile(r"<!--\s*(n:.*?|/n\s*)-->", re.DOTALL)
 KEY = re.compile(r"n:([a-z][a-z0-9_]*)\s*")
 FORMATS = {".md", ".markdown", ".html", ".htm"}
+REQUIRED_MARKERS = {
+    "permanent_alarms_per_hour", "table_capacity", "table_hour", "table_day_4", "wrap_counter_bits",
+    "tick_ms", "wrap_ticks", "wrap_day_4", "fixed_days", "transient_draw_modulus", "transient_lifetime_hours",
+    "forecast_development_runs", "forecast_development_block_hits", "forecast_development_block_coverage",
+    "forecast_development_mean_width", "forecast_development_iid_hits", "forecast_final_runs",
+    "forecast_final_block_hits", "forecast_final_block_coverage", "forecast_final_wilson_low",
+    "forecast_final_wilson_high", "forecast_final_mean_width", "forecast_final_iid_hits", "forecast_final_iid_coverage",
+}
 
 
 def published_values(root: Path = ROOT) -> dict[str, str]:
@@ -90,6 +98,7 @@ def check(root: Path) -> bool:
         paths.extend(path for path in (root / directory).rglob("*")
                      if path.suffix.lower() in FORMATS and path.is_file())
     values = published_values(root)
+    seen = set()
     errors = count = 0
     for path in sorted(paths):
         text = path.read_text(encoding="utf-8")
@@ -109,6 +118,7 @@ def check(root: Path) -> bool:
                 continue
             name = KEY.fullmatch(opening[1])
             key = name[1] if name else opening[1]
+            seen.add(key)
             actual = text[opening.end():token.start()]
             expected = values.get(key)
             count += 1
@@ -122,6 +132,9 @@ def check(root: Path) -> bool:
         if opening is not None:
             print(f"{path.relative_to(root)}: unclosed number marker")
             errors += 1
+    for key in sorted(REQUIRED_MARKERS - seen):
+        print(f"numbers: missing number marker {key}")
+        errors += 1
     print(f"numbers: checked {count} marker(s), {errors} error(s)")
     return errors == 0
 
@@ -165,6 +178,25 @@ def _horizon_day(root: Path, logs: list[str], what: str) -> str:
     return f"{int(day):,}"
 
 
+def _failure_day(root: Path, runs: list[dict], case: str) -> Decimal:
+    from tools.verify_evidence import read_run
+    from tools.verify_realprog import read_log
+
+    times = set()
+    for record in runs:
+        path = root / record["log"]
+        if case.startswith("mqtt-"):
+            result = read_log(path, {case})["result"]
+            failure = result["failure_vns"] if result["outcome"] == "FAIL_DETECTED" else None
+        else:
+            run = read_run(path)
+            failure = run.failure_vns if run.case == case else None
+        if failure is None:
+            raise ValueError(f"{path}: no failure for {case}")
+        times.add(failure)
+    return Decimal(_only(times, f"{case} failure")) / DAY_NS
+
+
 def headline_values(root: Path = ROOT) -> dict[str, str]:
     """Every headline number, computed from the committed evidence it comes from."""
     counted = _runs(root, "evidence/counted-3/runs.json")
@@ -172,8 +204,8 @@ def headline_values(root: Path = ROOT) -> dict[str, str]:
     for run in counted:
         cases.setdefault(run["case"], []).append(run)
     per_case = _only({len(runs) for runs in cases.values()}, "counted-3 runs per case")
-    table = Decimal(_only({run["failure_vns"] for run in cases["table"]}, "counted-3 table failure")) / DAY_NS
-    wrap = Decimal(_only({run["failure_vns"] for run in cases["wrap"]}, "counted-3 wrap failure")) / DAY_NS
+    table = _failure_day(root, cases["table"], "table")
+    wrap = _failure_day(root, cases["wrap"], "wrap")
     multi = _runs(root, "evidence/counted-mp/runs.json")
     multi_cases: dict[str, int] = {}
     for run in multi:
@@ -181,7 +213,7 @@ def headline_values(root: Path = ROOT) -> dict[str, str]:
     mqtt = _runs(root, "evidence/real-program/coremqtt/runs.json")
     bug = [run for run in mqtt if run["case"] == "mqtt-v2.2.0"]
     fixed_release = [run for run in mqtt if run["case"] == "mqtt-v2.3.0"]
-    mqtt_day = Decimal(_only({run["failure_vns"] for run in bug}, "coreMQTT v2.2.0 failure")) / DAY_NS
+    mqtt_day = _failure_day(root, bug, "mqtt-v2.2.0")
     last, _ = _log_end(root / fixed_release[0]["log"])
     wrappers = json.loads((root / "docs/coverage.json").read_text(encoding="utf-8"))["wrappers"]
     statuses = [row["status"] for row in wrappers]

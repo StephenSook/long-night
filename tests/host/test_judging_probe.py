@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from tools.judging_probe import IMAGE, PAGES, probe
+from tools.judging_probe import IMAGE, PAGES, check_image, probe
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "web/site"
@@ -32,6 +32,16 @@ class CleanUrls(SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+class ShareImage(unittest.TestCase):
+    def test_png_header_without_image_data_fails(self):
+        png = (SITE / "public/art/og.png").read_bytes()
+        with mock.patch("tools.judging_probe.fetch") as fetch, contextlib.redirect_stdout(io.StringIO()):
+            fetch.return_value = (200, "image/png", png)
+            self.assertTrue(check_image("https://example.org"))
+            fetch.return_value = (200, "image/png", png[:24])
+            self.assertFalse(check_image("https://example.org"))
 
 
 class JudgingProbe(unittest.TestCase):

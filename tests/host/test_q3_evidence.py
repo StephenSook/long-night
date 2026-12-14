@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
+from ability import checks as ability_checks  # noqa: E402
 from bench import ENDED, STOPPED_BY_BENCH, classify_aged_runs  # noqa: E402
 
 EVIDENCE = ROOT / "evidence"
@@ -89,9 +90,17 @@ class BootAndAbilityEvidenceTest(unittest.TestCase):
         self.assertEqual(passed, {"pass": 0, "warp-missing": 11, "not-our-image": 10})
 
     def test_the_ability_drop_has_a_red_and_a_green(self):
-        results = [json.loads(p.read_text()) for p in (EVIDENCE / "ability").glob("*/result.json")]
+        results = list((EVIDENCE / "ability").glob("*/result.json"))
         self.assertTrue(results)
-        self.assertTrue(all(r["rc"] == 0 and all(c["pass"] for c in r["checks"]) for r in results))
+        for path in results:
+            result = json.loads(path.read_text())
+            self.assertEqual(result["rc"], 0)
+            expected = ability_checks((path.parent / "red.txt").read_text(),
+                                      (path.parent / "green.txt").read_text())
+            self.assertEqual({name.split(":")[0] for name, _ in expected}, {"red", "green"})
+            self.assertCountEqual([c["name"] for c in result["checks"]], [name for name, _ in expected])
+            self.assertTrue(all(ok for _, ok in expected))
+            self.assertTrue(all(c["pass"] is True for c in result["checks"]))
 
 
 class NoTokenTest(unittest.TestCase):

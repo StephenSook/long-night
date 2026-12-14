@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { replaysFrom } from '../src/home/player'
+import { receiptChecks } from '../src/home/receipt'
 import { dayNs, formatDay, loadEvidence, loadGuestPack, passesWindow, readRun, replayLabel, sourceLabel, type Run } from '../src/evidence'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -56,6 +58,40 @@ for record in (header, event, footer):
     expect(run.last).toBe(2n ** 64n - 1n)
     expect(run.events[0].detail['10']).toBe(2n ** 64n + 1n)
     expect(run.digest).toBe(JSON.parse(log.split('\n').at(-1) ?? '').normalized_sha256)
+  })
+
+  it('does not replay or compare a model failure outside its window', async () => {
+    const changed = python(`
+import hashlib, json, sys
+from pathlib import Path
+from tools.verify_evidence import canonical_event, DAY_NS
+header, *events, footer = map(json.loads, Path(sys.argv[1]).read_text().splitlines())
+events[-1]["vns"] = footer["failure_vns"] = 250 * DAY_NS
+footer["normalized_sha256"] = hashlib.sha256(b"\\n".join(map(canonical_event, events))).hexdigest()
+for row in [header, *events, footer]:
+    print(json.dumps(row))
+`, resolve(logs, names[1]))
+    const run = await readRun(changed)
+    expect(passesWindow(run)).toBe(false)
+    const entry = { file: names[1], repo: names[1], source: 'reference-model', replay: true } as const
+    expect.soft(replaysFrom([{ entry, run }]).length).toBe(0)
+
+    const slot = { textContent: '' }
+    vi.stubGlobal('fetch', async (path: string) => new Response(path.endsWith(names[1]) ? changed :
+      readFileSync(resolve(logs, path.slice('/evidence/'.length)), 'utf8')))
+    vi.stubGlobal('location', { hash: '' })
+    const element = () => ({ dataset: {}, setAttribute() {}, append() {}, addEventListener() {} })
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => id === 'model-wrap' ? slot : element(),
+      createElement: element,
+    })
+    try {
+      await import('../src/evidence-page')
+      await vi.waitFor(() => expect(slot.textContent).not.toBe(''), { timeout: 5000 })
+      expect(slot.textContent).toContain('The model failed its day rule.')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('rejects changed events, duplicate keys, malformed input and a forged result', async () => {
@@ -160,6 +196,55 @@ describe('counted QNX guest pack', () => {
       return new Response(Object.hasOwn(changes, name) ? changes[name](text) : text)
     })
 
+  it.each([
+    [{}, 'PASS'],
+    [{ kind: '\u0085\u001c' }, 'event kind or detail'],
+    [{ kind: '\ufeff' }, 'PASS'],
+    [{ kind: 'uncovered', member: 0xffffffff }, 'uncovered wait'],
+    [{ kind: 'uncovered' }, 'reserved kind'],
+    [{ kind: 'void' }, 'reserved kind'],
+    [{ member: 0xffffffff }, 'reserved kind'],
+    [{ member: 1 }, 'member slots'],
+    [{ tid: 1 }, 'thread indexes'],
+    [{ detail: { nested: ['\ud800'] } }, 'lone surrogate'],
+    [{ detail: { '\udfff': true } }, 'lone surrogate'],
+  ] as const)('checks the same rehashed wrap events as Python for %j', async (change, expected) => {
+    const fixture = JSON.parse(python(`
+import contextlib, hashlib, io, json, sys, tempfile
+from pathlib import Path
+from tools.verify_evidence import canonical_event, verify_logs
+pack = Path(sys.argv[1])
+index = json.loads((pack / "index.json").read_text())
+group = next(g for g in index["cases"] if g["case"] == "wrap")
+*events, footer = map(json.loads, (pack / group["body"]).read_text().splitlines())
+events[0].update(json.loads(sys.argv[2]))
+footer["normalized_sha256"] = hashlib.sha256(b"\\n".join(map(canonical_event, events))).hexdigest()
+body = "".join(json.dumps(row) + "\\n" for row in [*events, footer])
+output = io.StringIO()
+with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(output):
+    paths = []
+    for run in group["runs"]:
+        data = (run["header"] + "\\n" + body).encode()
+        run["log_sha256"] = hashlib.sha256(data).hexdigest()
+        path = Path(folder) / Path(run["log"]).name
+        path.write_bytes(data)
+        paths.append(path)
+    passed = verify_logs(paths, counted=True)
+print(json.dumps(dict(index=index, body=body, passed=passed, output=output.getvalue())))
+`, pack, JSON.stringify(change)))
+    expect(fixture.output).toContain(expected)
+    expect(fixture.passed).toBe(expected === 'PASS')
+    const rows = await loadGuestPack(['wrap'], undefined, files({
+      'index.json': () => JSON.stringify(fixture.index),
+      'wrap.body.jsonl': () => fixture.body,
+    }))
+    expect(rows).toHaveLength(5)
+    for (const row of rows) {
+      if (fixture.passed) expect(row.run && passesWindow(row.run)).toBe(true)
+      else expect(row.error).toContain(expected)
+    }
+  })
+
   it('rebuilds all 15 logs to the bytes on their receipts and recomputes each hash', async () => {
     const transferred = vi.fn()
     const rows = await loadGuestPack(undefined, transferred, files())
@@ -226,6 +311,19 @@ print(run.digest, passes_window(run))
     await expect(loadGuestPack(['wrap'], undefined, files({
       'index.json': (text) => text.replace('evidence/counted-3/wrap/wrap-1', 'evidence/counted-3/wrap/../wrap-1'),
     }))).rejects.toThrow('Invalid guest log path')
+  })
+
+  it('keeps a rejected receipt in the guest total on Home', async () => {
+    const rows = await loadGuestPack(['table'], undefined, files({
+      'index.json': (text) => {
+        const index = JSON.parse(text)
+        for (const group of index.cases) group.runs[4].log_sha256 = '0'.repeat(64)
+        return JSON.stringify(index)
+      },
+    }))
+    expect(rows[4].error).toContain('receipt')
+    expect(receiptChecks(replaysFrom(rows)[0])).toContain('Same event hash on 4 of 5 guest runs')
+    expect(receiptChecks(replaysFrom(rows)[0])).toContain('1 guest run missing or rejected')
   })
 
   it('reports a missing body as a transfer failure and keeps the other case', async () => {

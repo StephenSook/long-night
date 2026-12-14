@@ -205,6 +205,8 @@ export class PanelLink {
   private decoder = new TextDecoder('utf-8', { fatal: true })
   private buffer = ''
   private lastBytes: number
+  private lastSeq = { rt: -1, aged: -1 }
+  private alive: Partial<Record<TwinName, Twin>> = {}
 
   constructor(now: number) {
     this.lastBytes = now
@@ -241,6 +243,17 @@ export class PanelLink {
         } else {
           requireField(this.state !== 'CONNECTING', 'Expected hello first')
           requireField((this.state === 'REPLAY') === (event.mode === 'REPLAY'), 'Source changed within a connection')
+        }
+        if (event.type === 'twin' && event.state === 'ALIVE') {
+          const previous = this.alive[event.twin]
+          if (previous && (event.restarts > previous.restarts ||
+            (previous.pid !== null && event.pid !== null && event.pid !== previous.pid))) {
+            this.lastSeq[event.twin] = -1
+          }
+          this.alive[event.twin] = event.pid === null && previous ? { ...event, pid: previous.pid } : event
+        } else if (event.type === 'breath') {
+          requireField(event.seq > this.lastSeq[event.twin], 'Breath sequence out of order')
+          this.lastSeq[event.twin] = event.seq
         }
         apply(event)
       }

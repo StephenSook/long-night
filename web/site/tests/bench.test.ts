@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { benchSteps, benchStory, readBenches, showsRestart, virtualDay } from '../src/bench'
@@ -62,6 +63,28 @@ describe('recorded twin benches', () => {
     expect(benchSteps(untested)[4].detail).toBe('The bridge saw no fresh beat.')
   })
 
+  it('requires both copies alive with zero restarts before the first change', () => {
+    for (const end of [1, 2]) {
+      const partial = index()
+      partial.benches[0].frames.length = end
+      expect(() => readBenches(partial)).toThrow('both copies')
+      expect(() => benchSteps({ ...fkey, events: fkey.events.slice(0, end) })).toThrow('both copies')
+    }
+    const startedLate = index()
+    startedLate.benches[0].frames[2].data.restarts = 1
+    expect(() => readBenches(startedLate)).toThrow('both copies')
+  })
+
+  it.each([5, 6])('does not credit a fault moved to frame %i after the stop', (position) => {
+    const events = [...fkey.events]
+    const [fault] = events.splice(4, 1)
+    expect(fault.type).toBe('fault')
+    events.splice(position, 0, fault)
+    const late = { ...fkey, events }
+    expect(showsRestart(benchStory(late))).toBe(false)
+    expect(benchSteps(late).map((step) => step.title).join(' ')).not.toContain('is back')
+  })
+
   it('does not claim a restart the frames do not show', () => {
     const cut = { ...watchdogBench, events: watchdogBench.events.filter((event) => !(event.type === 'twin' && event.restarts > 0)) }
     expect(showsRestart(benchStory(cut))).toBe(false)
@@ -86,6 +109,33 @@ describe('recorded twin benches', () => {
 })
 
 describe('the F-key bench, the default replay', () => {
+  it.each([['defect', 'wrap'], ['twin', 'rt']])('rejects a fault with a mismatched %s before publishing', (key, value) => {
+    const result = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from web.site.scripts.bench_evidence import ROOT, CONFIG, aged_runs, read_frames
+entry = next(b for b in json.loads(CONFIG.read_text())["benches"] if b["id"] == sys.argv[1])
+folder = ROOT / entry["dir"]
+receipt = next(r for r in json.loads((ROOT / entry["receipts"]).read_text())["runs"] if r["run_id"] == entry["id"])
+frames = read_frames(folder / "frames.jsonl")
+next(f for f in frames if f["event"] == "fault")["data"][sys.argv[2]] = sys.argv[3]
+try:
+    aged_runs(folder, ROOT, receipt, frames)
+except ValueError as error:
+    print(error)
+`, fkey.id, key, value], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' })
+    expect(result).toContain('fault must match the aged run')
+  })
+
+  it('describes the request without a browser claim when the bench sent it', () => {
+    const data = index()
+    const press = data.benches[0].fkey
+    delete press.panel_source
+    press.answer = null
+    const step = benchSteps(readBenches(data)[0]).find((step) => step.kind === 'press')
+    expect(step?.title).toContain('Fixed build requested')
+    expect(step?.detail).not.toContain('live panel')
+  })
+
   it('carries the recorded press and both aged runs, read from the bench records', () => {
     expect(fkey.title).toBe('F key, then the fixed build to virtual day 3,652')
     expect(fkey.fkey).toEqual({

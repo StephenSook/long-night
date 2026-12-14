@@ -18,7 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # Every folder of C or C++ that runs on the guest. tools/ is left out: it
 # holds the patterns themselves, and its Python never runs on the guest.
-SOURCE_DIRS = {"src", "libwarp", "tests", "engine", "ventd", "probes"}
+SOURCE_DIRS = {"src", "libwarp", "tests", "engine", "ventd", "probes",
+               "realprog/coremqtt/glue", "docs/codelab/src"}
 EVIDENCE_DIRS = {"docs", "evidence"}
 BANNED = {
     "APS": re.compile(r"\bSchedCtl\s*\(\s*SCHED_APS\w*\b"),
@@ -124,6 +125,7 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
 
     for directory, dirs, files in os.walk(root):
         relative = Path(directory).relative_to(root)
+        source = any(relative.is_relative_to(folder) for folder in SOURCE_DIRS)
         if not relative.parts or relative.parts[0] not in EVIDENCE_DIRS:
             dirs[:] = sorted(d for d in dirs if (d == ".github" or not d.startswith((".", "build-")))
                              and d not in {"__pycache__", "build", "dist", "node_modules", "out", "venv"})
@@ -131,7 +133,7 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
             path = Path(directory) / filename
             top = path.relative_to(root).parts[0]
             build = is_build_file(path)
-            if top not in SOURCE_DIRS | EVIDENCE_DIRS | FIELD_DIRS and not build:
+            if not source and top not in EVIDENCE_DIRS | FIELD_DIRS and not build:
                 continue
             if path.is_symlink():
                 continue
@@ -139,7 +141,7 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
             if b"\0" in raw:
                 continue
             text = raw.decode("utf-8", errors="replace")
-            if top in SOURCE_DIRS:
+            if source:
                 sources += path.suffix.lower() in C_SUFFIXES
                 for name, pattern in BANNED.items():
                     for match in pattern.finditer(text):
@@ -147,7 +149,7 @@ def scan_counted(root: Path) -> tuple[list[str], int]:
             if build:
                 for match in BUILD_FLAG.finditer(text):
                     report("-std=gnu++20", match.start())
-            if top in EVIDENCE_DIRS | SOURCE_DIRS | FIELD_DIRS:
+            if source or top in EVIDENCE_DIRS | FIELD_DIRS:
                 for match in REAL_TIME_COUNT.finditer(text):
                     report(f"real-time count {match[1]} with a value", match.start())
                 for key, offset in private_fields(text, path.suffix.lower() in PROSE_SUFFIXES):

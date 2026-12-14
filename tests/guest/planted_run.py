@@ -69,6 +69,8 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
     if lib is not None:
         pushes["libwarp.so"] = lib
     binaries = {name: sha256(path) for name, path in pushes.items()}
+    if guest("run", "--timeout", "30", "--", "mkdir -p /tmp/ln").returncode != 0:
+        raise SystemExit("planted: could not make /tmp/ln on the guest")
     for name, path in pushes.items():
         if guest("push", str(path), f"/tmp/ln/{name}", "--exec").returncode != 0:
             raise SystemExit(f"planted: push of {name} failed")
@@ -102,6 +104,8 @@ def run_planted(program: str, scenario: str, timeout: float = 120, warpd: Path |
            f"{wait_dev}; {extra} "
            f"wait $L; echo \"member exit $?\"; wait $W; echo \"warpd exit $?\"")
     res = guest("run", "--timeout", str(int(timeout)), "--", cmd, timeout=timeout)
+    if res.returncode:
+        raise SystemExit(f"planted: guest command failed with exit {res.returncode}")
     out = (out_dir or ROOT / "evidence" / "planted") / f"{run_id}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     if guest("pull", log_remote, str(out)).returncode != 0 or out.stat().st_size == 0:

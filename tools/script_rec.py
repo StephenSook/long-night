@@ -23,6 +23,7 @@ Menlo and SF fonts.
 from __future__ import annotations
 
 import argparse
+import codecs
 import re
 import struct
 import subprocess
@@ -31,6 +32,7 @@ from pathlib import Path
 
 HDR = struct.Struct("<QQII")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Za-z0-9]")
+PARTIAL_ANSI = re.compile(r"\x1b(?:\[[0-9;?]*|[()])?\Z")
 
 WIDTH, HEIGHT = 2560, 1440
 MARGIN, PAD = 96, 56
@@ -66,9 +68,17 @@ class Screen:
 
     def __init__(self) -> None:
         self.lines, self.col = [""], 0
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.pending = ""
 
     def feed(self, raw: bytes) -> None:
-        for ch in ANSI.sub("", raw.decode("utf-8", "replace")):
+        text = self.pending + self.decoder.decode(raw)
+        partial = PARTIAL_ANSI.search(text)
+        self.pending = partial.group() if partial else ""
+        self.write(ANSI.sub("", text.removesuffix(self.pending)))
+
+    def write(self, text: str) -> None:
+        for ch in text:
             if ch == "\n":
                 self.lines.append("")
                 self.col = 0
@@ -77,7 +87,7 @@ class Screen:
             elif ch == "\b":
                 self.col = max(0, self.col - 1)
             elif ch == "\t":
-                self.feed(b" " * (8 - self.col % 8))
+                self.write(" " * (8 - self.col % 8))
             elif ch >= " ":
                 line = self.lines[-1].ljust(self.col)
                 self.lines[-1] = line[:self.col] + ch + line[self.col + 1:]

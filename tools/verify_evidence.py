@@ -361,6 +361,9 @@ def receipt_problem(path: Path, run: Run, receipts: dict[Path, dict],
         return f"receipt binary_sha256 must hash {', '.join(RECEIPT_BINARIES)}"
     if record.get("normalized_sha256") != run.digest or record.get("outcome") != run.outcome:
         return "receipt outcome or digest differs from the log"
+    if ("failure_vns" not in record or record["failure_vns"] != run.failure_vns
+            or type(record["failure_vns"]) is not type(run.failure_vns)):
+        return "receipt failure_vns differs from the log"
     if record.get("period_ms") != COUNTED_PERIOD_MS:
         return f"receipt period_ms {record.get('period_ms')} is not the counted {COUNTED_PERIOD_MS}"
     if record["_format"] == 2:
@@ -481,6 +484,12 @@ def verify_logs(paths: list[Path], *, counted: bool = False, receipts: dict[Path
             print(f"duplicate run_id {run_id!r}: FAIL")
             ok = False
     if receipts is not None:
+        if counted and len(groups) > 1:
+            hashes = {receipts[path.resolve()]["binary_sha256"]["ventd"]
+                      for items in groups.values() for path, _ in items}
+            if len(hashes) > 1:
+                print("counted: FAIL (the cases use different ventd executables)")
+                ok = False
         # Every attempt the runner recorded for a case being checked must be
         # given, VOID ones included, so leaving a file out cannot raise the score.
         cases = {_header_case(path) or "unknown" for path in given}
@@ -789,6 +798,19 @@ def coverage_row_problem(row: dict, root: Path, code_sha: object, chains: dict |
     return None
 
 
+# These limits in tests/guest/coverage.py have no wrapper in coverage-chains.json.
+UNWRAPPED = {
+    "TimerTimeout, a future timeout on another kernel call",
+    "pthread_mutex_timedlock, its _np, _monotonic and clocklock forms, mtx_timedlock",
+    "pthread_rwlock_timedrdlock, timedwrlock, clockrdlock, clockwrlock",
+    "pthread_timedjoin, pthread_timedjoin_np, pthread_timedjoin_monotonic",
+    "sigtimedwait",
+    "cnd_timedwait, __pthread_cond_timedwait, pthread_sleepon_timedwait, intr_timed_wait",
+    "ClockCycles", "clock_gettime_mon_ns", "clock_gettime_rt_ns", "clock_gettime_ns",
+    "alarm", "setitimer", "TimerCreate", "TimerSettime", "system page reads", "static binaries",
+}
+
+
 def verify_coverage(path: Path, root: Path) -> bool:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
     rows = data.get("wrappers") if isinstance(data, dict) else None
@@ -799,15 +821,32 @@ def verify_coverage(path: Path, root: Path) -> bool:
     _require(data.get("format") == "longnight-coverage/2", "coverage register format must be longnight-coverage/2")
     chains = json.loads((root / "docs" / "coverage-chains.json").read_text(encoding="utf-8"))["chains"]
     ok = True
+    seen = set()
     for index, row in enumerate(rows, 1):
         _require(isinstance(row, dict) and row.get("status") in ("COVERED", "UNCOVERED"),
                  f"invalid status in coverage row {index}")
-        if row["status"] == "UNCOVERED":
+        name = row.get("wrapper")
+        if not _text(name) or name in seen:
+            print(f"coverage row {index}: missing or repeated wrapper name: FAIL")
+            ok = False
             continue
+        seen.add(name)
+        if row["status"] == "UNCOVERED":
+            if not _text(row.get("note")):
+                print(f"coverage row {index} ({name}): missing reason: FAIL")
+                ok = False
+            continue
+        if not _text(row.get("file")):
+            print(f"coverage row {index} ({name}): missing source file name: FAIL")
+            ok = False
         problem = coverage_row_problem(row, root, data.get("code_sha"), chains)
         if problem:
             print(f"coverage row {index} ({row.get('wrapper')}): {problem}: FAIL")
             ok = False
+    expected = set(chains) | UNWRAPPED
+    if seen != expected:
+        print(f"coverage: missing {sorted(expected - seen)}, unexpected {sorted(seen - expected)}: FAIL")
+        ok = False
     covered = sum(row["status"] == "COVERED" for row in rows)
     print(f"coverage: checked {len(rows)} wrapper row(s), {covered} COVERED: {'PASS' if ok else 'FAIL'}")
     return ok
@@ -825,11 +864,16 @@ def verify_forecast(path: Path) -> bool:
     from host.forecast import forecast_of_log
 
     plan = json.loads(FORECAST_PLAN.read_text(encoding="utf-8"))
+    planned = plan.get("seeds")
+    if (not isinstance(planned, list) or not planned or not all(_uint(seed) for seed in planned)
+            or len(set(planned)) != len(planned)):
+        print("forecast: the plan needs a nonempty list of distinct seeds: FAIL")
+        return False
     receipts = load_receipts(path)
     runs = [(target, r) for target, r in receipts.items() if r.get("run_kind") == "forecast"]
     seeds = [r.get("seed") for _, r in runs]
-    if seeds != plan["seeds"] or len(runs) != len(receipts):
-        print(f"forecast: the runs' seeds {seeds} are not the planned seeds {plan['seeds']}: FAIL")
+    if seeds != planned or len(runs) != len(receipts):
+        print(f"forecast: the runs' seeds {seeds} are not the planned seeds {planned}: FAIL")
         return False
     hits = 0
     for target, record in runs:

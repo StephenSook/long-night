@@ -47,7 +47,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests" / "guest"))
 
 from engine.run_counted import build_record_problem, git, guest, guest_env  # noqa: E402
-from bench import slog2_public  # noqa: E402
+from bench import placement_problems, slog2_public  # noqa: E402
 
 EVIDENCE = ROOT / "evidence" / "boot"
 EXPECT = {"pass": 0, "warp-missing": 11, "not-our-image": 10}
@@ -94,7 +94,11 @@ def main(argv: list[str]) -> int:
     if args.expect != "not-our-image" and args.image is None:
         print("boot_check: --image is needed for our image", file=sys.stderr)
         return 2
-    uname = guest("run", "--", "uname -a").stdout.strip()
+    identity = guest("run", "--", "uname -a")
+    uname = identity.stdout.strip()
+    if identity.returncode or not uname.startswith("QNX "):
+        print("boot_check: could not read the guest uname", file=sys.stderr)
+        return 2
     info: dict = {"guest_uname": uname}
     if args.expect == "not-our-image":
         rc, out = sh("[ -e /proc/boot/ln-image.txt ] && echo ours || echo stock")
@@ -120,7 +124,7 @@ def main(argv: list[str]) -> int:
         sidecar = args.image.with_name(args.image.name + ".manifest")
         rc, manifest = sh("cat /proc/boot/ln-image.txt")
         info["manifest"] = manifest.strip()
-        if not sidecar.exists() or sidecar.read_text().strip() != manifest.strip():
+        if rc or not sidecar.exists() or sidecar.read_text().strip() != manifest.strip():
             print("boot_check: the guest's manifest is not the one built beside that image", file=sys.stderr)
             return 2
         if f"code_sha {code_sha}" not in manifest or "build trial" in manifest:
@@ -134,18 +138,24 @@ def main(argv: list[str]) -> int:
         else:
             # The boot bench: its processes, their priorities and CPUs, and the clock server.
             rc, procs = sh("sudo -n pidin arg")
-            lines = [ln.strip() for ln in procs.splitlines() if "/proc/boot/" in ln and
-                     any(n in ln for n in ("warpd", "ventd", "lnwatch", "lnbridge", "slm -n /dev/slm_lnboot"))]
+            lines = [ln.strip() for ln in procs.splitlines()
+                     if re.match(r"^\s*\d+\s+/proc/boot/(?:warpd|ventd|lnwatch|lnbridge|slm -n /dev/slm_lnboot)\s", ln)]
             info["boot_bench"] = lines
+            collected = rc == 0 and any("/proc/boot/slm " in line for line in lines)
             rows = []
             for line in lines:
                 pid = line.split()[0]
-                _, row = sh(f"sudo -n pidin -p {pid} | tail -n +2")
-                _, mask = sh(f"sudo -n pidin -p {pid} rmasks | grep -i runmask")
-                rows.append(f"{line}\n{row.strip()}\n{mask.strip()}")
+                row_rc, report = sh(f"sudo -n pidin -p {pid}")
+                mask_rc, masks = sh(f"sudo -n pidin -p {pid} rmasks")
+                row = "\n".join(report.splitlines()[1:]).strip()
+                mask = "\n".join(m for m in masks.splitlines() if "runmask" in m.lower()).strip()
+                collected &= row_rc == mask_rc == 0 and row.startswith(pid + " ") and bool(mask)
+                rows.append(f"{line}\n{row}\n{mask}")
             info["placement"] = rows
+            collected &= not placement_problems("\n\n".join(rows).replace("/proc/boot/", ""))
             rc, warp = sh("cat /dev/warp")
             info["cat_dev_warp"] = warp.strip()
+            collected &= rc == 0 and warp.strip().startswith("virtual day ")
         command = "sudo -n /proc/boot/longnight check"
     # The guest echoes the exit status itself: on this console the status the
     # driver read back was sometimes 1 for another nonzero status.
@@ -158,9 +168,12 @@ def main(argv: list[str]) -> int:
     status = re.findall(r"^longnight-exit=(\d+)$", res.stdout, re.M)
     exit_status = int(status[0]) if len(status) == 1 else None
     if args.expect == "pass":
-        _, slog2 = sh("sudo -n slog2info -b warpd,lnwatch")
+        rc, slog2 = sh("sudo -n slog2info -b warpd,lnwatch")
         info["slog2"], dropped = slog2_public(slog2)
         info["slog2_dropped_lines"] = dropped
+        collected &= rc == 0 and dropped == 0
+        for name in ("lnwatch", "warpd"):
+            collected &= bool(re.search(rf"^{name}\.\d+ ready: ", info["slog2"], re.M))
     started = datetime.now(timezone.utc).replace(microsecond=0)
     run_id = f"boot-{args.expect}-{started.strftime('%Y%m%dT%H%M%SZ')}"
     folder = evidence / run_id
@@ -171,7 +184,7 @@ def main(argv: list[str]) -> int:
     if args.evidence_dir is not None:
         ok = ok and guest_rc == EXPECT[args.expect]
     if args.expect == "pass":
-        ok = ok and lines[-1] == "longnight check: PASS" and info.get("slog2_dropped_lines") == 0
+        ok = ok and guest_rc == 0 and lines[-1] == "longnight check: PASS" and collected
     result = {"run_id": run_id, "code_sha": code_sha, "expect": args.expect, "want_exit": EXPECT[args.expect],
               "exit": exit_status, "guest_rc": guest_rc, "pass": ok, "longnight_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               **info}

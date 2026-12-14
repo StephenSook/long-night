@@ -1,5 +1,5 @@
 import './styles/panel.css'
-import { agedRun, benchSteps, benchStory, horizonRun, loadBenches, virtualDay, type AgedRun, type Bench,
+import { agedRun, benchSteps, benchStory, horizonRun, loadBenches, panelPressed, showsRestart, virtualDay, type AgedRun, type Bench,
   type BenchStep } from './bench'
 import { alreadyRequested, fkeyView, isFKeyPress, restartLine, sendSwap, tokenKey, tokenProblem, type Press,
   type SwapAnswer } from './panel-fkey'
@@ -296,6 +296,7 @@ function reset() {
   cancel()
   hello = undefined
   recorded = false
+  ledeReplay.hidden = true
   replayBench = undefined
   connection++
   liveHello = false
@@ -330,9 +331,10 @@ function hideFault() {
 /** The recorded F press, in the fault's place until the fault arrives, then as a row on the fault card. */
 function drawPress(shown: boolean) {
   const press = shown ? replayBench?.fkey : undefined
-  faultWait.textContent = press ?
-    `F pressed in the live panel. ${press.answer ?? `warpd recorded it at virtual day ${press.virtualDay}.`}` :
-    'No fault reported so far.'
+  const panel = press && panelPressed(press)
+  byId('fault-press-label').textContent = panel ? 'F pressed' : 'Fixed build requested'
+  faultWait.textContent = !press ? 'No fault reported so far.' : panel ?
+    `F pressed in the live panel. ${press.answer}` : `warpd recorded the request at virtual day ${press.virtualDay}.`
   if (press) faultWait.dataset.kind = 'press'
   else delete faultWait.dataset.kind
   byId('fault-press-row').hidden = !press
@@ -389,8 +391,6 @@ function applyEvent(event: PanelEvent) {
         replayFile.hidden = false
       } else if (!recorded) {
         liveHello = true
-        // The lede's last sentence describes the recorded bench, not a live one.
-        ledeReplay.hidden = true
         showLink('LIVE', 'Guest connected.')
       }
       break
@@ -525,9 +525,11 @@ function drawLedger(bench: Bench) {
   if (told.watchdog.length) facts.append(fact('Watchdog', told.watchdog.join(', then ')))
   if (bench.fkey) {
     const press = bench.fkey
-    facts.append(fact('F key', `A test browser pressed F in the live panel. warpd recorded it on virtual day ${press.virtualDay}, ` +
+    const panel = panelPressed(press)
+    const request = panel ? 'A test browser pressed F in the live panel.' : 'The request was for the fixed build.'
+    facts.append(fact(panel ? 'F key' : 'Fixed build request', `${request} warpd recorded it on virtual day ${press.virtualDay}, ` +
       `before the fault. The bench also sent ${press.refused} planted presses without the right token or from inside the guest: ` +
-      `all refused. Records: ${press.panelSource ?? press.source}.`))
+      `all refused. Records: ${panel ? press.panelSource : press.source}.`))
   }
   for (const [number, run] of (bench.agedRuns ?? []).entries()) {
     const end = run.horizonDay !== null ? `reached virtual day ${run.horizonDay.toLocaleString('en-US')}` : `failed on virtual day ${run.endDay}`
@@ -593,7 +595,6 @@ async function replay(fromStep?: number) {
     window.clearTimeout(stepper)
   }
   recorded = true
-  ledeReplay.hidden = false
   showLink('REPLAY', 'Loading the recorded bench.')
   try {
     benches ??= await loadBenches(fetch, controller.signal)
@@ -601,6 +602,9 @@ async function replay(fromStep?: number) {
     const bench = benches[benchAt] ?? benches[0]
     replayBench = bench
     const steps = benchSteps(bench)
+    ledeReplay.hidden = !(benchAt === 0 && bench.fkey && panelPressed(bench.fkey) && showsRestart(benchStory(bench)) &&
+      steps.some((step) => step.kind === 'restart') && steps.at(-1)?.kind === 'horizon' &&
+      bench.agedRuns?.at(-1)?.horizonDay === 3652)
     showLink('REPLAY', 'Replay of a recorded run on the QNX 8.0 guest in QEMU. PIDs, restarts, builds, the fault and the watchdog are as recorded. Breath shapes are illustrative.')
     drawPicker()
     drawLedger(bench)
