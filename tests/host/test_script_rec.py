@@ -53,6 +53,22 @@ class ParseTest(unittest.TestCase):
 
 
 class TextTest(unittest.TestCase):
+    def test_characters_and_escapes_can_span_output_records(self):
+        data = "x\té\x1b[31mred\x1b[0m\x1b(B".encode()
+        for i in range(1, len(data)):
+            with self.subTest(split=i):
+                screen = SR.Screen()
+                screen.feed(data[:i])
+                screen.feed(data[i:])
+                self.assertEqual(screen.lines, ["x       éred"])
+
+    def test_partial_output_waits_for_the_next_record(self):
+        screen = SR.Screen()
+        for byte in "é\x1b[31m".encode():
+            screen.feed(bytes([byte]))
+            self.assertIn(screen.lines, ([""], ["é"]))
+        self.assertEqual(screen.lines, ["é"])
+
     def test_terminal_controls(self):
         recs = SR.parse(rec((0.0, "s", b""), (0.1, "o", b"ab\x1b[1mc\x1b[0m\r\n"),
                             (0.2, "o", b"xyz\rQ\r\n"), (0.3, "o", b"12\b3\r\n"), (0.4, "e", b"")))
