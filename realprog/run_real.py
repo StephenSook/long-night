@@ -155,6 +155,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--evidence-dir", type=Path, metavar="DIR",
                     help="a new folder directly under evidence/ for this repeat")
     args = ap.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        ap.error("--runs must be positive")
     global OUT
     if args.evidence_dir is not None:
         repeat = args.evidence_dir.resolve()

@@ -275,6 +275,8 @@ def main(argv: list[str]) -> int:
                     help="run the on-target forecast seeds of scenarios/runs/forecast.json "
                          "into evidence/forecast-on-target/ instead of the counted cases")
     args = ap.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        ap.error("--runs must be positive")
     if args.forecast and args.out == ap.get_default("out"):
         args.out = "evidence/forecast-on-target"
     rundef = json.loads(RUNDEF.read_text(encoding="utf-8"))
@@ -287,7 +289,10 @@ def main(argv: list[str]) -> int:
         return 2
     code_sha = git("rev-parse", "HEAD")  # pinned once; every header and receipt names this commit
     if not args.skip_build:
-        if subprocess.run(["python3", "-I", str(ROOT / "engine" / "build.py")]).returncode != 0:
+        build = ["python3", "-I", str(ROOT / "engine" / "build.py")]
+        if args.smoke:
+            build.append("--worktree")
+        if subprocess.run(build).returncode != 0:
             return 2
     built = ROOT / "build-qnx" / "build-record.json"
     problem = build_record_problem(json.loads(built.read_text()) if built.exists() else None, code_sha,

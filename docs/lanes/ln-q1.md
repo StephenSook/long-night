@@ -104,8 +104,9 @@ python3 -I tests/guest/planted_mp.py exitvoid --warpd <old warpd>   # red; witho
 python3 -I tests/guest/planted_mp.py pingpong --repeat 5
 python3 -I tests/guest/planted_mp.py plainpong --repeat 5
 python3 -I tests/guest/planted_mp.py ties --repeat 5
-python3 -I engine/run_mp_counted.py                         # the counted runs (needs committed code)
-python3 tools/verify_evidence.py --counted-mp evidence/counted-mp/runs.json
+out="evidence/mp-recheck-$(date -u +%Y%m%dT%H%M%SZ)"
+python3 -I engine/run_mp_counted.py --out "$out"            # needs committed code
+python3 -I tools/verify_evidence.py --counted-mp "$out/runs.json" --uncommitted
 sh probes/run_p11.sh 2000                                   # on the guest, P11
 ```
 

@@ -171,8 +171,30 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args(argv)
+    if args.runs is not None and args.runs < 1:
+        ap.error("--runs must be positive")
     cases = args.case or list(plan["cases"])
     runs = args.runs or plan["runs_per_case"]
+
+    out_root = ROOT / ".private" / "smoke-mp" if args.smoke else (ROOT / args.out).resolve()
+    if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
+        print("run_mp_counted: --out must be a folder under evidence/")
+        return 2
+    manifest_path = out_root / "runs.json"
+    manifest = (json.loads(manifest_path.read_text()) if manifest_path.exists() else
+                {"format": MP_RECEIPT_FORMAT,
+                 "about": "One receipt per counted multi-process run, written by engine/run_mp_counted.py; "
+                          "check with tools/verify_evidence.py --counted-mp this-file.",
+                 "runs": []})
+    if manifest.get("format") != MP_RECEIPT_FORMAT:
+        print(f"run_mp_counted: {manifest_path} is not a {MP_RECEIPT_FORMAT} file")
+        return 2
+    if not args.smoke:
+        for case in set(cases):
+            prior = sum(r["case"] == case for r in manifest["runs"])
+            if prior + cases.count(case) * runs > plan["runs_per_case"]:
+                print(f"run_mp_counted: too many attempts for {case}. Use --out with a fresh folder.")
+                return 2
 
     dirty = git("status", "--porcelain", "--", *CODE_PATHS)
     if dirty and not args.smoke:
@@ -180,7 +202,10 @@ def main(argv: list[str]) -> int:
         return 2
     code_sha = git("rev-parse", "HEAD")
     if not args.skip_build:
-        if subprocess.run(["python3", "-I", str(ROOT / "engine" / "build.py")]).returncode != 0:
+        build = ["python3", "-I", str(ROOT / "engine" / "build.py")]
+        if args.smoke:
+            build.append("--worktree")
+        if subprocess.run(build).returncode != 0:
             return 2
     # Stage the binaries once: everything after this uses the staged copies.
     stage = ROOT / ".private" / "runs-mp" / f"stage-{code_sha[:12]}-{secrets.token_hex(4)}"
@@ -226,19 +251,6 @@ def main(argv: list[str]) -> int:
         return 2
     print(f"run_mp_counted: batch folder {batch}", flush=True)
 
-    out_root = ROOT / ".private" / "smoke-mp" if args.smoke else (ROOT / args.out).resolve()
-    if not args.smoke and not out_root.is_relative_to(ROOT / "evidence"):
-        print("run_mp_counted: --out must be a folder under evidence/")
-        return 2
-    manifest_path = out_root / "runs.json"
-    manifest = (json.loads(manifest_path.read_text()) if manifest_path.exists() else
-                {"format": MP_RECEIPT_FORMAT,
-                 "about": "One receipt per counted multi-process run, written by engine/run_mp_counted.py; "
-                          "check with tools/verify_evidence.py --counted-mp this-file.",
-                 "runs": []})
-    if manifest.get("format") != MP_RECEIPT_FORMAT:
-        print(f"run_mp_counted: {manifest_path} is not a {MP_RECEIPT_FORMAT} file")
-        return 2
     for case in cases:
         spec = plan["cases"][case]
         for i in range(1, runs + 1):
