@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { benchSteps, benchStory, readBenches, showsRestart, virtualDay } from '../src/bench'
@@ -86,6 +87,23 @@ describe('recorded twin benches', () => {
 })
 
 describe('the F-key bench, the default replay', () => {
+  it.each([['defect', 'wrap'], ['twin', 'rt']])('rejects a fault with a mismatched %s before publishing', (key, value) => {
+    const result = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from web.site.scripts.bench_evidence import ROOT, CONFIG, aged_runs, read_frames
+entry = next(b for b in json.loads(CONFIG.read_text())["benches"] if b["id"] == sys.argv[1])
+folder = ROOT / entry["dir"]
+receipt = next(r for r in json.loads((ROOT / entry["receipts"]).read_text())["runs"] if r["run_id"] == entry["id"])
+frames = read_frames(folder / "frames.jsonl")
+next(f for f in frames if f["event"] == "fault")["data"][sys.argv[2]] = sys.argv[3]
+try:
+    aged_runs(folder, ROOT, receipt, frames)
+except ValueError as error:
+    print(error)
+`, fkey.id, key, value], { cwd: new URL('../../../', import.meta.url), encoding: 'utf8' })
+    expect(result).toContain('fault must match the aged run')
+  })
+
   it('carries the recorded press and both aged runs, read from the bench records', () => {
     expect(fkey.title).toBe('F key, then the fixed build to virtual day 3,652')
     expect(fkey.fkey).toEqual({

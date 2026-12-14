@@ -188,11 +188,14 @@ def aged_runs(folder: Path, root: Path, receipt: dict, frames: list[dict]) -> li
             alive.setdefault(data["pid"], data)
     require(list(alive) == starts, f"{bench_id}: the frames do not show the aged starts in aged.starts")
     runs = []
+    failed_case = None
     for row, build, pid in zip(listed, builds, starts):
         run_id = row["run_id"]
         log = folder / f"{run_id}.jsonl"
         run = read_run(log)  # recomputes the event hash and the outcome from the log
         require(run.run_id == run_id, f"{log.name}: header names run {run.run_id}")
+        if run.outcome == "FAIL_DETECTED" and failed_case is None:
+            failed_case = run.case
         binary = BUILD_BINARY[build]
         exe = receipt["binary_sha256"][binary][:12]
         require(alive[pid].get("exe_sha256") == exe,
@@ -226,6 +229,8 @@ def aged_runs(folder: Path, root: Path, receipt: dict, frames: list[dict]) -> li
             continue
         require(failed and f"{data['virtual_day']:.6f}" == failed[0]["end_day"],
                 f"{bench_id}: the fault frame's day is not the failed run's last day")
+        require(data.get("twin") == "aged" and data.get("defect") == failed_case,
+                f"{bench_id}: the fault must match the aged run and its defect")
         if data.get("receipt_sha256") is not None:
             require(data["receipt_sha256"] == failed[0]["event_sha256"],
                     f"{bench_id}: the fault frame's event hash is not the failed run's own")
