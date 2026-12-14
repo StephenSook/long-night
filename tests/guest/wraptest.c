@@ -124,6 +124,13 @@ static int t_ClockTime_r(void)
     return 0;
 }
 
+static void on_signal(int sig, siginfo_t *info, void *context)
+{
+    (void)sig;
+    (void)info;
+    (void)context;
+}
+
 static int t_clock_nanosleep(void)
 {
     struct timespec rel = {.tv_sec = 2, .tv_nsec = 0};
@@ -131,6 +138,17 @@ static int t_clock_nanosleep(void)
     if (at(MONO0 + 2 * NS)) return 1;
     struct timespec abs = {.tv_sec = 5, .tv_nsec = 250000000};
     if (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &abs, NULL) != 0) return fail("absolute sleep failed");
+    if (at(5 * NS + 250000000ULL)) return 1;
+    /* A sleep of almost 2^64 ns never ends by itself, and the clock does not run to the
+     * end of its 64 bits. The kernel's alarm() (real time, not wrapped) ends it. */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_signal;
+    sigaction(SIGALRM, &sa, NULL);
+    struct timespec far = {.tv_sec = 18446744073LL, .tv_nsec = 0};
+    alarm(2);
+    int r = clock_nanosleep(CLOCK_MONOTONIC, 0, &far, NULL);
+    if (r != EINTR) return fail("a sleep of almost 2^64 ns returned %d, clock %llu ns", r, (unsigned long long)mono());
     return at(5 * NS + 250000000ULL);
 }
 
@@ -245,6 +263,17 @@ static int t_timer_settime(void)
     if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %d", sig);
     struct timespec five = {.tv_sec = 5, .tv_nsec = 0};
     if (clock_nanosleep(CLOCK_MONOTONIC, 0, &five, NULL) != 0) return fail("sleep interrupted");
+    if (at(MONO0 + 9 * NS)) return 1;
+    /* With nothing else due, time still does not run to the end of 64 bits: the
+     * far timer never fires and the clock stands still. The kernel's alarm()
+     * (real time, not wrapped) ends the wait. */
+    its.it_value = its.it_interval;
+    if (timer_settime(t, 0, &its, NULL) != 0) return fail("2^64 ns again: errno %d", errno);
+    sigaddset(&set, SIGALRM);
+    sigprocmask(SIG_BLOCK, &set, NULL);
+    alarm(2);
+    if (sigwait(&set, &sig) != 0 || sig != SIGALRM)
+        return fail("a timer 2^64 ns away fired: signal %d, clock %llu ns", sig, (unsigned long long)mono());
     return at(MONO0 + 9 * NS);
 }
 

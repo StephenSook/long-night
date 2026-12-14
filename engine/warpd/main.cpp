@@ -747,8 +747,18 @@ void reply_park(rcvid_t rcvid, std::uint64_t deadline)
     MsgReply(rcvid, EOK, &rep, sizeof rep); // a client that died meanwhile gives ESRCH; nothing to do
 }
 
+// The last instant at which both virtual clocks still fit 64 bits of
+// nanoseconds. Virtual time never goes past it: a deadline after it never comes.
+std::uint64_t last_instant() { return UINT64_MAX - std::max(opt.mono_base_ns, opt.real_base_ns); }
+
+// Queues the timer's expiry. One that never comes leaves the timer armed with
+// nothing due.
 void push_timer(std::pair<pid_t, std::int32_t> key, VTimer &t)
 {
+    if (t.expiry > last_instant()) {
+        t.token = 0; // any heap entry it had goes stale
+        return;
+    }
     t.token = next_token++;
     heap.push(Due{t.expiry, t.member, kTimer, 0, key.second, t.token, real_now_ns()});
 }
@@ -867,8 +877,8 @@ bool release_one()
                 elog.void_run(elapsed(), detail);
             }
         }
-        if (t.interval != 0 && t.interval <= UINT64_MAX - t.expiry) {
-            t.expiry += t.interval;
+        if (t.interval != 0) {
+            t.expiry = t.interval > UINT64_MAX - t.expiry ? UINT64_MAX : t.expiry + t.interval;
             push_timer(key, t);
         } else { // one-shot, or the next expiry lies past the end of 64-bit virtual time
             t.expiry = 0;
@@ -1281,7 +1291,8 @@ int on_park(resmgr_context_t *ctp, io_devctl_t *msg, union warp_msg in)
     std::uint64_t token = next_token++;
     parks[token] = Park{ctp->rcvid, ctp->info.pid, ctp->info.tid, deadline};
     parked.insert({ctp->info.pid, ctp->info.tid});
-    heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token, real_now_ns()});
+    if (deadline <= last_instant()) // else it stays parked until a signal or its exit
+        heap.push(Due{deadline, m->slot, kPark, static_cast<std::uint32_t>(ctp->info.tid - 1), 0, token, real_now_ns()});
     return _RESMGR_NOREPLY;
 }
 
