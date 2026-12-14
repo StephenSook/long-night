@@ -1,6 +1,6 @@
 name: judging-probe
 # Daily check that the judged site answers during the QNX Global Hackathon judging window
-# (Jan 15 to 29, 2027). It retires itself after 2027-01-30. Run it by hand with a wrong
+# (Jan 15 to 29, 2027) and until winners are announced (Feb 4). It retires itself after 2027-02-05. Run it by hand with a wrong
 # base_url to prove it fails.
 on:
   schedule:
@@ -27,5 +27,5 @@ jobs:
         # home page fails. tests/host/test_judging_probe.py proves it on saved pages.
         run: |
           set -u
-          if [ "$(date -u +%Y%m%d)" -gt 20270130 ]; then echo "Retired after 2027-01-30."; exit 0; fi
+          if [ "$(date -u +%Y%m%d)" -gt 20270205 ]; then echo "Retired after 2027-02-05."; exit 0; fi
           python3 -I tools/judging_probe.py --base "$BASE"

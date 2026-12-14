@@ -29,11 +29,11 @@ PAGES: dict[str, tuple[str, ...]] = {
 IMAGE = "/art/og.png"
 IMAGE_SIZE = (1200, 630)
 PNG = b"\x89PNG\r\n\x1a\n"
-RETRY_PAUSE = 5  # seconds before the one retry after a transport error
+RETRY_PAUSE = 5  # seconds before the first retry, four times that before the second
 
 
-def fetch(url: str, attempts: int = 2) -> tuple[int, str, bytes]:
-    """Status, content type and body. Retries once on a transport error, never on a wrong answer."""
+def fetch(url: str, attempts: int = 3) -> tuple[int, str, bytes]:
+    """Status, content type and body. Retries after a transport error or a 5xx, never after a wrong page or a 404."""
     request = urllib.request.Request(url, headers={"User-Agent": "long-night-judging-probe"})
     for attempt in range(attempts):
         try:
@@ -41,12 +41,14 @@ def fetch(url: str, attempts: int = 2) -> tuple[int, str, bytes]:
                 return response.status, response.headers.get("Content-Type", ""), response.read()
         except urllib.error.HTTPError as error:
             with error:
-                return error.code, error.headers.get("Content-Type", ""), b""
+                if error.code < 500 or attempt + 1 == attempts:
+                    return error.code, error.headers.get("Content-Type", ""), b""
+            print(f"retry {url}: HTTP {error.code}")
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             if attempt + 1 == attempts:
                 raise
             print(f"retry {url}: {error}")
-            time.sleep(RETRY_PAUSE)
+        time.sleep(RETRY_PAUSE * 4**attempt)
     raise AssertionError("unreachable")
 
 
