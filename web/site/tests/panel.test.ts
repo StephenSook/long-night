@@ -67,6 +67,28 @@ describe('panel link', () => {
     return { link, events, receive }
   }
 
+  it.each([2, 99])('rejects sequence %i after 99 in the same process', (seq) => {
+    const { link, events, receive } = connection()
+    receive(message('hello', hello) + message('twin', twin) + message('breath', { ...breath, seq: 99 }), 1)
+    receive(message('twin', { ...twin, pid: null }) + message('twin', twin) +
+      message('breath', { ...breath, seq }) + message('heartbeat', heartbeat), 2)
+    expect(link.state).toBe('STREAM ERROR')
+    expect(events.filter((event) => event.type === 'breath')).toHaveLength(1)
+    expect(events.at(-1)?.type).toBe('twin')
+  })
+
+  it('resets only the restarted process and permits gaps', () => {
+    const { link, receive } = connection()
+    const rt = { v: 1, twin: 'rt', seq: 2, real_ms: 100, value: 0 }
+    receive(message('hello', hello) + message('twin', twin) + message('breath', breath) + message('breath', rt), 1)
+    receive(message('twin', { ...twin, state: 'STOPPED' }) +
+      message('twin', { ...twin, pid: 101, restarts: 2 }) + message('breath', { ...breath, seq: 0 }) +
+      message('breath', breath), 2)
+    expect(link.state).toBe('LIVE')
+    receive(message('breath', rt), 3)
+    expect(link.state).toBe('STREAM ERROR')
+  })
+
   it('counts from startup through the first byte deadline', () => {
     const { link, receive } = connection()
     receive(new Uint8Array(), 1200)
