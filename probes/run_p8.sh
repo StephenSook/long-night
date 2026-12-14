@@ -7,6 +7,12 @@ cd "$(dirname "$0")" || exit 2
 here=$(pwd)
 out=p8.txt
 starts=$here/p8_starts.txt
+# From `pidin -p slm -f aA` rows on stdin (a pid and its arguments), the pid of
+# the root SLM this script starts: only the one on the node /dev/slm_probe,
+# never another SLM on the guest. slm leaves its launcher, so $! is not its pid.
+probe_slm() {
+    grep -E " -n /dev/slm_probe( |\$)" | sed -e 's/^ *\([0-9]*\) .*/\1/'
+}
 : > $out
 : > $starts
 cat > p8.xml <<EOF
@@ -55,14 +61,9 @@ cat $starts >> $out
 sudo -n /proc/boot/slmctl -n /dev/slm_probe listall >> $out 2>&1
 
 echo "=== cleanup" >> $out
-if [ -z "$sysslm" ]; then
-    echo "system slm pid unknown: NOT killing any slm; stop ours by hand" >> $out
-    ourslm=""
-else
-    ourslm=$(sudo -n pidin -f an | grep "proc/boot/slm" | sed -e 's/^ *\([0-9]*\) .*/\1/' | grep -v "^$sysslm\$")
-fi
+ourslm=$(sudo -n pidin -p slm -f aA | probe_slm)
 echo "our slm pid(s): $ourslm" >> $out
-for p in $ourslm; do [ "$p" != "$sysslm" ] && sudo -n kill $p; done
+for p in $ourslm; do sudo -n kill $p; done
 sleep 2
 for v in $(sudo -n pidin -f an | grep p8_victim | sed -e 's/^ *\([0-9]*\) .*/\1/'); do sudo -n kill $v; echo "killed leftover victim $v" >> $out; done
 wait
