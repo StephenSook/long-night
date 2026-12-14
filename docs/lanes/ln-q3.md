@@ -213,7 +213,7 @@ Accepted, with the reason:
 - The site's how-it-works diagram (`web/site/src/how-diagram.ts`) now says
   SLM restarts the watchdog, bridge or real-time copy if one dies, and the
   aged copy after its fault; its guard test checks the four restarts. Changed
-  in this lane with the orchestrator's OK, because this lane changed the facts.
+  in this lane with the maintainer's OK, because this lane changed the facts.
 - `tools/verify_evidence.py --prereg` fails on main and here alike, on LN-Q1's
   merge commit 6e484ce: both sides appended a PREREG section, and the merge
   put LN-DOCS's section before LN-Q1's, which the append-only rule rejects.

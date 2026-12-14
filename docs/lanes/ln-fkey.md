@@ -185,7 +185,7 @@ panel or bridge fixes, so no third round was run (the review-round rule).
 
 ## Protocol text for docs/PANEL-PROTOCOL.md
 
-This lane does not edit `docs/PANEL-PROTOCOL.md`. For the orchestrator to fold
+This lane does not edit `docs/PANEL-PROTOCOL.md`. For the maintainer to fold
 in, after the claims-fix wording now on main:
 
 1. Rename the section heading `## POST /swap-fixed (automatic bench request)`

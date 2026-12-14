@@ -1,6 +1,6 @@
 # Long Night for judges: three minutes, no QNX setup
 
-Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md).
+Category: Developer Tooling & Host Tools. Also entered for Best Codelab / Tutorial: [the codelab](docs/codelab/keep-a-qnx-service-alive-with-slm.md), open as a pull request to QNX: [qnx/codelabs #137](https://github.com/qnx/codelabs/pull/137).
 
 ## 1. What it is (20 seconds)
 
@@ -14,7 +14,9 @@ We also ran a real open-source MQTT client library, coreMQTT, unmodified, under 
 
 ## 2. Watch (1 minute)
 
-- Film: [FILM]
+[![Watch the Long Night film on YouTube](docs/devpost/youtube-thumbnail.jpg)](https://www.youtube.com/watch?v=3b-oHR1xlDc)
+
+- **[Watch the film](https://www.youtube.com/watch?v=3b-oHR1xlDc) (2 min 46 s).** Short on time? Watch 0:37 to 1:08, one uncut take.
 - Site: https://long-night-web.vercel.app (on `/evidence` your browser checks the 15 counted `ventd` logs and the page lists the Python checks for the other sets). The twin panel at `/panel` replays a recorded bench from the QNX guest.
 
 ## 3. Check it without QNX (1 minute)
@@ -107,7 +109,7 @@ python3 -I tools/verify_evidence.py --prereg; echo "exit $?"
 ```
 
 ```text
-prereg: 39a1f5552214 precedes 90 evidence commit(s): PASS
+prereg: 39a1f5552214 precedes 95 evidence commit(s): PASS
 verdict: PASS
 exit 0
 ```
