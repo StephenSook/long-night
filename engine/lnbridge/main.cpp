@@ -760,7 +760,11 @@ struct Bench {
         }
         t.hold_since = 0;
         if (replaced) {
-            if (t.alive) broadcast("twin", twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe));
+            if (t.alive) {
+                // Kept for a client that joins before the new pid runs the program.
+                t.frame = twin_payload(t, "STOPPED", t.pid, t.restarts, t.exe);
+                broadcast("twin", t.frame);
+            }
             t.alive = false;
             t.last_seq = UINT64_MAX;
             t.exe.clear();

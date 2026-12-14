@@ -393,6 +393,23 @@ class OrderTest(BridgeTestCase):
         self.assertIn("fault", order)
         self.assertLess(order.index("fault"), order.index("STOPPED 0"), order)
 
+    def test_a_new_client_sees_stopped_while_the_replacement_has_not_started_yet(self):
+        # SLM's start script has recorded its pid but has not become the program yet.
+        # A client that joins now must be told what the others were: STOPPED.
+        first = self.sleeper()
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n")
+        self.start()
+        alive = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
+        self.assertEqual([(d["state"], d["pid"]) for d in alive], [("ALIVE", first.pid)])
+        first.kill()
+        first.wait()
+        launcher = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(lambda: (launcher.kill(), launcher.wait()))
+        (self.bench / "rt.starts").write_text(f"{first.pid}\n{launcher.pid}\n")
+        time.sleep(0.6)
+        joined = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
+        self.assertEqual([(d["state"], d["pid"]) for d in joined], [("STOPPED", first.pid)])
+
     def test_stopped_is_not_held_for_ever(self):
         # With no log at all the aged copy's exit is reported anyway.
         proc = self.sleeper()
