@@ -407,12 +407,14 @@ class OrderTest(BridgeTestCase):
         self.start()
         alive = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
         self.assertEqual([(d["state"], d["pid"]) for d in alive], [("ALIVE", first.pid)])
-        first.kill()
-        first.wait()
+        # The first copy is still running when the new pid is recorded, so the
+        # bridge can only learn of the end from the replacement itself.
         launcher = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         self.addCleanup(lambda: (launcher.kill(), launcher.wait()))
         (self.bench / "rt.starts").write_text(f"{first.pid}\n{launcher.pid}\n")
         time.sleep(0.6)
+        first.kill()
+        first.wait()
         joined = [d for e, d in self.frames(1.0) if e == "twin" and d["twin"] == "rt"]
         self.assertEqual([(d["state"], d["pid"]) for d in joined], [("STOPPED", first.pid)])
 
