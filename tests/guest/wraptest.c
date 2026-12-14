@@ -185,7 +185,18 @@ static int t_timer_create(void)
     int sig = 0;
     if (make_timer(&t, &set) || arm(t, 3 * NS, 0)) return 1;
     if (sigwait(&set, &sig) != 0 || sig != SIGUSR1) return fail("sigwait got %llu", (unsigned long long)sig);
-    return at(MONO0 + 3 * NS);
+    if (at(MONO0 + 3 * NS)) return 1;
+    if (timer_delete(t) != 0) return fail("timer_delete errno %d", errno);
+    /* Deleted timers and refused creations give their place back. */
+    for (int i = 0; i < 1500; i++) {
+        struct sigevent thread;
+        SIGEV_THREAD_INIT(&thread, NULL, 0, NULL);
+        if (timer_create(CLOCK_MONOTONIC, &thread, &t) != -1 || errno != ENOTSUP)
+            return fail("creation %d with SIGEV_THREAD: errno %d, expected ENOTSUP", i + 1, errno);
+        if (make_timer(&t, &set)) return 1;
+        if (timer_delete(t) != 0) return fail("deletion %d: errno %d", i + 1, errno);
+    }
+    return 0;
 }
 
 static int t_timer_settime(void)

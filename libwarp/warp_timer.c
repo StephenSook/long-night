@@ -17,11 +17,12 @@
 
 #include "warp_internal.h"
 
-#define MAX_TIMERS 1024
+#define MAX_TIMERS 1024 /* live at one time in one process */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static int next_index;
+static unsigned char in_use[MAX_TIMERS]; /* guarded by lock */
 static clockid_t clock_of[MAX_TIMERS];
+static struct sigevent registered[MAX_TIMERS]; /* what MsgRegisterEvent gave back; SIGEV_NONE if nothing */
 
 static int is_warp(timer_t id) { return id >= WARP_TIMER_ID_BASE && id < WARP_TIMER_ID_BASE + MAX_TIMERS; }
 
@@ -50,6 +51,34 @@ static int bad_ts(const struct timespec *ts)
     return ts->tv_sec < 0 || ts->tv_nsec < 0 || ts->tv_nsec >= (long)NS_PER_S;
 }
 
+/* The lowest free slot, or -1 when all are in use. */
+static int take_slot(void)
+{
+    int index = -1;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < MAX_TIMERS && index < 0; i++)
+        if (!in_use[i]) index = i;
+    if (index >= 0) {
+        in_use[index] = 1;
+        SIGEV_NONE_INIT(&registered[index]);
+    }
+    pthread_mutex_unlock(&lock);
+    return index;
+}
+
+/* Gives a slot back once warpd holds no timer for it. The registration goes
+ * too: the kernel refuses new ones (EAGAIN) long before the slots run out.
+ * Keeps errno. */
+static void free_slot(int index)
+{
+    int saved = errno;
+    if (SIGEV_GET_TYPE(&registered[index]) != SIGEV_NONE) MsgUnregisterEvent(&registered[index]);
+    pthread_mutex_lock(&lock);
+    in_use[index] = 0;
+    pthread_mutex_unlock(&lock);
+    errno = saved;
+}
+
 #ifndef WARP_OMIT_timer_create
 WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timerid)
 {
@@ -62,36 +91,35 @@ WARP_API int timer_create(clockid_t clock, struct sigevent *evp, timer_t *timeri
         errno = EFAULT;
         return -1;
     }
-    pthread_mutex_lock(&lock);
-    if (next_index >= MAX_TIMERS) {
-        pthread_mutex_unlock(&lock);
+    if (evp != NULL && SIGEV_GET_TYPE(evp) == SIGEV_THREAD) {
+        errno = ENOTSUP;
+        return -1;
+    }
+    int index = take_slot();
+    if (index < 0) {
         errno = EAGAIN;
         return -1;
     }
-    int index = next_index++;
-    pthread_mutex_unlock(&lock);
     timer_t id = WARP_TIMER_ID_BASE + index;
 
     union warp_msg m;
     memset(&m, 0, sizeof m);
     m.timer.id = id;
-    if (evp == NULL) {
-        SIGEV_SIGNAL_VALUE_INT_INIT(&m.timer.event, SIGALRM, id); /* POSIX default */
-    } else {
-        int type = SIGEV_GET_TYPE(evp);
-        if (type == SIGEV_THREAD) {
-            errno = ENOTSUP;
-            return -1;
-        }
-        m.timer.event = *evp;
-    }
+    if (evp == NULL) SIGEV_SIGNAL_VALUE_INT_INIT(&m.timer.event, SIGALRM, id); /* POSIX default */
+    else m.timer.event = *evp;
 #ifndef WARP_PLANTED_NO_REGISTER /* planted build only (libwarp/Makefile): the registration left out */
-    if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE && MsgRegisterEvent(&m.timer.event, warp_fd()) == -1)
-        return -1; /* errno from MsgRegisterEvent */
+    if (SIGEV_GET_TYPE(&m.timer.event) != SIGEV_NONE) {
+        if (MsgRegisterEvent(&m.timer.event, warp_fd()) == -1) {
+            free_slot(index);
+            return -1; /* errno from MsgRegisterEvent */
+        }
+        registered[index] = m.timer.event;
+    }
 #endif
     clock_of[index] = clock;
     int r = call(DCMD_WARP_TIMER_NEW, &m);
     if (r != 0) {
+        free_slot(index);
         errno = r;
         return -1;
     }
@@ -204,6 +232,7 @@ WARP_API int timer_delete(timer_t id)
         errno = r;
         return -1;
     }
+    free_slot(id - WARP_TIMER_ID_BASE);
     return 0;
 }
 #endif
