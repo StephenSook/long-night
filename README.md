@@ -16,6 +16,8 @@ Prototype, not for real-world use. Our test program is not a medical device. We 
 
 ![How it works on QNX 8.0. A diagram: ventd, the QNX kernel and SLM lead into warpd at /dev/warp. warpd leads to the run log and to slog2. The run log leads to the twin panel and the verifier.](docs/devpost/inline-4-architecture.png)
 
+Diagram sources (Mermaid): [`docs/diagrams/architecture.mmd`](docs/diagrams/architecture.mmd) and [`docs/diagrams/loop.mmd`](docs/diagrams/loop.mmd).
+
 `warpd`, a QNX resource manager, gives an unmodified program a virtual clock through `libwarp.so` (loaded with `LD_PRELOAD`). warpd moves the clock to the next virtual deadline only after a scan of the kernel's thread states shows each thread it watches in a wait warpd accepts. See [the pre-registration](docs/PREREG.md) for the pass rules, each committed before the evidence it governs.
 
 ## What runs today
@@ -72,6 +74,23 @@ The public panel opens on a replay by default. The recorded process states come 
   `http://127.0.0.1:8091` by default.
 
 See the [panel protocol](docs/PANEL-PROTOCOL.md).
+
+## Repository map
+
+- `ventd/`: our ventilator-style test program, with its planted defects in `ventd/planted/`.
+- `libwarp/`: `libwarp.so`, loaded with `LD_PRELOAD`, which gives an unmodified program its virtual clock.
+- `engine/`: `warpd` (the QNX resource manager at `/dev/warp`), `warp-run`, `warpctl`, `lnwatch`, `lnbridge` and the counted-run drivers.
+- `realprog/`: a real open-source program on the virtual clock (coreMQTT).
+- `probes/`: QNX probe source and guest drivers. `scenarios/`: run definitions.
+- `config/`: boot image (`ifs/`), System Launch and Monitor (`slm/`) and bench configuration.
+- `tests/host/`: host unit tests. `tests/guest/`: on-target tests.
+- `host/`: Python reference model and forecast.
+- `tools/`: guest driver, evidence verifier, number drift gate, licence and banned-API checks, ELF symbol tools.
+- `evidence/`: committed runs and their logs.
+- `web/site/`: replay, evidence and judge pages.
+- `docs/`: pre-registration, probe results, evidence format and QNX map.
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
 
 ## Build and run
 
